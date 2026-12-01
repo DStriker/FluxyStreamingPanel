@@ -25,6 +25,7 @@ import ForgotPasswordPage from '../src/pages/auth/ForgotPasswordPage'
 import ProfilePage from '../src/pages/account/ProfilePage'
 import AccountDashboardPage from '../src/pages/account/DashboardPage'
 import AdminDashboardPage from '../src/pages/admin/DashboardPage'
+import ResellerDashboardPage from '../src/pages/reseller/DashboardPage'
 import SessionsPage from '../src/pages/account/SessionsPage'
 import ActiveSessionsPage from '../src/pages/account/ActiveSessionsPage'
 import UsersPage from '../src/pages/admin/UsersPage'
@@ -4081,9 +4082,10 @@ async function main() {
   // --- The admin dashboard ----------------------------------------------------
   //
   // The administrator's dashboard is a page of its own now, behind the Admin menu's
-  // `dashboard` item, while the client and the reseller still open the account placeholder.
-  // The split is silent if it regresses: a loader pointing at the wrong module compiles and
-  // the menu looks identical. Both halves are asserted below, plus the page's own title.
+  // `dashboard` item; only the Client menu still opens the account placeholder, while the
+  // Reseller menu opens its own screen. The split is silent if it regresses: a loader
+  // pointing at the wrong module compiles and the menu looks identical. All three are
+  // asserted below, plus the admin page's own title.
   //
   // The render lands before the first answer arrives, so it is the first-load state: the
   // page heading (a `Typography.Title`, drawn above the state switch so it survives every
@@ -4142,8 +4144,8 @@ async function main() {
   )
 
   // The three menu items, asked after their loaders resolve - the only way to see which
-  // module each one opens. Admin must be the real screen; Client and Reseller must still be
-  // the account placeholder.
+  // module each one opens. Admin must be the real admin screen, Reseller must be the real
+  // reseller screen, and Client must still be the account placeholder.
   const dashboardModules = await Promise.all(
     ROLES.map(async (role) => {
       const item = flatItems(role).find((candidate) => candidate.key === 'dashboard')
@@ -4152,9 +4154,9 @@ async function main() {
   )
   const [clientDashboard, resellerDashboard, adminDashboard] = dashboardModules
   check(
-    'the Admin dashboard menu opens the admin page while Client and Reseller keep the account one',
+    'the Admin and Reseller dashboards open their own pages while Client keeps the account one',
     clientDashboard?.default === AccountDashboardPage &&
-      resellerDashboard?.default === AccountDashboardPage &&
+      resellerDashboard?.default === ResellerDashboardPage &&
       adminDashboard?.default === AdminDashboardPage,
     `client ${clientDashboard?.default?.name ?? 'nothing'}, reseller ${
       resellerDashboard?.default?.name ?? 'nothing'
@@ -4278,6 +4280,164 @@ async function main() {
       dashboardEmptyHtml.includes('No servers are configured yet.') &&
       !dashboardEmptyHtml.includes('ant-skeleton'),
     `rendered ${dashboardEmptyHtml.length} bytes from an empty snapshot`,
+  )
+
+  // --- The reseller dashboard --------------------------------------------------
+  //
+  // The reseller's own screen, behind the Reseller menu's `dashboard` item and
+  // `GET /reseller/dashboard`. Nothing here runs an effect, so this render is the first-load
+  // state: the page heading (a `Typography.Title`, drawn above the state switch so it
+  // survives every state), the skeleton cards, and no greeting - which belongs to the
+  // account placeholder and not here. The reseller's KPI cards are whole-card skeletons
+  // rather than `Statistic` loaders, so `ant-skeleton` is the shape the first load draws.
+  const resellerDashboardHtml = renderToStaticMarkup(
+    withRouter(
+      '/reseller/dashboard',
+      withQuery(
+        <AntApp>
+          <ResellerDashboardPage sectionKey="nav.items.dashboard" />
+        </AntApp>,
+      ),
+    ),
+  )
+  check(
+    'the reseller dashboard draws its page heading, its skeletons and no client greeting',
+    /<h4[^>]*class="[^"]*ant-typography[^"]*"[^>]*>Dashboard<\/h4>/.test(resellerDashboardHtml) &&
+      resellerDashboardHtml.includes('ant-skeleton') &&
+      !resellerDashboardHtml.includes('Welcome back') &&
+      !resellerDashboardHtml.includes('dashboard.greeting') &&
+      !resellerDashboardHtml.includes('nav.items.dashboard'),
+    `rendered ${resellerDashboardHtml.length} bytes with the snapshot still being fetched`,
+  )
+
+  // The heading is guarded in *position*, not only in shape - the same reason the admin
+  // dashboard's failed read is built below. A static render cannot fail a query on its own,
+  // so the cache is seeded with the rejected state; `retryOnMount: false` keeps it there,
+  // because the observer's first subscribe would otherwise start a fetch and turn an error
+  // with no data back into `pending` before the markup is produced.
+  const resellerFailedClient = createQueryClient()
+  resellerFailedClient.setDefaultOptions({
+    queries: { ...resellerFailedClient.getDefaultOptions().queries, retryOnMount: false },
+  })
+  resellerFailedClient.getQueryCache().build(
+    resellerFailedClient,
+    { queryKey: ['reseller-dashboard'] },
+    { status: 'error', error: new Error('Snapshot unavailable'), fetchStatus: 'idle' },
+  )
+  const resellerFailedHtml = renderToStaticMarkup(
+    withRouter(
+      '/reseller/dashboard',
+      <QueryClientProvider client={resellerFailedClient}>
+        <AntApp>
+          <ResellerDashboardPage sectionKey="nav.items.dashboard" />
+        </AntApp>
+      </QueryClientProvider>,
+    ),
+  )
+  const resellerFailedHeadingAt = resellerFailedHtml.indexOf('<h4')
+  const resellerFailedAlertAt = resellerFailedHtml.indexOf('ant-alert')
+  check(
+    'the reseller dashboard keeps the page heading above the state content',
+    resellerFailedHeadingAt !== -1 &&
+      resellerFailedAlertAt !== -1 &&
+      resellerFailedHeadingAt < resellerFailedAlertAt,
+    `failed read: heading at ${resellerFailedHeadingAt}, alert at ${resellerFailedAlertAt} - the page heading precedes the state content`,
+  )
+
+  // The ready state, from a seeded answer: both preview cards carry their row - the owner's
+  // name, the subscription's status tag and its formatted expiry, and the activity entry's
+  // record-type tag beside its sentence. A `null` expiry is a normal "never" rather than a
+  // dash, which is what the second subscription row proves.
+  const resellerSeededHtml = renderToStaticMarkup(
+    withRouter(
+      '/reseller/dashboard',
+      withSeededQuery(
+        ['reseller-dashboard'],
+        {
+          generatedAt: '2026-11-25T12:00:00+00:00',
+          credits: 1234,
+          activeConnections: 7,
+          usersWithActiveConnections: 3,
+          activeSubscriptions: 2,
+          activity: [
+            {
+              id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+              recordType: 'login',
+              isSuccess: true,
+              description: 'Signed in from 203.0.113.10',
+              createdAt: '2026-11-25T11:30:00+00:00',
+            },
+          ],
+          subscriptions: [
+            {
+              id: '11111111-1111-1111-1111-111111111111',
+              ownerUsername: 'alice',
+              expireAt: '2027-03-04T15:30:00+00:00',
+              status: 'active',
+              activeConnectionCount: 2,
+              maxConnections: 2,
+            },
+            {
+              id: '22222222-2222-2222-2222-222222222222',
+              ownerUsername: 'bob',
+              expireAt: null,
+              status: 'active',
+              activeConnectionCount: 0,
+              maxConnections: null,
+            },
+          ],
+        },
+        <AntApp>
+          <ResellerDashboardPage sectionKey="nav.items.dashboard" />
+        </AntApp>,
+      ),
+    ),
+  )
+  check(
+    'the reseller dashboard draws both cards - owner, status tag, expiry and activity - from an answer',
+    resellerSeededHtml.includes('ant-statistic') &&
+      resellerSeededHtml.includes('Reseller activity') &&
+      resellerSeededHtml.includes('Signed in from 203.0.113.10') &&
+      resellerSeededHtml.includes('Sign-in') &&
+      resellerSeededHtml.includes('alice') &&
+      resellerSeededHtml.includes('bob') &&
+      resellerSeededHtml.includes('never') &&
+      resellerSeededHtml.includes('2027') &&
+      resellerSeededHtml.includes('>Active<') &&
+      resellerSeededHtml.includes('ant-tag') &&
+      !resellerSeededHtml.includes('resellerDashboard.'),
+    `rendered ${resellerSeededHtml.length} bytes from a seeded snapshot`,
+  )
+
+  // The empty state: an answer that arrived with nothing in either list draws each card's
+  // `Empty` under real counters, rather than the first-load skeletons or a bare gap.
+  const resellerEmptyHtml = renderToStaticMarkup(
+    withRouter(
+      '/reseller/dashboard',
+      withSeededQuery(
+        ['reseller-dashboard'],
+        {
+          generatedAt: '2026-11-25T12:00:00+00:00',
+          credits: 0,
+          activeConnections: 0,
+          usersWithActiveConnections: 0,
+          activeSubscriptions: 0,
+          activity: [],
+          subscriptions: [],
+        },
+        <AntApp>
+          <ResellerDashboardPage sectionKey="nav.items.dashboard" />
+        </AntApp>,
+      ),
+    ),
+  )
+  check(
+    'an answered reseller snapshot with no rows draws both empty states rather than skeletons',
+    resellerEmptyHtml.includes('ant-empty') &&
+      resellerEmptyHtml.includes('No recent activity.') &&
+      resellerEmptyHtml.includes('No active subscriptions yet.') &&
+      !resellerEmptyHtml.includes('ant-skeleton'),
+    `rendered ${resellerEmptyHtml.length} bytes from an empty snapshot`,
   )
 
   // --- The connection log: one component behind two menu entries --------------
@@ -7507,7 +7667,7 @@ async function main() {
     'dashboard.stats.week',
     'dashboard.stats.month',
     // The admin dashboard's own copy. `greeting` and `stats.*` above stay because the client
-    // and reseller still render them; these are the keys the admin page and its server cards
+    // placeholder still renders them; these are the keys the admin page and its server cards
     // draw, and a missing one would put a raw key on the busiest screen in the panel.
     'dashboard.admin.updatedAt',
     'dashboard.admin.pauseRefresh',
@@ -7536,6 +7696,28 @@ async function main() {
     'dashboard.admin.retry',
     'dashboard.admin.stale',
     'dashboard.admin.empty',
+    // The reseller dashboard's own block. A block of its own rather than more `dashboard.*`
+    // keys: the admin snapshot and this one share no endpoint and no grant. The activity tag
+    // reuses `userLogs.types.*` and the status tag reuses `subscriptions.statuses.*`, so those
+    // are checked by their own features' probes and are not repeated here.
+    'resellerDashboard.title',
+    'resellerDashboard.updatedAt',
+    'resellerDashboard.pauseRefresh',
+    'resellerDashboard.resumeRefresh',
+    'resellerDashboard.autoRefreshHint',
+    'resellerDashboard.kpis.activeConnections',
+    'resellerDashboard.kpis.usersWithActiveConnections',
+    'resellerDashboard.kpis.activeSubscriptions',
+    'resellerDashboard.kpis.credits',
+    'resellerDashboard.activity.title',
+    'resellerDashboard.activity.empty',
+    'resellerDashboard.subscriptions.title',
+    'resellerDashboard.subscriptions.empty',
+    'resellerDashboard.subscriptions.unlimited',
+    'resellerDashboard.subscriptions.neverExpires',
+    'resellerDashboard.readFailed',
+    'resellerDashboard.retry',
+    'resellerDashboard.stale',
   ])
   for (const role of ROLES) {
     for (const group of NAVIGATION[role] ?? []) {

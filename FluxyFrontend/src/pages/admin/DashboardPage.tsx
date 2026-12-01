@@ -48,9 +48,9 @@ const linkProps = (navigate: (path: string) => void, path: string) => ({
  * numbers describe.
  *
  * This is the **admin** dashboard only. `src/pages/account/DashboardPage.tsx` still serves
- * the client and the reseller, and the two are deliberately separate pages: the account
- * placeholder says the area is not built, while this one is a real screen behind the
- * dashboard's three-grant gate.
+ * the client as its placeholder, the reseller has its own `pages/reseller/DashboardPage`, and
+ * the pages are deliberately separate: the account placeholder says the area is not built,
+ * while this one is a real screen behind the dashboard's three-grant gate.
  *
  * ## The six states, none of them conflated
  *

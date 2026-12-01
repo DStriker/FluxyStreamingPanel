@@ -359,6 +359,40 @@ const en = {
       empty: 'No servers are configured yet.',
     },
   },
+  // The reseller's own dashboard, behind `GET /reseller/dashboard`. A block of its own rather
+  // than more keys under `dashboard`: the admin block is the installation's snapshot, this one
+  // is one reseller's balance, its live connections and its subscriptions, and the two share
+  // no endpoint and no grant. The record types are deliberately **not** repeated here - the
+  // activity tag reads the ten `userLogs.types.*` keys, so one vocabulary has one home.
+  resellerDashboard: {
+    title: 'Dashboard',
+    updatedAt: 'Updated at {{time}}',
+    pauseRefresh: 'Pause auto refresh',
+    resumeRefresh: 'Resume auto refresh',
+    autoRefreshHint: 'Refreshes every {{seconds}} seconds',
+    kpis: {
+      activeConnections: 'Active connections',
+      usersWithActiveConnections: 'Users online',
+      activeSubscriptions: 'Active subscriptions',
+      credits: 'Credits',
+    },
+    activity: {
+      title: 'Reseller activity',
+      // The list's empty state. A reseller whose account has done nothing yet is a fact, not
+      // a failure, so it says so rather than drawing a bare gap.
+      empty: 'No recent activity.',
+    },
+    subscriptions: {
+      title: 'Active subscriptions',
+      empty: 'No active subscriptions yet.',
+      // The two "no ceiling" and "no date" answers the rows draw rather than a blank.
+      unlimited: 'unlimited',
+      neverExpires: 'never',
+    },
+    readFailed: 'The dashboard could not be read.',
+    retry: 'Retry',
+    stale: 'Showing the values from {{time}}: the latest refresh failed.',
+  },
   // The profile page. Everything on it is a sentence the server does not send: the server
   // answers in codes and the codes live under `messages.api`, so what is here is only the
   // copy the page itself writes - headings, hints and the names of the three things it can

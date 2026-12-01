@@ -121,7 +121,7 @@ bundles still fails the probe most likely to be run.
 ### `npm run probe:paths` — API prefixes vs the dev-server proxy
 
 `scripts/api-paths-audit.mjs` reads every feature's `api.ts`, plus `src/utils/csrf.ts` and `src/utils/http.ts`,
-takes the first segment of every path a request is made with (`/auth`, `/admin`), and
+takes the first segment of every path a request is made with (`/auth`, `/admin`, `/reseller`), and
 compares that set with `backendPaths` in `vite.config.js` — in **both** directions: a prefix
 a request uses but the proxy does not know, and a prefix the proxy knows but nothing
 requests.

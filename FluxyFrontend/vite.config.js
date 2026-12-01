@@ -33,14 +33,15 @@ export default defineConfig(({ mode }) => {
   // and a **200**, so `res.ok` is true, the JSON parse yields null and the call reads as a
   // successful empty answer rather than as a miss. Nothing reports it. When a controller
   // lands outside `/auth`, add its prefix here in the same commit.
-  const backendPaths = ['/auth', '/admin']
+  const backendPaths = ['/auth', '/admin', '/reseller']
 
-  // `/admin` is the one prefix that names something on both sides: the backend's admin API
-  // (`/admin/users`, `/admin/users/{id}`, ...) and this SPA's own area - `/admin/dashboard`,
-  // `/admin/profile`, and the three `/admin/users*` pages. A proxy routes by prefix, so
-  // without a rule the admin area either stops loading (everything forwarded) or the API
-  // answers with the SPA shell (nothing forwarded), and in production the same ambiguity
-  // would need an order-dependent special case forever.
+  // `/admin` and `/reseller` are the two prefixes that each name something on both sides:
+  // the backend's admin/reseller API (`/admin/users`, `/reseller/dashboard`, ...) and this
+  // SPA's own areas - `/admin/dashboard`, `/admin/profile`, `/admin/users*`, and
+  // `/reseller/dashboard`. A proxy routes by prefix, so without a rule either the SPA area
+  // stops loading (everything forwarded) or the API answers with the SPA shell (nothing
+  // forwarded), and in production the same ambiguity would need an order-dependent special
+  // case forever - now for two prefixes rather than one.
   //
   // The `Accept` header separates the two kinds of client exactly. A browser navigation
   // always asks for `text/html`; `apiFetch` and `csrf.ts` send no `Accept` at all, which
