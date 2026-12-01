@@ -198,6 +198,13 @@ namespace Fluxy.Application
             // as, and which flag the server forces.
             services.AddScoped<IMagEventService, MagEventService>();
 
+            // The reseller dashboard: the balance, the live and issued figures, and the two short
+            // preview lists beneath them. Scoped for the reason every service here is - it reads
+            // through the request-scoped repositories - and its own service rather than a method
+            // on the subscription one, because the answer is about the reseller's account as a
+            // whole rather than about any single subscription row.
+            services.AddScoped<IResellerDashboardService, ResellerDashboardService>();
+
             // The audit trail of reseller credit: read, plus the one whole-table clear. Entries
             // are written by the account service in the same save as the balance they explain, so
             // this service has no write path at all - only a reader and the wipe.

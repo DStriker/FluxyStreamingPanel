@@ -386,6 +386,13 @@ namespace Fluxy.UnitTests.Servers
             public Task<int> CountLiveUsersAsync(CancellationToken cancellationToken = default)
                 => Task.FromResult(_liveUsers);
 
+            // The reseller dashboard's grouped read is not part of the admin snapshot this fake
+            // answers, so reaching it from the code under test would be a wiring mistake.
+            public Task<Fluxy.Core.Subscriptions.Rows.ResellerConnectionCountRow> CountLiveForResellerAsync(
+                Guid resellerId,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
             public Task<Fluxy.Core.Subscriptions.ReadModels.ConnectionLogPage> GetPageAsync(
                 int page,
                 int pageSize,

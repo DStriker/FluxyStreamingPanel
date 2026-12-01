@@ -324,6 +324,44 @@ namespace Fluxy.DataAccess.Repositories
         }
 
         /// <inheritdoc />
+        public async Task<ResellerConnectionCountRow> CountLiveForResellerAsync(
+            Guid resellerId,
+            CancellationToken cancellationToken = default)
+        {
+            // One grouped read over the live tail joined to the subscription only to reach its
+            // owner: `COUNT(*)` counts connections and `COUNT(DISTINCT ...)` counts the people
+            // behind them, and both come back in one statement. The predicate on the reseller is
+            // applied before the grouping, so the answer is one group rather than a count per
+            // subscription - the shape ReadLiveServerCountsAsync uses, narrowed to one reseller.
+            var rows = await _context.ConnectionLogs
+                .AsNoTracking()
+                .Where(log => log.EndedAt == null)
+                .Join(
+                    _context.Subscriptions.AsNoTracking(),
+                    log => log.SubscriptionId,
+                    subscription => subscription.Id,
+                    (log, subscription) => new { subscription.ResellerId, subscription.UserId })
+                .Where(row => row.ResellerId == resellerId)
+                .GroupBy(row => row.ResellerId)
+                .Select(group => new
+                {
+                    ConnectionCount = group.Count(),
+                    UserCount = group.Select(row => row.UserId).Distinct().Count()
+                })
+                .ToListAsync(cancellationToken);
+
+            // An empty set is success with zeroes, not a missing answer: a reseller whose
+            // subscriptions have no live connection still has a dashboard to draw.
+            return rows.Count == 0
+                ? new ResellerConnectionCountRow { ConnectionCount = 0, UserCount = 0 }
+                : new ResellerConnectionCountRow
+                {
+                    ConnectionCount = rows[0].ConnectionCount,
+                    UserCount = rows[0].UserCount
+                };
+        }
+
+        /// <inheritdoc />
         public Task<int> CountLiveUsersAsync(CancellationToken cancellationToken = default)
             // Distinct owners, not connections: one viewer watching two streams is one person.
             // The join is the same one the grouped read uses, so both answers agree about what

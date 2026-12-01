@@ -290,6 +290,12 @@ namespace Fluxy.IntegrationTests.Infrastructure
         /// Server the subscription is placed on, or null. The dashboard's preferred-server groups
         /// are read from this column, so a test that needs a group plants it here.
         /// </param>
+        /// <param name="expireAt">
+        /// Moment the subscription lapses, or null for "never expires". A test that needs an
+        /// expired row plants a past instant, and one that needs the expiry ordering plants two.
+        /// </param>
+        /// <param name="isTrial">Whether the row is a trial, which the computed status reads.</param>
+        /// <param name="maxConnections">Connection ceiling, or null for unlimited.</param>
         /// <param name="cancellationToken">Token to cancel the operation.</param>
         public static async Task<Guid> CreateSubscriptionAsync(
             IServiceProvider services,
@@ -297,7 +303,10 @@ namespace Fluxy.IntegrationTests.Infrastructure
             Guid issuerId,
             CancellationToken cancellationToken = default,
             string? magMac = null,
-            Guid? preferredServerId = null)
+            Guid? preferredServerId = null,
+            DateTimeOffset? expireAt = null,
+            bool isTrial = false,
+            int? maxConnections = null)
         {
             var subscriptions = services.GetRequiredService<ISubscriptionRepository>();
             var unitOfWork = services.GetRequiredService<IUnitOfWork>();
@@ -308,6 +317,9 @@ namespace Fluxy.IntegrationTests.Infrastructure
                     UserId = ownerId,
                     ResellerId = issuerId,
                     PlaylistId = Convert.ToHexStringLower(Guid.NewGuid().ToByteArray()),
+                    ExpireAt = expireAt,
+                    MaxConnections = maxConnections,
+                    IsTrial = isTrial,
                     MagMac = magMac,
                     PreferredServerId = preferredServerId,
                     BouquetIds = []

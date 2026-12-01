@@ -19,9 +19,10 @@ namespace Fluxy.Core.Subscriptions.Repositories
     /// allowance was spent or which moment a row opens, and no production endpoint reaches it.
     /// </para>
     /// <para>
-    /// <b>The dashboard adds two grouped reads.</b> <see cref="ReadLiveServerCountsAsync"/> and
+    /// <b>The dashboard adds grouped reads.</b> <see cref="ReadLiveServerCountsAsync"/> and
     /// <see cref="CountLiveUsersAsync"/> answer the installation and per-server figures the admin
-    /// dashboard draws; both are one grouped query and neither leaves this layer.
+    /// dashboard draws, and <see cref="CountLiveForResellerAsync"/> answers the reseller one; each
+    /// is one grouped query and none leaves this layer.
     /// </para>
     /// <para>
     /// The repository owns the query shape: the predicate every filter contributes, the count
@@ -155,6 +156,38 @@ namespace Fluxy.Core.Subscriptions.Repositories
         /// </para>
         /// </remarks>
         Task<IReadOnlyList<ConnectionLogServerCountRow>> ReadLiveServerCountsAsync(
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Counts the live connections of one reseller's subscriptions, and the distinct accounts
+        /// that own them.
+        /// </summary>
+        /// <param name="resellerId">Identifier of the reseller whose subscriptions are read.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>
+        /// One row holding both figures; an empty set answers zeroes rather than null.
+        /// </returns>
+        /// <remarks>
+        /// <para>
+        /// <b>Live is <c>ended_at IS NULL</c> and nothing else</b>, the same predicate every other
+        /// count in this interface is built on. The rows are joined to <c>subscriptions</c> by
+        /// <c>subscription_id</c> and kept where <c>reseller_id</c> names the caller:
+        /// <see cref="ResellerConnectionCountRow.ConnectionCount"/> counts the log rows and
+        /// <see cref="ResellerConnectionCountRow.UserCount"/> counts the distinct
+        /// <c>subscriptions.user_id</c> behind them.
+        /// </para>
+        /// <para>
+        /// <b>One grouped read, never an N+1 over the subscriptions.</b> A reseller may hold many
+        /// subscriptions, and a count per row would be one round trip each for two integers; the
+        /// whole answer is a single statement.
+        /// </para>
+        /// <para>
+        /// An empty set is success with zeroes, not null: a reseller whose subscriptions have no
+        /// live connection still has a dashboard to draw.
+        /// </para>
+        /// </remarks>
+        Task<ResellerConnectionCountRow> CountLiveForResellerAsync(
+            Guid resellerId,
             CancellationToken cancellationToken = default);
 
         /// <summary>
