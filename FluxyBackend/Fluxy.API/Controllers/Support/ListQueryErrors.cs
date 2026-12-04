@@ -47,5 +47,28 @@ namespace Fluxy.API.Controllers.Support
 
             return errors;
         }
+
+        /// <summary>
+        /// Copies every entry of one error map into another, later entries replacing earlier ones
+        /// under the same key.
+        /// </summary>
+        /// <param name="target">Map the entries are merged into.</param>
+        /// <param name="source">Map whose entries are copied.</param>
+        /// <remarks>
+        /// A list action asks the shared page bounds and the resource's own parser separately, and
+        /// the two maps have the same key space but never overlap in practice: the shared map
+        /// names <c>page</c>, <c>pageSize</c> and <c>search</c>, the parser names its own
+        /// parameters. Overwriting rather than appending keeps the answer one entry per parameter,
+        /// which is the shape a client already reads.
+        /// </remarks>
+        public static void Merge(
+            Dictionary<string, string[]> target,
+            Dictionary<string, string[]> source)
+        {
+            foreach (var entry in source)
+            {
+                target[entry.Key] = entry.Value;
+            }
+        }
     }
 }
