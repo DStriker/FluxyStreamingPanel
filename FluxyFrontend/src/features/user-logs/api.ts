@@ -1,14 +1,17 @@
 import { apiFetch, apiGet } from '../../utils/http'
 import type { MessageResponse } from '../../types'
-import type { UserLogRecordType, UserLogRowList } from './types'
+import type { ResellerUserLogRowList, UserLogRecordType, UserLogRowList } from './types'
 
 /**
- * The user audit log: one page of it, and the whole-table clear.
+ * The user audit log: the admin's page of it, the caller's own page, and the whole-table clear.
  *
- * Two endpoints and nothing else, because the log is read and wiped. Nothing here writes an
+ * Three endpoints and nothing else, because the log is read and wiped. Nothing here writes an
  * entry - a row is written by the flow it describes, through the server's single fail-open
  * write path, and an operator editing the trail by hand would make it evidence of nothing.
- * There is no `editUserLogs` permission either: `viewUserLogs` gates both of these calls.
+ * There is no `editUserLogs` permission either: `viewUserLogs` gates both admin calls.
+ *
+ * The reseller read is separate from the admin one: its subject comes from the token, it takes
+ * no account, group or network filter, and it answers a narrower row.
  */
 
 /**
@@ -77,6 +80,25 @@ export interface UserLogQuery extends UserLogFilters {
 }
 
 /**
+ * The reseller's own history: the admin query minus every identity and network filter.
+ *
+ * `recordTypes` is the only filter the endpoint keeps, because it is a property of an event
+ * rather than of another account. `userIds`, `groupIds`, `ip`, `country` and `isp` are
+ * deliberately absent: the endpoint scopes the list to the token's subject and reads none of
+ * them, so a field here would be a control that looks like a filter and is ignored.
+ */
+export interface ResellerUserLogQuery {
+  page: number
+  pageSize: number
+  search?: string
+  recordTypes?: readonly UserLogRecordType[]
+  dateFrom?: string | null
+  dateTo?: string | null
+  sortBy: UserLogSortField
+  sortOrder: UserLogSortOrder
+}
+
+/**
  * One page of the log: `GET /admin/user-logs`.
  *
  * Built with `URLSearchParams` for the reason every other list query is: a search term
@@ -120,6 +142,44 @@ export const getUserLogs = ({
   for (const recordType of recordTypes ?? []) query.append('recordTypes', recordType)
 
   return apiGet<UserLogRowList>(`/admin/user-logs?${query.toString()}`, signal)
+}
+
+/**
+ * One page of the caller's own history: `GET /reseller/user-logs`.
+ *
+ * `recordTypes` is the one filter this endpoint keeps, and it is appended once per value like
+ * the admin read's. **An empty element is dropped rather than sent**: `?recordTypes=` with an
+ * empty value is a refusal on the wire, not "no filter", so the loop skips a blank value the
+ * address might carry. The account, group and network filters do not exist here at all - the
+ * subject comes from the token.
+ */
+export const getResellerUserLogs = ({
+  page,
+  pageSize,
+  search,
+  recordTypes,
+  dateFrom,
+  dateTo,
+  sortBy,
+  sortOrder,
+  signal,
+}: ResellerUserLogQuery & { signal?: AbortSignal }): Promise<ResellerUserLogRowList> => {
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+  if (dateFrom) query.set('dateFrom', dateFrom)
+  if (dateTo) query.set('dateTo', dateTo)
+
+  for (const recordType of recordTypes ?? []) {
+    if (recordType) query.append('recordTypes', recordType)
+  }
+
+  return apiGet<ResellerUserLogRowList>(`/reseller/user-logs?${query.toString()}`, signal)
 }
 
 /**

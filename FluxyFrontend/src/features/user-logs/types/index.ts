@@ -6,3 +6,5 @@
 export type { UserLogRecordType } from './UserLogRecordType'
 export type { UserLogRow } from './UserLogRow'
 export type { UserLogRowList } from './UserLogRowList'
+export type { ResellerUserLogRow } from './ResellerUserLogRow'
+export type { ResellerUserLogRowList } from './ResellerUserLogRowList'

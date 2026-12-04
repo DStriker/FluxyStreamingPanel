@@ -398,10 +398,26 @@ export const NAVIGATION: Record<Role, NavGroup[]> = {
           page: () => import('../pages/reseller/DashboardPage'),
         },
         {
-          key: 'clients',
-          path: 'clients',
-          labelKey: 'nav.items.clients',
-          icon: TeamOutlined,
+          // The reseller's own credit history, in place of the old placeholder `clients`
+          // entry: what the panel owes a reseller is a record of their own balance, and a
+          // client list was a screen this role never had. `credit-logs` mirrors the backend's
+          // own route (`reseller/credit-logs`), so the page, the API and the menu entry name
+          // one resource the same way.
+          key: 'creditLogs',
+          path: 'credit-logs',
+          labelKey: 'nav.items.creditLogs',
+          icon: WalletOutlined,
+          page: () => import('../pages/reseller/CreditLogsPage'),
+        },
+        {
+          // The reseller's own audit history, after the credit log: the same kind of read -
+          // what happened, with an outcome - about the account rather than its money.
+          // `user-logs` mirrors the backend's own route (`reseller/user-logs`).
+          key: 'userLogs',
+          path: 'user-logs',
+          labelKey: 'nav.items.userLogs',
+          icon: AuditOutlined,
+          page: () => import('../pages/reseller/UserLogsPage'),
         },
       ],
     },

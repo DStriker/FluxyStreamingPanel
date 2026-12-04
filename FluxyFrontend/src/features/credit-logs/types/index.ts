@@ -5,3 +5,5 @@
  */
 export type { CreditLog } from './CreditLog'
 export type { CreditLogList } from './CreditLogList'
+export type { ResellerCreditLog } from './ResellerCreditLog'
+export type { ResellerCreditLogList } from './ResellerCreditLogList'

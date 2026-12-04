@@ -1,14 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
-import { getUserLogs } from '../api'
-import type { UserLogQuery } from '../api'
+import { getResellerUserLogs, getUserLogs } from '../api'
+import type { ResellerUserLogQuery, UserLogQuery } from '../api'
 
 /**
- * The user audit log's one read: a page of it.
+ * The user audit log's two reads: the admin's page of it, and the reseller's own.
  *
  * The key **is** the parameters, so a filter change, a page turn or a different order is a
  * new query rather than an effect that had to notice one - the same rule every other
  * feature's reads follow here. The `AbortSignal` goes through to `apiGet`, so a key change
- * or an unmount aborts the request it replaced.
+ * or an unmount aborts the request it replaced. The reseller read keeps its own key so the
+ * two requests can never serve each other's rows.
  */
 
 /** Optional switches for the log read. */
@@ -28,4 +29,10 @@ export const useUserLogs = (params: UserLogQuery, { enabled = true }: UseUserLog
     queryKey: ['userLogs', params],
     queryFn: ({ signal }) => getUserLogs({ ...params, signal }),
     enabled,
+  })
+
+export const useResellerUserLogs = (params: ResellerUserLogQuery) =>
+  useQuery({
+    queryKey: ['resellerUserLogs', params],
+    queryFn: ({ signal }) => getResellerUserLogs({ ...params, signal }),
   })

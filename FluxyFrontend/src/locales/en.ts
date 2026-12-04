@@ -169,7 +169,6 @@ const en = {
       // is this" and the card below it repeats the word as its own heading.
       backups: 'Backups',
       orders: 'Orders',
-      clients: 'Clients',
       // The servers section's two entries, the same add/manage pair every section carries: a
       // server has a form and a table and nothing else.
       serversAdd: 'Add server',

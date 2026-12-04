@@ -59,3 +59,33 @@ export const sortFieldOf = (columnKey: string): UserLogSortFieldName =>
 /** The sum of the columns' starting widths - what `scroll.x` is built from at first paint. */
 export const columnWidthTotal = (widths: Record<UserLogColumnKey, number>): number =>
   COLUMN_KEYS.reduce((total, key) => total + widths[key], 0)
+
+/**
+ * The reseller's own audit log: four columns, because the user cell is the admin screen's.
+ *
+ * The reseller sees events about their own account and no other, so there is no username cell
+ * to draw. What remains is the event, its sentence, the network it came from and when - the
+ * same four facts minus the one this screen cannot have. The widths sum to the **1190** every
+ * table here reaches; the network keeps 220 because the shared cell draws two lines, and the
+ * description takes the room the username column freed.
+ */
+export const RESELLER_COLUMN_KEYS = ['recordType', 'description', 'network', 'createdAt'] as const
+
+export type ResellerUserLogColumnKey = (typeof RESELLER_COLUMN_KEYS)[number]
+
+/**
+ * The reseller table's starting widths, summing to **1190**.
+ *
+ * The event is 170 - the record-type tag, the width the admin table gives it - the network is
+ * 220 for the two-line flag/address/provider cell, the date is 210 (the admin table's 190 plus
+ * the twenty the narrower toolbar left room for), and the description takes the remaining 590.
+ */
+export const RESELLER_DEFAULT_COLUMN_WIDTHS: Record<ResellerUserLogColumnKey, number> = {
+  recordType: 170,
+  description: 590,
+  network: 220,
+  createdAt: 210,
+}
+
+/** Where the reseller table's widths are remembered between visits. */
+export const RESELLER_COLUMN_WIDTHS_KEY = 'fluxy.resellerUserLogs.columnWidths'

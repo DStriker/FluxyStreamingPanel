@@ -58,3 +58,33 @@ export const sortFieldOf = (columnKey: string): 'createdAt' | 'amount' =>
 /** The sum of the columns' starting widths - what `scroll.x` is built from at first paint. */
 export const columnWidthTotal = (widths: Record<CreditLogColumnKey, number>): number =>
   COLUMN_KEYS.reduce((total, key) => total + widths[key], 0)
+
+/**
+ * The reseller's own credit log: three columns, because the two identity columns are the
+ * admin screen's and not this one's.
+ *
+ * The reseller sees their own history and no other account's, so there is no reseller cell and
+ * no issuer cell to draw - only what moved, what the write path said about it, and when. The
+ * three widths sum to the same **1190** every table here reaches, with the description taking
+ * the room the two identity columns freed.
+ */
+export const RESELLER_COLUMN_KEYS = ['credits', 'description', 'createdAt'] as const
+
+export type ResellerCreditLogColumnKey = (typeof RESELLER_COLUMN_KEYS)[number]
+
+/**
+ * The reseller table's starting widths, summing to **1190**.
+ *
+ * The amount is 110 - a signed integer and a wallet glyph, the same width the admin table
+ * gives it - the date is 200, the width every table here gives a `formatTimestamp` column,
+ * and the description takes the remaining 880 because it is the row's own sentence and the
+ * one column the search box matches.
+ */
+export const RESELLER_DEFAULT_COLUMN_WIDTHS: Record<ResellerCreditLogColumnKey, number> = {
+  credits: 110,
+  description: 880,
+  createdAt: 200,
+}
+
+/** Where the reseller table's widths are remembered between visits. */
+export const RESELLER_COLUMN_WIDTHS_KEY = 'fluxy.resellerCreditLogs.columnWidths'
