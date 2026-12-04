@@ -117,9 +117,13 @@ stored English `description`, and `createdAt`.
 work.** This list is the account's own audit trail — its sign-ins, registrations, resets, changes
 and sign-outs — because the log is a record of what *this account* did. An action the reseller
 performs on a client is the client's event, not the reseller's, and surfacing it here would be a
-second, differently-filtered reading of the same table appearing on two screens. If a reseller
-activity feed is ever wanted, it is its own decision with its own predicate; today the list is
-strictly `user_id = subject`.
+second, differently-filtered reading of the same table appearing on two screens.
+
+**The decision was taken later: the reseller reads two journals of its own.** `GET /reseller/credit-logs`
+is `credit_logs` where `reseller_id = subject` and `GET /reseller/user-logs` is `user_logs` where
+`user_id = subject` — the account's own events and its own balance movements, never a client's.
+They are separate read screens rather than a widened dashboard preview; the predicate and the
+reuse of the existing services are recorded in [reseller-logs.md](reseller-logs.md).
 
 ### D6 — credits are the stored column, not a sum of `credit_logs`
 

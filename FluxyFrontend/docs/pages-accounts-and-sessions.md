@@ -89,6 +89,26 @@
   writes its own filter and drops `page` in the same write. The refusal
   (`profile answered and the grant is absent`) draws the card, its title and one `Alert` as the
   only body - no toolbar, no filters, no table - and the logs query is `enabled: false` there;
+- **The reseller's own two journals are `pages/reseller/CreditLogsPage.tsx` and
+  `pages/reseller/UserLogsPage.tsx`, and they reuse the `credit-logs` and `user-logs` features
+  rather than a new vocabulary.** The subject is the account on the token, so each is the admin
+  screen minus the identity columns and the identity filters: the credit log drops the
+  Reseller/Issued-by columns and the reseller picker (three columns, `Credits`/`Description`/`Date`,
+  110/880/200 = **1190**, storage key `fluxy.resellerCreditLogs.columnWidths`), and the user log
+  drops the User column and the user/group/network pickers (four columns,
+  `Event`/`Description`/`Network`/`Date`, 170/590/220/210 = **1190**, storage key
+  `fluxy.resellerUserLogs.columnWidths`, the read-only `ConnectionNetworkCell` with no `onFilter`).
+  Both are `page-card`s with the search / width reset in the head and the `RangePicker` on its own
+  row in the body above the table; the user log adds the event-type multi-select **to the head**,
+  beside the search and the width reset as the admin journal draws it (`user-logs-card` keeps the
+  title readable beside that wider head).
+  Both are **read-only** - no clear command, no confirm dialog, no auto-refresh - because the
+  endpoints declare `GET` only. `layout.ts` in each feature carries the reseller column set,
+  widths and storage key beside the admin ones; `probe:render` renders both before the first
+  answer and pins the two titles, the fixed-layout widths and their 1190 sum, the absent clear and
+  identity pickers, the event picker in the head on the audit screen, the absence of a person
+  column or user-detail link there, and the `overview` menu shape (`dashboard`, `creditLogs`,
+  `userLogs`, no `clients`).
 - `src/pages/admin/TicketsPage.tsx`, `src/pages/admin/TicketPage.tsx`,
   `src/pages/account/TicketsPage.tsx` and `src/pages/account/TicketPage.tsx` are the support
   tickets: the administrator's queue and one conversation, and the account's own queue and one

@@ -26,6 +26,8 @@ import ProfilePage from '../src/pages/account/ProfilePage'
 import AccountDashboardPage from '../src/pages/account/DashboardPage'
 import AdminDashboardPage from '../src/pages/admin/DashboardPage'
 import ResellerDashboardPage from '../src/pages/reseller/DashboardPage'
+import ResellerCreditLogsPage from '../src/pages/reseller/CreditLogsPage'
+import ResellerUserLogsPage from '../src/pages/reseller/UserLogsPage'
 import SessionsPage from '../src/pages/account/SessionsPage'
 import ActiveSessionsPage from '../src/pages/account/ActiveSessionsPage'
 import UsersPage from '../src/pages/admin/UsersPage'
@@ -82,6 +84,10 @@ import {
   COLUMN_KEYS as CREDIT_LOG_COLUMN_KEYS,
   COLUMN_WIDTHS_KEY as CREDIT_LOG_WIDTHS_KEY,
   DEFAULT_COLUMN_WIDTHS as CREDIT_LOG_WIDTHS,
+  TABLE_WIDTH as CREDIT_LOG_TABLE_WIDTH,
+  RESELLER_COLUMN_KEYS as RESELLER_CREDIT_LOG_COLUMN_KEYS,
+  RESELLER_COLUMN_WIDTHS_KEY as RESELLER_CREDIT_LOG_WIDTHS_KEY,
+  RESELLER_DEFAULT_COLUMN_WIDTHS as RESELLER_CREDIT_LOG_WIDTHS,
   sortFieldOf as creditLogSortFieldOf,
 } from '../src/features/credit-logs/layout'
 import {
@@ -93,6 +99,9 @@ import {
   COLUMN_WIDTHS_KEY as USER_LOG_WIDTHS_KEY,
   DEFAULT_COLUMN_WIDTHS as USER_LOG_WIDTHS,
   TABLE_WIDTH as USER_LOG_TABLE_WIDTH,
+  RESELLER_COLUMN_KEYS as RESELLER_USER_LOG_COLUMN_KEYS,
+  RESELLER_COLUMN_WIDTHS_KEY as RESELLER_USER_LOG_WIDTHS_KEY,
+  RESELLER_DEFAULT_COLUMN_WIDTHS as RESELLER_USER_LOG_WIDTHS,
   columnWidthTotal as userLogColumnWidthTotal,
   sortFieldOf as userLogSortFieldOf,
 } from '../src/features/user-logs/layout'
@@ -4440,6 +4449,224 @@ async function main() {
     `rendered ${resellerEmptyHtml.length} bytes from an empty snapshot`,
   )
 
+  // --- The reseller's own two journals -----------------------------------------
+  //
+  // The credit ledger and the audit log behind the Reseller `overview` group. Both reuse the
+  // admin screens' features and layout modules; what differs is the subject - the account on
+  // the token - so the identity columns, the identity pickers and the clear command are the
+  // admin screen's and are absent here. Every render lands before the first answer arrives,
+  // which is exactly the state these assertions describe: the card, its controls and the empty
+  // table, never a row.
+  //
+  // The title is asserted as each page's own translated card title exactly as the admin logs'
+  // are: the probe pins `en` at the top (`i18n.changeLanguage('en')`), so "Credit logs" and
+  // "User logs" are the words the active locale gives them - a page whose title resolved empty
+  // or to a raw key fails both here and in the i18n probes.
+  const resellerCreditLogsHtml = renderToStaticMarkup(
+    withRouter('/reseller/credit-logs', withQuery(
+      <AntApp>
+        <ResellerCreditLogsPage sectionKey="nav.items.creditLogs" />
+      </AntApp>,
+    )),
+  )
+  const resellerUserLogsHtml = renderToStaticMarkup(
+    withRouter('/reseller/user-logs', withQuery(
+      <AntApp>
+        <ResellerUserLogsPage sectionKey="nav.items.userLogs" />
+      </AntApp>,
+    )),
+  )
+
+  // The title is the page's own, non-empty and translated in the locale this probe pinned at
+  // the top (`en`), exactly as the admin logs' titles are asserted.
+  // The title is the page's own, non-empty and translated in whatever locale is active. The
+  // probe pins `en` at the top, but reading the expected word from the same bundle the page
+  // renders with is the assertion the brief asks for: it breaks if the title resolves empty or
+  // to a raw key, without pinning a language the probe does not control.
+  const activeCreditLogsTitle = i18n.getResource(
+    i18n.resolvedLanguage ?? i18n.language,
+    'translation',
+    'creditLogs.title',
+  )
+  const activeUserLogsTitle = i18n.getResource(
+    i18n.resolvedLanguage ?? i18n.language,
+    'translation',
+    'userLogs.title',
+  )
+  check(
+    'the reseller credit log draws its heading and its empty table before any entries arrive',
+    Boolean(activeCreditLogsTitle) &&
+      resellerCreditLogsHtml.includes(`>${activeCreditLogsTitle}<`) &&
+      resellerCreditLogsHtml.includes('page-card') &&
+      resellerCreditLogsHtml.includes('ant-table') &&
+      !resellerCreditLogsHtml.includes('nav.items.creditLogs'),
+    `rendered ${resellerCreditLogsHtml.length} bytes with the log still being fetched, title "${activeCreditLogsTitle}"`,
+  )
+
+  check(
+    'the reseller user log draws its heading and its empty table before any entries arrive',
+    Boolean(activeUserLogsTitle) &&
+      resellerUserLogsHtml.includes(`>${activeUserLogsTitle}<`) &&
+      resellerUserLogsHtml.includes('page-card') &&
+      resellerUserLogsHtml.includes('ant-table') &&
+      !resellerUserLogsHtml.includes('nav.items.userLogs'),
+    `rendered ${resellerUserLogsHtml.length} bytes with the log still being fetched, title "${activeUserLogsTitle}"`,
+  )
+
+  // The range is the one control too wide for the card head, so it is a row of the card body
+  // above the table on both screens - the rule the admin logs and the connection log follow.
+  check(
+    'both reseller logs draw the date range inside the card body, above the table',
+    [resellerCreditLogsHtml, resellerUserLogsHtml].every(
+      (html) =>
+        html.includes('ant-picker-range') &&
+        html.indexOf('ant-picker-range') > html.indexOf('ant-card-body') &&
+        html.indexOf('ant-picker-range') < html.indexOf('ant-table'),
+    ),
+    [resellerCreditLogsHtml, resellerUserLogsHtml]
+      .map(
+        (html) =>
+          `range@${html.indexOf('ant-picker-range')}, body@${html.indexOf('ant-card-body')}, table@${html.indexOf('ant-table')}`,
+      )
+      .join(' | '),
+  )
+
+  // The event-type filter is a bounded multi-select, not the long range control: it sits in the
+  // card **head** beside the search and the width reset, the admin journal's composition. Its
+  // index is therefore inside the head (after the card's `ant-card-head` opens, before its body
+  // opens) and between the search and the reset, while the range asserted above stays the only
+  // control in the body row. The card also carries `user-logs-card`, the head's wider-toolbar
+  // class, so the title stays at `max-content` beside the picker at >1200px.
+  check(
+    'the reseller user log puts the event picker in the card head, after the search and before the width reset',
+    resellerUserLogsHtml.includes('Any event') &&
+      resellerUserLogsHtml.includes('user-logs-card') &&
+      resellerUserLogsHtml.indexOf('ant-card-head') <
+        resellerUserLogsHtml.indexOf('Any event') &&
+      resellerUserLogsHtml.indexOf('Any event') < resellerUserLogsHtml.indexOf('ant-card-body') &&
+      resellerUserLogsHtml.indexOf('Search user logs') < resellerUserLogsHtml.indexOf('Any event') &&
+      resellerUserLogsHtml.indexOf('Any event') <
+        resellerUserLogsHtml.indexOf('aria-label="Reset widths"'),
+    `head@${resellerUserLogsHtml.indexOf('ant-card-head')}, search@${resellerUserLogsHtml.indexOf('Search user logs')}, event@${resellerUserLogsHtml.indexOf('Any event')}, reset@${resellerUserLogsHtml.indexOf('aria-label="Reset widths"')}, body@${resellerUserLogsHtml.indexOf('ant-card-body')}`,
+  )
+
+  // The screen is read-only and its subject is the token's account: there is no clear command
+  // to press and no identity picker to narrow with, because neither has anything to name.
+  check(
+    'the reseller logs offer no clear command and no reseller, user or group picker',
+    [resellerCreditLogsHtml, resellerUserLogsHtml].every(
+      (html) =>
+        !html.includes('Clear all logs') &&
+        !html.includes('ant-btn-dangerous') &&
+        !html.includes('Any reseller') &&
+        !html.includes('Any user') &&
+        !html.includes('Any group'),
+    ),
+    `credit ${resellerCreditLogsHtml.length} bytes, user ${resellerUserLogsHtml.length} bytes`,
+  )
+
+  // The audit log must not identify a person in a column or link off a row: its answer carries
+  // no username and the reseller has no user-detail route to open one at.
+  check(
+    'the reseller user log draws no column naming a person and no link to a user detail page',
+    ['>User<', '>Account<', '>Reseller<', '>Пользователь<', '>Реселлер<'].every(
+      (heading) => !resellerUserLogsHtml.includes(heading),
+    ) && !/href="[^"]*\/users\//.test(resellerUserLogsHtml),
+    `rendered ${resellerUserLogsHtml.length} bytes`,
+  )
+  // Fixed layout and the three/four deliberate widths, in order, summing to the same invariant
+  // the other tables reach - read from the layout modules rather than copied as a number.
+  const resellerCreditLogCols = [...resellerCreditLogsHtml.matchAll(/<col\s[^>]*>/g)].map((m) => m[0])
+  const resellerCreditLogWidths = resellerCreditLogCols.map(
+    (col) => /width:(\d+)px/.exec(col)?.[1],
+  )
+  const resellerCreditLogTotal = resellerCreditLogWidths.reduce(
+    (sum, width) => sum + (Number(width) || 0),
+    0,
+  )
+  check(
+    'the reseller credit log is fixed-layout with three columns summing to the table total, in order',
+    /table-layout:\s*fixed/.test(resellerCreditLogsHtml) &&
+      resellerCreditLogWidths.join(',') === '110,880,200' &&
+      resellerCreditLogTotal === CREDIT_LOG_TABLE_WIDTH &&
+      Object.values(RESELLER_CREDIT_LOG_WIDTHS).reduce((sum, width) => sum + width, 0) ===
+        CREDIT_LOG_TABLE_WIDTH,
+    `${resellerCreditLogCols.length} columns: [${resellerCreditLogWidths.join(', ')}] = ${resellerCreditLogTotal}px`,
+  )
+
+  const resellerUserLogCols = [...resellerUserLogsHtml.matchAll(/<col\s[^>]*>/g)].map((m) => m[0])
+  const resellerUserLogWidths = resellerUserLogCols.map((col) => /width:(\d+)px/.exec(col)?.[1])
+  const resellerUserLogTotal = resellerUserLogWidths.reduce(
+    (sum, width) => sum + (Number(width) || 0),
+    0,
+  )
+  check(
+    'the reseller user log is fixed-layout with four columns summing to the table total, in order',
+    /table-layout:\s*fixed/.test(resellerUserLogsHtml) &&
+      resellerUserLogWidths.join(',') === '170,590,220,210' &&
+      resellerUserLogTotal === USER_LOG_TABLE_WIDTH &&
+      Object.values(RESELLER_USER_LOG_WIDTHS).reduce((sum, width) => sum + width, 0) ===
+        USER_LOG_TABLE_WIDTH,
+    `${resellerUserLogCols.length} columns: [${resellerUserLogWidths.join(', ')}] = ${resellerUserLogTotal}px`,
+  )
+
+  // The storage key and the column set are the page's own, told apart from the admin screen's
+  // so one visitor's arrangement on one table never repaints the other.
+  const resellerCreditLogsPageSource = readFileSync('src/pages/reseller/CreditLogsPage.tsx', 'utf8')
+  const resellerUserLogsPageSource = readFileSync('src/pages/reseller/UserLogsPage.tsx', 'utf8')
+  check(
+    'both reseller logs hand the width hook their own column set, defaults and storage key',
+    resellerCreditLogsPageSource.includes('keys: RESELLER_COLUMN_KEYS') &&
+      resellerCreditLogsPageSource.includes('defaults: RESELLER_DEFAULT_COLUMN_WIDTHS') &&
+      resellerCreditLogsPageSource.includes('storageKey: RESELLER_COLUMN_WIDTHS_KEY') &&
+      resellerUserLogsPageSource.includes('keys: RESELLER_COLUMN_KEYS') &&
+      resellerUserLogsPageSource.includes('defaults: RESELLER_DEFAULT_COLUMN_WIDTHS') &&
+      resellerUserLogsPageSource.includes('storageKey: RESELLER_COLUMN_WIDTHS_KEY') &&
+      RESELLER_CREDIT_LOG_WIDTHS_KEY === 'fluxy.resellerCreditLogs.columnWidths' &&
+      RESELLER_USER_LOG_WIDTHS_KEY === 'fluxy.resellerUserLogs.columnWidths',
+    `${RESELLER_CREDIT_LOG_COLUMN_KEYS.length} credit columns under ${RESELLER_CREDIT_LOG_WIDTHS_KEY}; ${RESELLER_USER_LOG_COLUMN_KEYS.length} event columns under ${RESELLER_USER_LOG_WIDTHS_KEY}`,
+  )
+
+  // The menu shape: the Reseller `overview` group is exactly the dashboard and the two
+  // journals - the old `clients` entry is gone - and each journal opens its real page rather
+  // than the placeholder, which is the failure `sectionRoutes` hides silently.
+  const resellerOverviewGroup = NAVIGATION.Reseller.find((group) => group.key === 'overview')
+  const resellerOverviewKeys = (resellerOverviewGroup?.items ?? []).map((item) => item.key)
+  const resellerCreditLogItem = resellerOverviewGroup?.items.find(
+    (item) => item.key === 'creditLogs',
+  )
+  const resellerUserLogItem = resellerOverviewGroup?.items.find((item) => item.key === 'userLogs')
+  const resellerCreditLogModule = resellerCreditLogItem?.page
+    ? await resellerCreditLogItem.page()
+    : null
+  const resellerUserLogModule = resellerUserLogItem?.page ? await resellerUserLogItem.page() : null
+  check(
+    'the reseller overview is exactly dashboard, creditLogs and userLogs, each opening its real page',
+    resellerOverviewKeys.join(',') === 'dashboard,creditLogs,userLogs' &&
+      resellerCreditLogModule?.default === ResellerCreditLogsPage &&
+      resellerUserLogModule?.default === ResellerUserLogsPage &&
+      menuPath('Reseller', 'credit-logs') === '/reseller/credit-logs' &&
+      menuPath('Reseller', 'user-logs') === '/reseller/user-logs',
+    `items: ${resellerOverviewKeys.join(', ')}; creditLogs opens ${
+      resellerCreditLogModule?.default?.name ?? 'nothing'
+    }, userLogs opens ${resellerUserLogModule?.default?.name ?? 'nothing'}`,
+  )
+
+  // The address no menu names any more falls to the catch-all rather than a leftover reseller
+  // child, while the two journals resolve inside the reseller area.
+  const resellerClientsMatch = matchRoutes(routeTable, '/reseller/clients')
+  const resellerClientsRoute = resellerClientsMatch?.[resellerClientsMatch.length - 1]?.route ?? null
+  const resellerCreditLogsMatch = matchRoutes(routeTable, '/reseller/credit-logs')
+  const resellerCreditLogsLeaf =
+    resellerCreditLogsMatch?.[resellerCreditLogsMatch.length - 1]?.route ?? null
+  check(
+    'an unlisted reseller address opens the catch-all while the journals open their own routes',
+    resellerClientsRoute?.path === '*' && resellerCreditLogsLeaf?.path === 'credit-logs',
+    `clients -> ${resellerClientsRoute?.path ?? 'none'}; credit-logs -> ${
+      resellerCreditLogsLeaf?.path ?? 'none'
+    }`,
+  )
+
   // --- The connection log: one component behind two menu entries --------------
   //
   // The two addresses differ in the slice of the log they read and in the columns they draw,
@@ -7120,6 +7347,8 @@ async function main() {
     activityLogsHtml,
     creditLogsHtml,
     userLogsHtml,
+    resellerCreditLogsHtml,
+    resellerUserLogsHtml,
     apiRequestFailuresHtml,
     streamProblemsHtml,
     magEventsHtml,
