@@ -1,4 +1,4 @@
-﻿using Fluxy.Application.Subscriptions.Services;
+using Fluxy.Application.Subscriptions.Services;
 using Fluxy.Core.Persistence.Exceptions;
 using Fluxy.Core.Persistence.Interfaces;
 using Fluxy.Core.Subscriptions.Commands;
@@ -495,7 +495,8 @@ namespace Fluxy.UnitTests.Subscriptions
                 string? search,
                 TariffPlanSortField sortBy,
                 TariffPlanSortOrder sortOrder,
-                CancellationToken cancellationToken = default)
+                CancellationToken cancellationToken = default,
+                Guid? availableToGroupId = null)
                 => Task.FromResult(new TariffPlanPage
                 {
                     Items = [],
@@ -603,6 +604,11 @@ namespace Fluxy.UnitTests.Subscriptions
                 CancellationToken cancellationToken = default)
                 => Task.FromResult<IReadOnlyList<PreferredServerUserCountRow>>([]);
 
+            public Task<IReadOnlyList<SubscriptionOwnerRow>> ReadOwnersAsync(
+                Guid resellerId,
+                CancellationToken cancellationToken = default)
+                => Task.FromResult<IReadOnlyList<SubscriptionOwnerRow>>([]);
+
             public Task<SubscriptionPage> GetPageAsync(
                 int page,
                 int pageSize,
@@ -693,6 +699,12 @@ namespace Fluxy.UnitTests.Subscriptions
 
             public Task SaveChangesAsync(CancellationToken cancellationToken = default)
                 => _failure is null ? Task.CompletedTask : Task.FromException(_failure);
+
+
+            public Task<T> ExecuteInTransactionAsync<T>(
+                Func<CancellationToken, Task<T>> work,
+                CancellationToken cancellationToken = default)
+                => work(cancellationToken);
         }
     }
 }

@@ -30,13 +30,20 @@ namespace Fluxy.Core.Subscriptions.Interfaces
         /// <param name="sortBy">Column to order by.</param>
         /// <param name="sortOrder">Which way to run.</param>
         /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <param name="availableToGroupId">
+        /// Group a plan must be available to, or null for every plan. The reseller read passes
+        /// the resolved owner's group here so the answer is only what that owner may be sold;
+        /// the admin read passes null and is the unfiltered table it has always answered.
+        /// Appended last so every existing call site compiles unchanged.
+        /// </param>
         Task<TariffPlanPage> GetPageAsync(
             int page,
             int pageSize,
             string? search,
             TariffPlanSortField sortBy,
             TariffPlanSortOrder sortOrder,
-            CancellationToken cancellationToken = default);
+            CancellationToken cancellationToken = default,
+            Guid? availableToGroupId = null);
 
         /// <summary>Reads one plan in full, with its two relations.</summary>
         /// <param name="id">Identifier of the plan.</param>

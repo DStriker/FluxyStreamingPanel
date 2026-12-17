@@ -21,9 +21,9 @@ namespace Fluxy.DataAccess.Repositories
     /// show a row twice or skip one.
     /// </para>
     /// <para>
-    /// The counts the list draws are two grouped reads rather than a correlated subquery per row:
-    /// each is a range scan grouped by the plan identifier, and the answers are stitched together
-    /// in memory where the page is at most a thousand rows.
+    /// The counts and bouquet names the list draws come from grouped reads over the page's own
+    /// identifiers rather than a correlated subquery per row: each is a range scan, and the
+    /// answers are stitched together in memory where the page is at most a thousand rows.
     /// </para>
     /// </remarks>
     internal sealed class TariffPlanRepository : ITariffPlanRepository
@@ -46,7 +46,8 @@ namespace Fluxy.DataAccess.Repositories
             string? search,
             TariffPlanSortField sortBy,
             TariffPlanSortOrder sortOrder,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            Guid? availableToGroupId = null)
         {
             var query = _context.TariffPlans.AsNoTracking();
 
@@ -54,6 +55,16 @@ namespace Fluxy.DataAccess.Repositories
             if (needle.Length > 0)
             {
                 query = query.Where(plan => plan.Name.ToLower().Contains(needle));
+            }
+
+            // The reseller read's owner filter: a plan is sellable to a group when the plan's own
+            // group link names it, which is `SubscriptionRules.IsAvailableToOwner` as SQL. It is
+            // applied before the count, so `total` describes the narrowed set. The admin read
+            // passes null and answers the whole table.
+            if (availableToGroupId is { } groupId)
+            {
+                query = query.Where(plan => _context.TariffPlanUserGroups.Any(link =>
+                    link.TariffPlanId == plan.Id && link.UserGroupId == groupId));
             }
 
             var total = await query.CountAsync(cancellationToken);
@@ -82,11 +93,12 @@ namespace Fluxy.DataAccess.Repositories
                         MaxConnections = plan.MaxConnections,
                         AllowMultipleCountries = plan.AllowMultipleCountries,
 
-                        // The two counts are filled in below, from two grouped reads over the
-                        // page's own identifiers. A correlated subquery per row would run twice
-                        // per row across a page that is at most a thousand rows.
+                        // The two counts and the bouquet names are filled in below, from three
+                        // grouped reads over the page's own identifiers. A correlated subquery per
+                        // row would run three times per row across a page of at most a thousand rows.
                         UserGroupCount = 0,
-                        BouquetCount = 0
+                        BouquetCount = 0,
+                        BouquetNames = Array.Empty<string>()
                     }
                 })
                 // Arithmetic is done in long: page comes from a query string, so
@@ -115,11 +127,37 @@ namespace Fluxy.DataAccess.Repositories
                     .Select(group => new { PlanId = group.Key, Count = group.Count() })
                     .ToDictionaryAsync(entry => entry.PlanId, entry => entry.Count, cancellationToken);
 
+                // The names ride the same page identifiers in one join, ordered the way the detail
+                // read orders them. They are grouped per plan in memory, and the count above is
+                // reused rather than derived, so the two reads answer the same links.
+                var bouquetNames = (await _context.TariffPlanBouquets
+                        .AsNoTracking()
+                        .Where(row => planIds.Contains(row.TariffPlanId))
+                        .Join(
+                            _context.Bouquets.AsNoTracking(),
+                            link => link.BouquetId,
+                            bouquet => bouquet.Id,
+                            (link, bouquet) => new
+                            {
+                                link.TariffPlanId,
+                                bouquet.Id,
+                                bouquet.Name,
+                                bouquet.SortOrder
+                            })
+                        .OrderBy(entry => entry.SortOrder)
+                        .ThenBy(entry => entry.Id)
+                        .ToListAsync(cancellationToken))
+                    .GroupBy(entry => entry.TariffPlanId)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => (IReadOnlyList<string>)group.Select(entry => entry.Name).ToList());
+
                 items = items
                     .Select(item => item with
                     {
                         UserGroupCount = groupCounts.GetValueOrDefault(item.Id),
-                        BouquetCount = bouquetCounts.GetValueOrDefault(item.Id)
+                        BouquetCount = bouquetCounts.GetValueOrDefault(item.Id),
+                        BouquetNames = bouquetNames.GetValueOrDefault(item.Id) ?? Array.Empty<string>()
                     })
                     .ToList();
             }
@@ -159,7 +197,8 @@ namespace Fluxy.DataAccess.Repositories
                     MaxConnections = row.MaxConnections,
                     AllowMultipleCountries = row.AllowMultipleCountries,
                     UserGroupIds = Array.Empty<Guid>(),
-                    BouquetIds = Array.Empty<Guid>()
+                    BouquetIds = Array.Empty<Guid>(),
+                    BouquetNames = Array.Empty<string>()
                 })
                 .FirstOrDefaultAsync(cancellationToken);
 
@@ -183,20 +222,27 @@ namespace Fluxy.DataAccess.Repositories
                 .Select(entry => entry.Id)
                 .ToListAsync(cancellationToken);
 
-            var bouquetIds = await _context.TariffPlanBouquets
+            var bouquetRows = await _context.TariffPlanBouquets
                 .AsNoTracking()
                 .Where(row => row.TariffPlanId == id)
                 .Join(
                     _context.Bouquets.AsNoTracking(),
                     link => link.BouquetId,
                     bouquet => bouquet.Id,
-                    (link, bouquet) => new { bouquet.Id, bouquet.SortOrder })
+                    (link, bouquet) => new { bouquet.Id, bouquet.Name, bouquet.SortOrder })
                 .OrderBy(entry => entry.SortOrder)
                 .ThenBy(entry => entry.Id)
-                .Select(entry => entry.Id)
                 .ToListAsync(cancellationToken);
 
-            return plan with { UserGroupIds = groupIds, BouquetIds = bouquetIds };
+            var bouquetIds = bouquetRows.Select(entry => entry.Id).ToList();
+            var bouquetNames = bouquetRows.Select(entry => entry.Name).ToList();
+
+            return plan with
+            {
+                UserGroupIds = groupIds,
+                BouquetIds = bouquetIds,
+                BouquetNames = bouquetNames
+            };
         }
 
         /// <inheritdoc />

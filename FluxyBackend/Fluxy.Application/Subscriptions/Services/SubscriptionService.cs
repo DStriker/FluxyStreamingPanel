@@ -900,61 +900,17 @@ namespace Fluxy.Application.Subscriptions.Services
         /// <summary>
         /// Canonical form of a playlist id the caller sent, or null when it is being cleared.
         /// </summary>
-        /// <remarks>
-        /// A blank value clears; a value of the wrong shape is refused rather than normalized.
-        /// Accepting an arbitrary spelling would let two subscriptions hold what look like the same
-        /// identifier to a player, which is the one thing the uniqueness rule exists to prevent.
-        /// </remarks>
         private static string? NormalizePlaylistId(
             string? playlistId,
             Dictionary<string, string[]> errors)
-        {
-            if (playlistId is null)
-            {
-                return null;
-            }
-
-            var trimmed = playlistId.Trim();
-
-            if (trimmed.Length == 0)
-            {
-                return null;
-            }
-
-            if (SubscriptionNormalizer.IsPlaylistId(trimmed) is false)
-            {
-                errors["PlaylistId"] = SubscriptionRules.PlaylistIdRule;
-                return null;
-            }
-
-            return trimmed;
-        }
+            => SubscriptionRules.ReadPlaylistId(playlistId, errors);
 
         /// <summary>Canonical form of a MAC the caller sent, or null when it is being cleared.</summary>
         private static string? NormalizeMac(
             string? mac,
             Dictionary<string, string[]> errors,
             string field)
-        {
-            if (mac is null)
-            {
-                return null;
-            }
-
-            if (mac.Trim().Length == 0)
-            {
-                return null;
-            }
-
-            var canonical = SubscriptionNormalizer.NormalizeMac(mac);
-
-            if (canonical is null)
-            {
-                errors[field] = SubscriptionRules.MacRule;
-            }
-
-            return canonical;
-        }
+            => SubscriptionRules.ReadMac(mac, field, errors);
 
         /// <summary>
         /// Reads an expiry the caller sent as text: blank or unparseable clears it, a date or an

@@ -167,3 +167,56 @@ export const clearConnectionLogs = ({
     method: 'DELETE',
     csrfToken,
   })
+
+/**
+ * One page of the caller's own connections: `GET /reseller/connection-logs`.
+ *
+ * The same query the admin read takes, over the same row shape, with the subject forced server-side
+ * (`subscriptions.reseller_id = token sub`). There is **no clear**: the reseller reads its own
+ * connections and the whole-table `DELETE` is `admin/connection-logs`'s alone, so this module has
+ * no delete for it. The `resellerId` is never sent - the route reads the subject from the token and
+ * a `resellerId` in the query would be ignored.
+ */
+export const getResellerConnectionLogs = ({
+  kind,
+  state,
+  page,
+  pageSize,
+  search,
+  subscriptionId,
+  ownerId,
+  streamId,
+  serverId,
+  ip,
+  country,
+  isp,
+  userAgent,
+  startedFrom,
+  startedTo,
+  sortBy,
+  sortOrder,
+  signal,
+}: ConnectionLogQuery & { signal?: AbortSignal }): Promise<ConnectionLogList> => {
+  const query = new URLSearchParams({
+    kind,
+    state,
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+  if (subscriptionId) query.set('subscriptionId', subscriptionId)
+  if (ownerId) query.set('ownerId', ownerId)
+  if (streamId) query.set('streamId', streamId)
+  if (serverId) query.set('serverId', serverId)
+  if (ip) query.set('ip', ip)
+  if (country) query.set('country', country)
+  if (isp) query.set('isp', isp)
+  if (userAgent) query.set('userAgent', userAgent)
+  if (startedFrom) query.set('startedFrom', startedFrom)
+  if (startedTo) query.set('startedTo', startedTo)
+
+  return apiGet<ConnectionLogList>(`/reseller/connection-logs?${query.toString()}`, signal)
+}

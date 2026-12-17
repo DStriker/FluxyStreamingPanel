@@ -30,13 +30,20 @@ namespace Fluxy.Core.Subscriptions.Repositories
         /// <param name="sortBy">Column to order by.</param>
         /// <param name="sortOrder">Which way to run.</param>
         /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <param name="availableToGroupId">
+        /// Group a plan must be available to, or null for every plan. Translated into a
+        /// <c>tariff_plan_user_groups</c> existence predicate, which is the SQL form of
+        /// <c>SubscriptionRules.IsAvailableToOwner</c>, and applied before the count. Appended
+        /// last so every existing call site compiles unchanged.
+        /// </param>
         Task<TariffPlanPage> GetPageAsync(
             int page,
             int pageSize,
             string? search,
             TariffPlanSortField sortBy,
             TariffPlanSortOrder sortOrder,
-            CancellationToken cancellationToken = default);
+            CancellationToken cancellationToken = default,
+            Guid? availableToGroupId = null);
 
         /// <summary>Reads one plan with its two link sets, for the edit form.</summary>
         /// <param name="id">Identifier of the plan.</param>

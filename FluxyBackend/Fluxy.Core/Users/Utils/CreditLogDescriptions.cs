@@ -32,6 +32,28 @@ namespace Fluxy.Core.Users.Utils
                 $"Reseller created with initial credits: {credits}");
 
         /// <summary>
+        /// The sentence of a subscription a reseller issued under a tariff plan.
+        /// </summary>
+        /// <param name="planName">Name of the plan the subscription was sold under.</param>
+        /// <param name="cost">Credits the issue charged.</param>
+        /// <param name="ownerUsername">Login name of the account the subscription belongs to.</param>
+        public static string SubscriptionIssued(string planName, int cost, string ownerUsername)
+            => string.Create(
+                CultureInfo.InvariantCulture,
+                $"Subscription issued to {ownerUsername} under the plan {planName}: {cost} credit(s) spent");
+
+        /// <summary>
+        /// The sentence of a subscription a reseller prolonged under its own plan.
+        /// </summary>
+        /// <param name="planName">Name of the plan the subscription carries.</param>
+        /// <param name="cost">Credits the prolongation charged.</param>
+        /// <param name="ownerUsername">Login name of the account the subscription belongs to.</param>
+        public static string SubscriptionProlonged(string planName, int cost, string ownerUsername)
+            => string.Create(
+                CultureInfo.InvariantCulture,
+                $"Subscription of {ownerUsername} prolonged under the plan {planName}: {cost} credit(s) spent");
+
+        /// <summary>
         /// The sentence of a change to an existing balance: the value before and the value after,
         /// separated by a rightwards arrow (U+2192).
         /// </summary>

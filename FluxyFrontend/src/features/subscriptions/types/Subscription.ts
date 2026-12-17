@@ -34,6 +34,15 @@ export interface Subscription {
   tariffPlanDurationValue: number | null
   /** The unit that length is counted in, or null when there is no plan. */
   tariffPlanDurationUnit: TariffPlanDurationUnit | null
+  /**
+   * Price of one period of the attached plan in credits, or null when there is no plan.
+   *
+   * The reseller prolongation confirmation has to name what the renewal will charge, and the
+   * admin page renders nothing from this field - it travels on the shared row only because the
+   * reseller list is the same row shape. No schema change: one more correlated read in the
+   * list projection.
+   */
+  tariffPlanCost: number | null
   /** When the subscription was issued. */
   createdAt: string
   /** When it lapses, or null for "never expires". */

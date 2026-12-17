@@ -1,6 +1,15 @@
 import { apiFetch, apiGet } from '../../utils/http'
 import type { MessageResponse } from '../../types'
-import type { SubscriptionDetail, SubscriptionList, SubscriptionStatus } from './types'
+import type {
+  ResellerBulkResponse,
+  ResellerOwnerLookup,
+  ResellerSubscriptionDetail,
+  ResellerSubscriptionList,
+  ResellerSubscriptionOwner,
+  SubscriptionDetail,
+  SubscriptionList,
+  SubscriptionStatus,
+} from './types'
 import { toCreateBody, toUpdateBody } from './subscriptionBody'
 import type { SubscriptionValues } from './subscriptionBody'
 
@@ -230,3 +239,240 @@ export const bulkSubscriptions = ({
   csrfToken: string | null
 }): Promise<import('../../types').BulkOperationResponse> =>
   apiFetch('/admin/subscriptions/bulk', { method: 'POST', body: payload, csrfToken })
+
+/*
+ * ---------------------------------------------------------------------------------------------
+ * The reseller surface, beside the admin one.
+ * ---------------------------------------------------------------------------------------------
+ *
+ * A reseller reaches `reseller/*` routes that are scoped to the token's subject by construction,
+ * so these functions carry no `creatorId`/`resellerId` and the list takes an `ownerId` only (which
+ * can narrow, never widen). The shapes are `ResellerSubscriptionItemResponse`,
+ * `ResellerSubscriptionDetailResponse`, `ResellerSubscriptionOwnerResponse` and
+ * `ResellerOwnerLookupResponse`; the create and patch bodies are the narrow field sets the
+ * reseller contracts declare.
+ *
+ * The six actions a reseller bulk run accepts, as the body spells them. `change-tariff`,
+ * `change-creator`, `delete` and `block-owner` are **absent on purpose** — the server refuses them
+ * by name, and a menu item for one would be a button whose request cannot land.
+ */
+export type ResellerBulkAction =
+  | 'prolong'
+  | 'change-server'
+  | 'clear-server'
+  | 'delete-playlist'
+  | 'delete-mag'
+  | 'delete-enigma2'
+
+/** The body a reseller bulk run sends: the action, the ids and the server a change names. */
+export interface ResellerBulkPayload {
+  action: ResellerBulkAction
+  ids: string[]
+  /** Destination server of a `change-server`, as the uuid of a server. */
+  serverId?: string
+}
+
+/**
+ * One page of the caller's own subscriptions: `GET /reseller/subscriptions`.
+ *
+ * The issuer is forced server-side, so there is no `creatorId` here even though the admin read
+ * has one - a field the endpoint ignores would be a filter that looks like it narrows and does
+ * not. The order fields are the same two the admin table offers.
+ */
+export const getResellerSubscriptions = ({
+  page,
+  pageSize,
+  search,
+  ownerId,
+  status,
+  sortBy,
+  sortOrder,
+  signal,
+}: {
+  page: number
+  pageSize: number
+  search?: string
+  ownerId?: string | null
+  status?: SubscriptionStatus | null
+  sortBy: SubscriptionSortField
+  sortOrder: SubscriptionSortOrder
+  signal?: AbortSignal
+}): Promise<ResellerSubscriptionList> => {
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+  if (ownerId) query.set('ownerId', ownerId)
+  if (status) query.set('status', status)
+
+  return apiGet<ResellerSubscriptionList>(`/reseller/subscriptions?${query.toString()}`, signal)
+}
+
+/** One of the caller's own subscriptions in full, for the edit form: `GET /reseller/subscriptions/{id}`. */
+export const getResellerSubscription = (
+  id: string,
+  signal?: AbortSignal,
+): Promise<ResellerSubscriptionDetail> =>
+  apiGet<ResellerSubscriptionDetail>(`/reseller/subscriptions/${encodeURIComponent(id)}`, signal)
+
+/**
+ * The distinct owners of the caller's own subscriptions, for the filter:
+ * `GET /reseller/subscriptions/owners`.
+ *
+ * The restriction is the whole point: the endpoint answers only owners of rows the caller issued,
+ * so the filter cannot name an account whose rows would never appear.
+ */
+export const getResellerSubscriptionOwners = (
+  signal?: AbortSignal,
+): Promise<ResellerSubscriptionOwner[]> =>
+  apiGet<ResellerSubscriptionOwner[]>('/reseller/subscriptions/owners', signal)
+
+/**
+ * Resolves a typed username as a possible owner: `GET /reseller/subscriptions/owners/lookup`.
+ *
+ * `found` is true only for the caller itself or a `Client`; every miss is `found: false` with no
+ * identifier and no role. The lookup drives the form's state and nothing more - the create
+ * re-resolves the name, so this is never the authority.
+ */
+export const lookupResellerOwner = (
+  username: string,
+  signal?: AbortSignal,
+): Promise<ResellerOwnerLookup> =>
+  apiGet<ResellerOwnerLookup>(
+    `/reseller/subscriptions/owners/lookup?username=${encodeURIComponent(username)}`,
+    signal,
+  )
+
+/** The value shape the reseller create form holds - only the fields a plan does not own. */
+export interface ResellerSubscriptionValues {
+  /** Login name of the account the subscription belongs to. */
+  ownerUsername: string
+  /** The tariff plan it is sold under. Required by the contract. */
+  tariffPlanId: string | null
+  /** The playlist service's identifier, or null to leave it off. */
+  playlistId: string | null
+  /** MAG device's MAC, or null. */
+  magMac: string | null
+  /** Enigma2 device's MAC, or null. */
+  enigma2Mac: string | null
+  /** Addresses it may be watched from. Empty means no restriction. */
+  ipWhitelist: string[]
+  /** User agents it may be watched with. Empty means no restriction. */
+  userAgentWhitelist: string[]
+  /** The preferred server it is placed on, or null for "any server". */
+  preferredServerId: string | null
+}
+
+/**
+ * The create body: the six own fields plus the owner name, and every plan-owned value left out.
+ *
+ * The server derives the expiry, the ceiling, the formats, the bouquets, the locks, the trial and
+ * restream flags from the plan; sending any of them would be a body that contradicts the plan and
+ * is not obeyed anyway.
+ */
+const toResellerCreateBody = (values: ResellerSubscriptionValues) => ({
+  ownerUsername: (values.ownerUsername ?? '').trim(),
+  tariffPlanId: values.tariffPlanId,
+  playlistId: values.playlistId,
+  magMac: values.magMac,
+  enigma2Mac: values.enigma2Mac,
+  ipWhitelist: values.ipWhitelist,
+  userAgentWhitelist: values.userAgentWhitelist,
+  preferredServerId: values.preferredServerId ?? null,
+})
+
+/**
+ * Issues a subscription: `POST /reseller/subscriptions`, answered with `201 subscription_created`
+ * and a `Location` naming it.
+ *
+ * `402 insufficient_credits` is its own refusal: the form disables submit before that when the
+ * balance cannot pay, and the server remains the authority for the parallel case. A playlist id or
+ * MAC another row holds is `409 subscription_already_exists` with the field named in `errors`.
+ */
+export const createResellerSubscription = ({
+  values,
+  csrfToken,
+}: {
+  values: ResellerSubscriptionValues
+  csrfToken: string | null
+}): Promise<MessageResponse> =>
+  apiFetch('/reseller/subscriptions', {
+    method: 'POST',
+    body: toResellerCreateBody(values),
+    csrfToken,
+  })
+
+/** The fields a reseller patch may carry - the ones a plan does not own. */
+export interface ResellerSubscriptionPatch {
+  playlistId?: string
+  magMac?: string
+  enigma2Mac?: string
+  ipWhitelist?: string[]
+  userAgentWhitelist?: string[]
+  preferredServerId?: string
+  clearPreferredServer?: boolean
+}
+
+/**
+ * Changes the fields a plan does not own: `PATCH /reseller/subscriptions/{id}`, answered
+ * `200 subscription_updated`.
+ *
+ * An absent field is "keep", an empty string is "clear" - the contract's own sentinel, and the
+ * reason this sends a patch rather than a reconstructed row. Nothing here can name the plan, the
+ * owner or a plan-owned value; the server refuses a sent one by name.
+ */
+export const updateResellerSubscription = ({
+  id,
+  patch,
+  csrfToken,
+}: {
+  id: string
+  patch: ResellerSubscriptionPatch
+  csrfToken: string | null
+}): Promise<MessageResponse> =>
+  apiFetch(`/reseller/subscriptions/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: patch,
+    csrfToken,
+  })
+
+/** Extends the caller's subscription from its end: `POST /reseller/subscriptions/{id}/prolong`. */
+export const prolongResellerSubscription = ({
+  id,
+  csrfToken,
+}: {
+  id: string
+  csrfToken: string | null
+}): Promise<MessageResponse> =>
+  apiFetch(`/reseller/subscriptions/${encodeURIComponent(id)}/prolong`, {
+    method: 'POST',
+    body: {},
+    csrfToken,
+  })
+
+/**
+ * Mints a playlist id no subscription holds yet: `POST /reseller/subscriptions/playlist-id`.
+ *
+ * A recorded departure, restated: it mints a value the form shows before saving and writes
+ * nothing.
+ */
+export const generateResellerPlaylistId = ({
+  csrfToken,
+}: {
+  csrfToken: string | null
+}): Promise<{ playlistId: string }> =>
+  apiFetch('/reseller/subscriptions/playlist-id', { method: 'POST', body: {}, csrfToken })
+
+/** Runs one of the six allowed operations: `POST /reseller/subscriptions/bulk`. */
+export const bulkResellerSubscriptions = ({
+  payload,
+  csrfToken,
+}: {
+  payload: ResellerBulkPayload
+  csrfToken: string | null
+}): Promise<ResellerBulkResponse> =>
+  apiFetch('/reseller/subscriptions/bulk', { method: 'POST', body: payload, csrfToken })

@@ -177,6 +177,18 @@ export const getServerOptions = (signal?: AbortSignal): Promise<ServerOption[]> 
   apiGet<ServerOption[]>('/admin/servers/options', signal)
 
 /**
+ * Every server as a picker entry, for the **reseller** form and bulk dialog:
+ * `GET /reseller/servers/options`.
+ *
+ * The same bare `{id, name, timeshiftOnly}` shape, behind the reseller role rather than an admin
+ * grant: reading a name to choose it is part of filling the subscription form, not of browsing the
+ * server table, and the admin endpoint 403s a reseller. Read-only by route absence - no write
+ * endpoint exists on this surface.
+ */
+export const getResellerServerOptions = (signal?: AbortSignal): Promise<ServerOption[]> =>
+  apiGet<ServerOption[]>('/reseller/servers/options', signal)
+
+/**
  * Creates a server: `POST /admin/servers`, answered with `201` and a `Location`.
  *
  * A name another row holds is `409 server_already_exists`, and a refused field is

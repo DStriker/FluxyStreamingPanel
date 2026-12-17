@@ -2,12 +2,13 @@ namespace Fluxy.Core.Subscriptions.ReadModels
 {
     /// <summary>
     /// One tariff plan as a row of the table: every setting, with the counts of the two
-    /// relations rather than their identifiers.
+    /// relations and the names of the bouquets it delivers.
     /// </summary>
     /// <remarks>
-    /// The list draws the settings and, beside them, how many groups may buy the plan and how
-    /// many bouquets it delivers. The identifiers themselves are the detail form's business -
-    /// a table of twenty plans does not need twenty arrays it never draws.
+    /// The list draws the settings and, beside them, how many groups may buy the plan and which
+    /// bouquets it delivers (the reseller screen reads the names rather than the count). The
+    /// relation identifiers themselves are the detail form's business - a table of twenty plans
+    /// does not need twenty identifier arrays it never draws.
     /// </remarks>
     public sealed record TariffPlanListItem
     {
@@ -61,5 +62,11 @@ namespace Fluxy.Core.Subscriptions.ReadModels
 
         /// <summary>How many bouquets the plan delivers.</summary>
         public required int BouquetCount { get; init; }
+
+        /// <summary>
+        /// The names of the bouquets the plan delivers, ordered by the bouquets' own position
+        /// and then identifier. Empty means a plan that delivers no content.
+        /// </summary>
+        public required IReadOnlyList<string> BouquetNames { get; init; }
     }
 }

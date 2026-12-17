@@ -200,5 +200,27 @@ namespace Fluxy.Core.Subscriptions.Repositories
         /// </remarks>
         Task<IReadOnlyList<PreferredServerUserCountRow>> ReadPreferredServerUserCountsAsync(
             CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Reads the distinct owners of one reseller's own subscriptions, in a deterministic
+        /// order.
+        /// </summary>
+        /// <param name="resellerId">Issuer whose subscriptions are read.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>
+        /// One row per distinct owner, ordered by login name and then identifier so a page turn
+        /// of the filter list is repeatable. A reseller whose subscriptions have no owner never
+        /// happens - every subscription has one - but an empty table answers an empty list
+        /// rather than null.
+        /// </returns>
+        /// <remarks>
+        /// The filter's options are the owners of the caller's own rows and nothing else: an
+        /// owner it has never issued to must not appear, or the filter would offer a value that
+        /// always answers an empty page. The reseller id is the only predicate, so the read
+        /// cannot widen past the caller even if a future caller passed somebody else's id.
+        /// </remarks>
+        Task<IReadOnlyList<SubscriptionOwnerRow>> ReadOwnersAsync(
+            Guid resellerId,
+            CancellationToken cancellationToken = default);
     }
 }

@@ -84,24 +84,34 @@ export default function SubscriptionSubrows({ subscription }: { subscription: Su
           // The two device actions, between "Change" and "Delete": reading what was sent to the
           // device and sending one now. The journal is a read, so it is drawn live for a
           // view-only operator; the send is a write, so the strip's own gate greys it with the
-          // refusal reason.
-          {
-            key: 'magEvents',
-            label: t('subscriptions.actions.magEvents'),
-            icon: <UsbOutlined />,
-            gated: false,
-            run: () => actions.magEvents(subscription),
-          },
-          {
-            key: 'sendEvent',
-            label: t('subscriptions.actions.sendEvent'),
-            icon: <SendOutlined />,
-            // No `needsMagMac` guard: this strip is drawn only inside the `magMac !== null`
-            // branch, so a device is always present here and a client-side check would be dead
-            // code. The refusal stays on the server (`mag_device_missing`), which is the defense
-            // for an address cleared between this list read and the click.
-            run: () => actions.sendEvent(subscription),
-          },
+          // refusal reason. **Both are drawn only when the page supplied the handler** - the
+          // reseller list has no MAG events, so `magEvents`/`sendEvent` are absent there and the
+          // strip draws neither button.
+          ...(actions.magEvents
+            ? [
+                {
+                  key: 'magEvents',
+                  label: t('subscriptions.actions.magEvents'),
+                  icon: <UsbOutlined />,
+                  gated: false,
+                  run: () => actions.magEvents!(subscription),
+                },
+              ]
+            : []),
+          ...(actions.sendEvent
+            ? [
+                {
+                  key: 'sendEvent',
+                  label: t('subscriptions.actions.sendEvent'),
+                  icon: <SendOutlined />,
+                  // No `needsMagMac` guard: this strip is drawn only inside the `magMac !== null`
+                  // branch, so a device is always present here and a client-side check would be
+                  // dead code. The refusal stays on the server (`mag_device_missing`), which is
+                  // the defense for an address cleared between this list read and the click.
+                  run: () => actions.sendEvent!(subscription),
+                },
+              ]
+            : []),
           {
             key: 'delete',
             label: t('subscriptions.services.delete'),

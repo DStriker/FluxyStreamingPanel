@@ -72,7 +72,8 @@ namespace Fluxy.DataAccess.Repositories
             DateTimeOffset? startedTo,
             ConnectionLogSortField sortBy,
             ConnectionLogSortOrder sortOrder,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            Guid? resellerId = null)
         {
             var query = _context.ConnectionLogs.AsNoTracking();
 
@@ -107,6 +108,16 @@ namespace Fluxy.DataAccess.Repositories
             {
                 query = query.Where(log => _context.Subscriptions.Any(row =>
                     row.Id == log.SubscriptionId && row.UserId == owner));
+            }
+
+            // The reseller surface's own fence: a connection is this reseller's when the
+            // subscription under it was issued by that account. The same existence-check shape
+            // the owner filter uses, applied before the count so `total` describes the narrowed
+            // set. The admin read passes null and answers the whole table as before.
+            if (resellerId is { } issuer)
+            {
+                query = query.Where(log => _context.Subscriptions.Any(row =>
+                    row.Id == log.SubscriptionId && row.ResellerId == issuer));
             }
 
             if (streamId is { } stream)

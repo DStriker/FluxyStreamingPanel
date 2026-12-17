@@ -39,6 +39,12 @@ namespace Fluxy.Core.Subscriptions.Interfaces
         /// <param name="sortBy">Column to order by.</param>
         /// <param name="sortOrder">Which way to run.</param>
         /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <param name="resellerId">
+        /// Reseller whose subscriptions the connections are read under, or null for every
+        /// reseller. The reseller surface forces the caller's own subject here; the admin
+        /// surface passes null, which is the unfiltered read it has always answered. Appended
+        /// last so every existing call site compiles unchanged.
+        /// </param>
         Task<ConnectionLogPage> GetPageAsync(
             int page,
             int pageSize,
@@ -57,7 +63,8 @@ namespace Fluxy.Core.Subscriptions.Interfaces
             DateTimeOffset? startedTo,
             ConnectionLogSortField sortBy,
             ConnectionLogSortOrder sortOrder,
-            CancellationToken cancellationToken = default);
+            CancellationToken cancellationToken = default,
+            Guid? resellerId = null);
 
         /// <summary>
         /// Deletes every row of the log, whatever the reader had filtered the screen to.

@@ -893,6 +893,7 @@ namespace Fluxy.UnitTests.Subscriptions
                 Id = Plan,
                 Name = "Standard",
                 IsTrial = false,
+                Cost = 0,
                 DurationValue = 1,
                 DurationUnit = TariffPlanDurationUnit.Months,
                 SupportsM3u = supportsM3u,
@@ -1077,6 +1078,11 @@ namespace Fluxy.UnitTests.Subscriptions
                 CancellationToken cancellationToken = default)
                 => Task.FromResult<IReadOnlyList<PreferredServerUserCountRow>>([]);
 
+            public Task<IReadOnlyList<SubscriptionOwnerRow>> ReadOwnersAsync(
+                Guid resellerId,
+                CancellationToken cancellationToken = default)
+                => Task.FromResult<IReadOnlyList<SubscriptionOwnerRow>>([]);
+
             private static readonly Guid OwnerUserId =
                 Guid.Parse("00000000-0000-0000-0000-00000000c001");
 
@@ -1165,6 +1171,12 @@ namespace Fluxy.UnitTests.Subscriptions
 
             public Task SaveChangesAsync(CancellationToken cancellationToken = default)
                 => _failure is null ? Task.CompletedTask : Task.FromException(_failure);
+
+
+            public Task<T> ExecuteInTransactionAsync<T>(
+                Func<CancellationToken, Task<T>> work,
+                CancellationToken cancellationToken = default)
+                => work(cancellationToken);
         }
     }
 }

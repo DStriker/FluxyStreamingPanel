@@ -23,10 +23,16 @@ export interface SubscriptionsListActions {
   addPlaylist: (subscription: Subscription) => void
   /** Opens the MAC dialog for one device kind. */
   changeMac: (subscription: Subscription, kind: SubscriptionMacKind) => void
-  /** Opens the MAG event journal filtered to this subscription. A read, so it is never gated. */
-  magEvents: (subscription: Subscription) => void
-  /** Opens the send-event dialog for this subscription's MAG device. */
-  sendEvent: (subscription: Subscription) => void
+  /**
+   * Opens the MAG event journal filtered to this subscription. A read, so it is never gated.
+   *
+   * Optional because the **reseller** list has no MAG events: the five-item reseller menu has no
+   * journal, so the strip draws no drill-down when the handler is absent. The admin page supplies
+   * it as before; a strip draws each action only when its handler exists.
+   */
+  magEvents?: (subscription: Subscription) => void
+  /** Opens the send-event dialog for this subscription's MAG device. Absent on the reseller list. */
+  sendEvent?: (subscription: Subscription) => void
   /** Clears the three service fields. */
   clearPlaylist: (subscription: Subscription) => void
   clearMag: (subscription: Subscription) => void
@@ -36,7 +42,8 @@ export interface SubscriptionsListActions {
 /**
  * The context the service strips read. Defaults to a full set of refusals rather than to null so
  * a strip rendered outside the page - a probe, a future screen - draws disabled buttons instead of
- * throwing.
+ * throwing. `magEvents`/`sendEvent` default to `undefined`, which is what makes the strip draw no
+ * such button at all - the reseller list's shape.
  */
 const noop = () => {}
 
@@ -46,8 +53,6 @@ export const SubscriptionsListContext = createContext<SubscriptionsListActions>(
   regenerate: noop,
   addPlaylist: noop,
   changeMac: noop,
-  magEvents: noop,
-  sendEvent: noop,
   clearPlaylist: noop,
   clearMag: noop,
   clearEnigma2: noop,

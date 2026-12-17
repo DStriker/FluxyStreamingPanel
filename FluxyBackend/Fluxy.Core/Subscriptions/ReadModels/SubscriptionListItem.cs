@@ -68,6 +68,19 @@ namespace Fluxy.Core.Subscriptions.ReadModels
         /// <summary>The unit that length is counted in, or null when there is no plan.</summary>
         public TariffPlanDurationUnit? TariffPlanDurationUnit { get; init; }
 
+        /// <summary>
+        /// Price of one period of the attached plan in credits, or null when there is no plan.
+        /// </summary>
+        /// <remarks>
+        /// Travels for one reader: the reseller prolongation dialog, which has to show what the
+        /// renewal will charge before the operator presses it. One more correlated read on the
+        /// page this table already cuts, for the same reason the duration travels - a request
+        /// whose only purpose is one number the page already has would run on the one screen
+        /// where rows are renewed one after another. Additive: an admin screen renders nothing
+        /// from it.
+        /// </remarks>
+        public int? TariffPlanCost { get; init; }
+
         /// <summary>When the subscription was issued.</summary>
         public required DateTimeOffset CreatedAt { get; init; }
 

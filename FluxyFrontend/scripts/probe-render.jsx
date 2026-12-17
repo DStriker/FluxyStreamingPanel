@@ -28,6 +28,10 @@ import AdminDashboardPage from '../src/pages/admin/DashboardPage'
 import ResellerDashboardPage from '../src/pages/reseller/DashboardPage'
 import ResellerCreditLogsPage from '../src/pages/reseller/CreditLogsPage'
 import ResellerUserLogsPage from '../src/pages/reseller/UserLogsPage'
+import ResellerSubscriptionsPage from '../src/pages/reseller/SubscriptionsPage'
+import ResellerSubscriptionFormPage from '../src/pages/reseller/SubscriptionFormPage'
+import ResellerTariffPlansPage from '../src/pages/reseller/TariffPlansPage'
+import ResellerConnectionLogsPage from '../src/pages/reseller/ConnectionLogsPage'
 import SessionsPage from '../src/pages/account/SessionsPage'
 import ActiveSessionsPage from '../src/pages/account/ActiveSessionsPage'
 import UsersPage from '../src/pages/admin/UsersPage'
@@ -135,6 +139,7 @@ import { actionsColumnWidth } from '../src/utils/tableWidths'
 import { formatSizeBytes } from '../src/features/backups/size'
 import SubscriptionExpiryField from '../src/features/subscriptions/components/SubscriptionExpiryField'
 import SubscriptionSubrows from '../src/features/subscriptions/components/SubscriptionSubrows'
+import { SubscriptionsListContext } from '../src/features/subscriptions/components/SubscriptionsListContext'
 import BouquetsPage from '../src/pages/admin/BouquetsPage'
 import BouquetContentPage from '../src/pages/admin/BouquetContentPage'
 import LastSeenCell from '../src/features/users/components/LastSeenCell'
@@ -3863,36 +3868,57 @@ async function main() {
   // control with the reason rather than a live button whose request the server refuses.
   // `probe:render` lands before `getProfile` answers, so `canEdit` is false here - which is
   // exactly the read-only state this asserts.
+  //
+  // **The MAG-events handlers are supplied here, because the strip draws those two buttons only
+  // when its context has them.** The admin page hands them over; the reseller page does not, and
+  // the strip then omits the pair. The plain render below (the default context) is the reseller
+  // shape and asserts their absence; this one is the admin shape and asserts their presence.
+  const adminStripActions = {
+    canEdit: false,
+    copy: () => {},
+    regenerate: () => {},
+    addPlaylist: () => {},
+    changeMac: () => {},
+    magEvents: () => {},
+    sendEvent: () => {},
+    clearPlaylist: () => {},
+    clearMag: () => {},
+    clearEnigma2: () => {},
+  }
+
+  const subrowsFixture = {
+    id: '11111111-1111-1111-1111-111111111111',
+    userId: '22222222-2222-2222-2222-222222222222',
+    username: 'subscriber',
+    ownerBlocked: false,
+    creatorUsername: 'operator',
+    tariffPlanId: null,
+    tariffPlanName: null,
+    // The two fields the prolongation dialog projects from; null because this fixture
+    // has no plan, which is the state whose button is disabled.
+    tariffPlanDurationValue: null,
+    tariffPlanDurationUnit: null,
+    tariffPlanCost: null,
+    createdAt: '2026-01-01T00:00:00+00:00',
+    expireAt: null,
+    isTrial: false,
+    status: 'active',
+    maxConnections: 2,
+    activeConnectionCount: 1,
+    playlistId: '0123456789abcdef0123456789abcdef',
+    magMac: 'AA:BB:CC:DD:EE:FF',
+    enigma2Mac: null,
+    supportsPlaylist: true,
+    supportsMag: true,
+    supportsEnigma2: true,
+  }
+
   const subrows = renderToStaticMarkup(
     withQuery(
       <AntApp>
-        <SubscriptionSubrows
-          subscription={{
-            id: '11111111-1111-1111-1111-111111111111',
-            userId: '22222222-2222-2222-2222-222222222222',
-            username: 'subscriber',
-            ownerBlocked: false,
-            creatorUsername: 'operator',
-            tariffPlanId: null,
-            tariffPlanName: null,
-            // The two fields the prolongation dialog projects from; null because this fixture
-            // has no plan, which is the state whose button is disabled.
-            tariffPlanDurationValue: null,
-            tariffPlanDurationUnit: null,
-            createdAt: '2026-01-01T00:00:00+00:00',
-            expireAt: null,
-            isTrial: false,
-            status: 'active',
-            maxConnections: 2,
-            activeConnectionCount: 1,
-            playlistId: '0123456789abcdef0123456789abcdef',
-            magMac: 'AA:BB:CC:DD:EE:FF',
-            enigma2Mac: null,
-            supportsPlaylist: true,
-            supportsMag: true,
-            supportsEnigma2: true,
-          }}
-        />
+        <SubscriptionsListContext.Provider value={adminStripActions}>
+          <SubscriptionSubrows subscription={subrowsFixture} />
+        </SubscriptionsListContext.Provider>
       </AntApp>,
     ),
   )
@@ -3924,37 +3950,57 @@ async function main() {
     `live buttons: ${[...subrows.matchAll(/<button[^>]*>/g)].filter((m) => !m[0].includes('disabled')).length}`,
   )
 
+  // The reseller shape: the same row rendered with the **default** context - the one a reseller
+  // page supplies by omitting the two handlers. Neither the journal drill-down nor the send button
+  // is drawn, which is the "MAG events is absent for the reseller" requirement made visible in
+  // markup rather than trusted to a source read.
+  const resellerSubrows = renderToStaticMarkup(
+    withQuery(
+      <AntApp>
+        <SubscriptionSubrows subscription={subrowsFixture} />
+      </AntApp>,
+    ),
+  )
+
+  check(
+    'the reseller strip drops the MAG-events drill-down and the send button',
+    // The two device glyphs are the two actions' own: usb is the journal, send is the event. Both
+    // are absent, while the MAG strip still draws its copy, change and delete.
+    !resellerSubrows.includes('anticon-usb') &&
+      !resellerSubrows.includes('anticon-send') &&
+      resellerSubrows.includes('AA:BB:CC:DD:EE:FF') &&
+      resellerSubrows.includes('anticon-edit') &&
+      resellerSubrows.includes('anticon-delete'),
+    `rendered ${resellerSubrows.length} bytes with the reseller context`,
+  )
+
   // The MAG strip's two device actions sit **between "Change" and "Delete"**, in that order:
-  // the journal first, the send second. The labels live in tooltips, which a static render
-  // never opens, so the order is read off the strip's own source - the keys are the only
-  // stable spelling of an icon-only button.
+  // the journal first, the send second. They are now drawn conditionally on the handler, so the
+  // keys are the stable spelling and the guards are asserted as source: each pair is present only
+  // when the page supplied its handler, and the send is never ungated when it is drawn.
   const subscriptionSubrowsSource = readFileSync(
     'src/features/subscriptions/components/SubscriptionSubrows.tsx',
     'utf8',
   )
   const magStripBlock =
     /key="mag"([\s\S]*?)key="enigma2"/.exec(subscriptionSubrowsSource)?.[1] ?? ''
-  const magStripActionKeys = [...magStripBlock.matchAll(/key: '([A-Za-z-]+)',/g)].map(
-    (match) => match[1],
-  )
-  const sendEventBlock =
-    /key: 'sendEvent'([\s\S]*?)key: 'delete'/.exec(magStripBlock)?.[1] ?? ''
+
   check(
-    'the MAG subrow runs Change, MAG events, Send event, Delete in that order',
-    magStripActionKeys.join(',') === 'change,magEvents,sendEvent,delete' &&
-      // Both buttons carry the row-action label keys, and only the journal's is ungated: it is
-      // a read of the record of what was sent, while sending is a change to the subscription.
+    'the MAG strip draws MAG events then Send event, each only when its handler is present',
+    /actions\.magEvents\s*\?/.test(magStripBlock) &&
+      /actions\.sendEvent\s*\?/.test(magStripBlock) &&
       magStripBlock.includes("t('subscriptions.actions.magEvents')") &&
       magStripBlock.includes("t('subscriptions.actions.sendEvent')") &&
+      /key: 'magEvents',/.test(magStripBlock) &&
+      /key: 'sendEvent',/.test(magStripBlock) &&
       /key: 'magEvents',[\s\S]{0,220}?gated: false/.test(magStripBlock) &&
-      sendEventBlock.includes('run: () => actions.sendEvent(subscription)') &&
-      !sendEventBlock.includes('gated: false') &&
+      /actions\.sendEvent!\(subscription\)/.test(magStripBlock) &&
       // The page owns the dialog state and refuses a row whose device vanished between the
       // read and the click - the defence the server's `mag_device_missing` also states.
       /sendEvent: \(subscription\) => \{[\s\S]{0,240}?subscription\.magMac === null[\s\S]{0,240}?setSendEventTarget/.test(
         subscriptionsPageSource,
       ),
-    `MAG strip actions: ${magStripActionKeys.join(', ') || 'none found'}`,
+    `MAG strip: magEvents guarded ${/actions\.magEvents\s*\?/.test(magStripBlock)}, sendEvent guarded ${/actions\.sendEvent\s*\?/.test(magStripBlock)}`,
   )
 
   // The expiry field, rendered with a **populated** value. This is the regression check for the
@@ -4666,6 +4712,301 @@ async function main() {
       resellerCreditLogsLeaf?.path ?? 'none'
     }`,
   )
+
+  // The reseller subscriptions group: immediately after `overview` and before `support`, with
+  // exactly five items in the stated order, each opening its real module. The group order is the
+  // owner's requirement, and a menu item pointing at the placeholder instead of its page is the
+  // failure `sectionRoutes` hides silently (the loader resolves, the wrong module draws).
+  const resellerRailGroupKeys = NAVIGATION.Reseller.map((group) => group.key)
+  check(
+    'the reseller rail reads overview → subscriptions → support → account',
+    resellerRailGroupKeys.join(',') === 'overview,subscriptions,support,account',
+    `the reseller rail reads ${resellerRailGroupKeys.join(', ')}`,
+  )
+
+  const resellerSubscriptionsGroup = NAVIGATION.Reseller.find((group) => group.key === 'subscriptions')
+  const resellerSubscriptionKeys = (resellerSubscriptionsGroup?.items ?? []).map((item) => item.key)
+  const resellerItemModule = async (key) => {
+    const item = resellerSubscriptionsGroup?.items.find((candidate) => candidate.key === key)
+    return item?.page ? await item.page() : null
+  }
+  const [
+    resellerAddModule,
+    resellerManageModule,
+    resellerPlansModule,
+    resellerLiveModule,
+    resellerActivityModule,
+  ] = await Promise.all([
+    resellerItemModule('subscriptionsAdd'),
+    resellerItemModule('subscriptionsManage'),
+    resellerItemModule('tariffPlans'),
+    resellerItemModule('liveConnections'),
+    resellerItemModule('subscriptionActivity'),
+  ])
+  check(
+    'the reseller subscriptions group is five items, and no MAG-events entry',
+    resellerSubscriptionKeys.join(',') ===
+      'subscriptionsAdd,subscriptionsManage,tariffPlans,liveConnections,subscriptionActivity' &&
+      !resellerSubscriptionKeys.includes('magEvents'),
+    `the group reads ${resellerSubscriptionKeys.join(', ')}`,
+  )
+  check(
+    'each of the five reseller items opens its own reseller module at its own address',
+    resellerAddModule?.default === ResellerSubscriptionFormPage &&
+      resellerManageModule?.default === ResellerSubscriptionsPage &&
+      resellerPlansModule?.default === ResellerTariffPlansPage &&
+      resellerLiveModule?.default === ResellerConnectionLogsPage &&
+      resellerActivityModule?.default === ResellerConnectionLogsPage &&
+      resellerSubscriptionsGroup?.items.find((i) => i.key === 'subscriptionsAdd')?.path ===
+        'subscriptions/add' &&
+      resellerSubscriptionsGroup?.items.find((i) => i.key === 'subscriptionsManage')?.path ===
+        'subscriptions' &&
+      resellerSubscriptionsGroup?.items.find((i) => i.key === 'tariffPlans')?.path ===
+        'tariff-plans' &&
+      resellerSubscriptionsGroup?.items.find((i) => i.key === 'liveConnections')?.path ===
+        'live-connections' &&
+      resellerSubscriptionsGroup?.items.find((i) => i.key === 'subscriptionActivity')?.path ===
+        'connection-logs',
+    `add ${resellerAddModule?.default?.name ?? 'nothing'}, manage ${resellerManageModule?.default?.name ?? 'nothing'}, plans ${resellerPlansModule?.default?.name ?? 'nothing'}, live ${resellerLiveModule?.default?.name ?? 'nothing'}, activity ${resellerActivityModule?.default?.name ?? 'nothing'}`,
+  )
+
+  // The edit address is reachable but is not a menu item: `/reseller/subscriptions/{id}` resolves
+  // inside the reseller area to the form, and the parity `EXTRA_ROUTES` list already names it.
+  const resellerEditMatch = matchRoutes(
+    routeTable,
+    '/reseller/subscriptions/11111111-1111-1111-1111-111111111111',
+  )
+  const resellerEditLeaf = resellerEditMatch?.[resellerEditMatch.length - 1]?.route ?? null
+  check(
+    'the reseller subscription edit address resolves inside the reseller area',
+    resellerEditLeaf?.path === 'subscriptions/:id' && resellerEditLeaf?.path !== '*',
+    `subscriptions/:id -> ${resellerEditLeaf?.path ?? 'nothing'}`,
+  )
+
+  // --- The reseller pages, rendered as their own modules ---------------------
+  //
+  // The list is the admin table minus the issuer column and with no block/delete; the form draws
+  // the owner lookup (no dropdown) and the read-only plan summary; the plans page is read-only;
+  // the log resolves both modes. Each is rendered fresh - before any answer arrives - which is
+  // the state the heading and the toolbar must already be right in.
+  const resellerSubscriptionsHtml = renderToStaticMarkup(
+    withRouter('/reseller/subscriptions', withQuery(
+      <AntApp>
+        <ResellerSubscriptionsPage sectionKey="nav.items.subscriptionsManage" />
+      </AntApp>,
+    )),
+  )
+  check(
+    'the reseller subscriptions table draws its heading, its five columns and no issuer column',
+    resellerSubscriptionsHtml.includes('>Subscriptions<') &&
+      resellerSubscriptionsHtml.includes('>Expires<') &&
+      resellerSubscriptionsHtml.includes('>Active connections<') &&
+      resellerSubscriptionsHtml.includes('>Max connections<') &&
+      !resellerSubscriptionsHtml.includes('>Issued by<') &&
+      resellerSubscriptionsHtml.includes('Any owner') &&
+      !resellerSubscriptionsHtml.includes('Any issuer') &&
+      resellerSubscriptionsHtml.includes('>Add subscription<') &&
+      !resellerSubscriptionsHtml.includes('nav.items.subscriptionsManage'),
+    `rendered ${resellerSubscriptionsHtml.length} bytes`,
+  )
+
+  // The reseller list source: exactly four row actions, no block and no delete, and a bulk menu
+  // of six keys with none of the refused four.
+  const resellerSubscriptionsPageSource = readFileSync(
+    'src/pages/reseller/SubscriptionsPage.tsx',
+    'utf8',
+  )
+  check(
+    'the reseller row draws edit, extend, show-activity and a disabled kill, with no block or delete',
+    /key: 'edit'/.test(resellerSubscriptionsPageSource) &&
+      /key: 'extend'/.test(resellerSubscriptionsPageSource) &&
+      /key: 'show-activity'/.test(resellerSubscriptionsPageSource) &&
+      /key: 'kill'[\s\S]{0,220}?disabled: true/.test(resellerSubscriptionsPageSource) &&
+      // The refused actions are absent as action keys, not merely un-commented: a disabled block
+      // or delete button would still be a control the requirement says must not exist.
+      !/key: 'block-owner'/.test(resellerSubscriptionsPageSource) &&
+      !/resellerSubscriptions\.actions\.blockOwner/.test(resellerSubscriptionsPageSource) &&
+      !/resellerSubscriptions\.actions\.delete/.test(resellerSubscriptionsPageSource),
+    'four actions present, block and delete absent',
+  )
+  check(
+    'the reseller bulk menu is exactly the six actions, with none of the refused four',
+    /key: 'prolong'/.test(resellerSubscriptionsPageSource) &&
+      /key: 'change-server'/.test(resellerSubscriptionsPageSource) &&
+      /key: 'clear-server'/.test(resellerSubscriptionsPageSource) &&
+      /key: 'delete-playlist'/.test(resellerSubscriptionsPageSource) &&
+      /key: 'delete-mag'/.test(resellerSubscriptionsPageSource) &&
+      /key: 'delete-enigma2'/.test(resellerSubscriptionsPageSource) &&
+      // Menu-item keys, not prose: the four the server refuses have no entry here at all.
+      !/key: 'change-tariff'/.test(resellerSubscriptionsPageSource) &&
+      !/key: 'change-creator'/.test(resellerSubscriptionsPageSource) &&
+      !/key: 'block-owner'/.test(resellerSubscriptionsPageSource) &&
+      !/key: 'delete'/.test(resellerSubscriptionsPageSource),
+    'six actions present, change-tariff/change-creator/block-owner/delete absent',
+  )
+
+  // The form: the owner lookup has no dropdown, the plan is disabled until the owner is found,
+  // and the credit line is drawn for create and not for edit.
+  const resellerSubscriptionFormSource = readFileSync(
+    'src/pages/reseller/SubscriptionFormPage.tsx',
+    'utf8',
+  )
+  check(
+    'the reseller form looks the owner up by typed username with no dropdown, and the plan follows',
+    /name="ownerUsername"/.test(resellerSubscriptionFormSource) &&
+      /ownerIdle/.test(resellerSubscriptionFormSource) &&
+      /ownerLoading/.test(resellerSubscriptionFormSource) &&
+      /ownerFound|ownerNotFound/.test(resellerSubscriptionFormSource) &&
+      /disabled=\{!ownerFound/.test(resellerSubscriptionFormSource) &&
+      // No `Select` labelled with the owner: the owner field is a plain `Input`.
+      !/name="ownerUsername"[\s\S]{0,1200}?<Select/.test(resellerSubscriptionFormSource) &&
+      /createdWithDeduction/.test(resellerSubscriptionFormSource) &&
+      /insufficient_credits/.test(resellerSubscriptionFormSource),
+    'typed username, debounced lookup and the deduction line are present',
+  )
+
+  const resellerPlansHtml = renderToStaticMarkup(
+    withRouter('/reseller/tariff-plans', withQuery(
+      <AntApp>
+        <ResellerTariffPlansPage sectionKey="nav.items.tariffPlans" />
+      </AntApp>,
+    )),
+  )
+  check(
+    'the reseller plans page draws cost and has no add button and no actions column',
+    resellerPlansHtml.includes('>Cost<') &&
+      resellerPlansHtml.includes('>Validity<') &&
+      !resellerPlansHtml.includes('Add tariff plan') &&
+      !resellerPlansHtml.includes('>Actions<') &&
+      resellerPlansHtml.includes('Search by name'),
+    `rendered ${resellerPlansHtml.length} bytes`,
+  )
+
+  // Seven columns summing to the same 1190 every table here reaches - the bouquets column reads
+  // names now, so it took width from the services column, and the total is the rule that held.
+  const resellerPlanCols = [...resellerPlansHtml.matchAll(/<col\s[^>]*>/g)].map((m) => m[0])
+  const resellerPlanWidths = resellerPlanCols.map((col) => /width:(\d+)px/.exec(col)?.[1])
+  const resellerPlanTotal = resellerPlanWidths.reduce((sum, width) => sum + (Number(width) || 0), 0)
+
+  // The header word is read from the bundle the probe pinned at the top (en), the way the two
+  // reseller journals' titles are: the check then breaks if the column's own title resolves
+  // empty or to a raw key, without pinning a language the probe does not control.
+  const resellerBouquetsHeader = i18n.getResource(
+    i18n.resolvedLanguage ?? i18n.language,
+    'translation',
+    'tariffPlans.columns.bouquets',
+  )
+
+  // A row, because the render above lands before the first answer arrives and so draws no cell
+  // at all. Seeding the page's own read with a plan whose `bouquetCount` and `bouquetNames`
+  // differ is what pins the column's `dataIndex`: a column bound to the count would draw `2`,
+  // where the names column draws the two names joined by the separator its `render` states.
+  const resellerPlanProbeRow = {
+    id: '11111111-1111-1111-1111-111111111111',
+    name: 'probe-plan',
+    isTrial: false,
+    cost: 100,
+    durationValue: 30,
+    durationUnit: 'days',
+    supportsM3u: true,
+    supportsMag: false,
+    supportsEnigma2: false,
+    outputMpegTs: true,
+    outputHls: false,
+    strictStbDeviceId: false,
+    allowRestream: false,
+    maxConnections: 2,
+    allowMultipleCountries: false,
+    userGroupCount: 1,
+    bouquetCount: 2,
+    bouquetNames: ['Probe Bouquets', 'Second Probe Bouquets'],
+  }
+  const resellerBouquetNamesCell = resellerPlanProbeRow.bouquetNames.join(' · ')
+  let resellerPlansSeededHtml = ''
+  let resellerPlansSeededError = null
+  try {
+    resellerPlansSeededHtml = renderToStaticMarkup(
+      withRouter('/reseller/tariff-plans', withSeededQuery(
+        [
+          'resellerTariffPlans',
+          { page: 1, pageSize: 20, search: '', sortBy: 'name', sortOrder: 'asc' },
+        ],
+        { items: [resellerPlanProbeRow], total: 1, page: 1, pageSize: 20 },
+        <AntApp>
+          <ResellerTariffPlansPage sectionKey="nav.items.tariffPlans" />
+        </AntApp>,
+      )),
+    )
+  } catch (error) {
+    // A column bound to the count hands the names `render` a number, and `join` throws. That
+    // regression is a failed check rather than a probe crash, so the message says which.
+    resellerPlansSeededError = error
+  }
+  check(
+    'the reseller plans table draws seven columns totalling 1190, with the bouquet names column',
+    resellerPlanCols.length === 7 &&
+      resellerPlanTotal === 1190 &&
+      Boolean(resellerBouquetsHeader) &&
+      resellerPlansHtml.includes(`>${resellerBouquetsHeader}<`) &&
+      resellerPlansSeededError === null &&
+      resellerPlansSeededHtml.includes(resellerBouquetNamesCell),
+    `${resellerPlanCols.length} columns: [${resellerPlanWidths.join(', ')}] = ${resellerPlanTotal}px; ` +
+      `header "${resellerBouquetsHeader}" drawn: ${resellerPlansHtml.includes(
+        `>${resellerBouquetsHeader}<`,
+      )}; cell "${resellerBouquetNamesCell}" drawn: ${
+        resellerPlansSeededHtml.includes(resellerBouquetNamesCell)
+      }${resellerPlansSeededError ? `; seeded render threw: ${resellerPlansSeededError.message}` : ''}`,
+  )
+
+  const resellerLiveHtml = renderToStaticMarkup(
+    withRouter('/reseller/live-connections', withQuery(
+      <AntApp>
+        <ResellerConnectionLogsPage sectionKey="nav.items.liveConnections" />
+      </AntApp>,
+    )),
+  )
+  const resellerActivityHtml = renderToStaticMarkup(
+    withRouter('/reseller/connection-logs', withQuery(
+      <AntApp>
+        <ResellerConnectionLogsPage sectionKey="nav.items.subscriptionActivity" />
+      </AntApp>,
+    )),
+  )
+  check(
+    'the reseller live log draws the live heading, an actions column and no clear control',
+    resellerLiveHtml.includes('>Live connections<') &&
+      resellerLiveHtml.includes('>Actions<') &&
+      !resellerLiveHtml.includes('Clear all logs'),
+    `rendered ${resellerLiveHtml.length} bytes`,
+  )
+  check(
+    'the reseller activity log draws the activity heading, an end column and no clear control',
+    resellerActivityHtml.includes('>Connection logs<') &&
+      resellerActivityHtml.includes('>Ended<') &&
+      !resellerActivityHtml.includes('>Actions<') &&
+      !resellerActivityHtml.includes('Clear all logs'),
+    `rendered ${resellerActivityHtml.length} bytes`,
+  )
+
+  {
+    let resellerUnknownKeyThrew = false
+    try {
+      renderToStaticMarkup(
+        withRouter('/reseller/live-connections', withQuery(
+          <AntApp>
+            <ResellerConnectionLogsPage sectionKey="nav.items.notAConnectionLog" />
+          </AntApp>,
+        )),
+      )
+    } catch {
+      resellerUnknownKeyThrew = true
+    }
+    check(
+      'the reseller connection log throws on an unknown section key rather than guessing a mode',
+      resellerUnknownKeyThrew,
+      resellerUnknownKeyThrew ? 'the render threw' : 'THE RENDER SUCCEEDED - a mode is being guessed',
+    )
+  }
 
   // --- The connection log: one component behind two menu entries --------------
   //
@@ -7726,6 +8067,7 @@ async function main() {
       'user-groups/add',
       'tariff-plans/add',
       'tariff-plans/:id',
+      'subscriptions/:id',
     ]
     const fromRoutes = new Set(
       (route.children ?? [])

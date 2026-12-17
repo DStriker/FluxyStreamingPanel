@@ -168,6 +168,16 @@ namespace Fluxy.DataAccess.Repositories
                             .Select(plan => (TariffPlanDurationUnit?)plan.DurationUnit)
                             .FirstOrDefault(),
 
+                    // The plan's price, for the reseller prolongation dialog's cost line. One
+                    // more correlated read of the same page, copied across by the `with` below
+                    // exactly as the duration pair is.
+                    PlanCost = subscription.TariffPlanId == null
+                        ? null
+                        : _context.TariffPlans
+                            .Where(plan => plan.Id == subscription.TariffPlanId)
+                            .Select(plan => (int?)plan.Cost)
+                            .FirstOrDefault(),
+
                     Item = new SubscriptionListItem
                     {
                         Id = subscription.Id,
@@ -220,6 +230,7 @@ namespace Fluxy.DataAccess.Repositories
                     SupportsEnigma2 = row.SupportsEnigma2,
                     TariffPlanDurationValue = row.PlanDurationValue,
                     TariffPlanDurationUnit = row.PlanDurationUnit,
+                    TariffPlanCost = row.PlanCost,
                     Status = SubscriptionStatusComposition.Compose(
                         row.Item.ExpireAt,
                         row.OwnerBlocked,
@@ -251,6 +262,36 @@ namespace Fluxy.DataAccess.Repositories
                 Page = page,
                 PageSize = pageSize
             };
+        }
+
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<SubscriptionOwnerRow>> ReadOwnersAsync(
+            Guid resellerId,
+            CancellationToken cancellationToken = default)
+        {
+            // One grouped join over the caller's rows: DISTINCT pairs rather than a subquery per
+            // row, and the login name comes from the account row the subscription points at. The
+            // owner filter on the list can only offer values that own one of these rows, so it
+            // cannot widen the page past the caller.
+            var rows = await _context.Subscriptions
+                .AsNoTracking()
+                .Where(subscription => subscription.ResellerId == resellerId)
+                .Join(
+                    _context.Users.AsNoTracking(),
+                    subscription => subscription.UserId,
+                    user => user.Id,
+                    (subscription, user) => new { user.Id, user.Username })
+                .Distinct()
+                .OrderBy(entry => entry.Username)
+                .ThenBy(entry => entry.Id)
+                .Select(entry => new SubscriptionOwnerRow
+                {
+                    Id = entry.Id,
+                    Username = entry.Username
+                })
+                .ToListAsync(cancellationToken);
+
+            return rows;
         }
 
         /// <summary>
@@ -525,7 +566,8 @@ namespace Fluxy.DataAccess.Repositories
                     row.MaxConnections,
                     row.AllowMultipleCountries,
                     row.OutputMpegTs,
-                    row.OutputHls
+                    row.OutputHls,
+                    row.Cost
                 })
                 .FirstOrDefaultAsync(cancellationToken);
 
@@ -569,6 +611,7 @@ namespace Fluxy.DataAccess.Repositories
                 AllowMultipleCountries = plan.AllowMultipleCountries,
                 OutputMpegTs = plan.OutputMpegTs,
                 OutputHls = plan.OutputHls,
+                Cost = plan.Cost,
                 UserGroupIds = groupIds,
                 BouquetIds = bouquetIds
             };

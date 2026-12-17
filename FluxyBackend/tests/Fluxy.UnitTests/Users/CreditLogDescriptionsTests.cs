@@ -53,5 +53,21 @@ namespace Fluxy.UnitTests.Users
             Assert.DoesNotContain('+', description);
             Assert.Equal("Credits changed: 20 \u2192 8", description);
         }
+
+        [Fact]
+        public void AnIssueNamesTheOwnerThePlanAndTheCost()
+        {
+            Assert.Equal(
+                "Subscription issued to alice under the plan Monthly: 100 credit(s) spent",
+                CreditLogDescriptions.SubscriptionIssued("Monthly", 100, "alice"));
+        }
+
+        [Fact]
+        public void AProlongNamesTheOwnerThePlanAndTheCost()
+        {
+            Assert.Equal(
+                "Subscription of alice prolonged under the plan Monthly: 100 credit(s) spent",
+                CreditLogDescriptions.SubscriptionProlonged("Monthly", 100, "alice"));
+        }
     }
 }

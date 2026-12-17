@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { getServer, getServerOptions, getServers } from '../api'
+import { getResellerServerOptions, getServer, getServerOptions, getServers } from '../api'
 import type { ServerSortField, ServerSortOrder } from '../api'
 import { detailId } from '../../../utils/detailId'
 
@@ -49,4 +49,18 @@ export const useAllServers = () =>
   useQuery({
     queryKey: ['servers', 'options'],
     queryFn: ({ signal }) => getServerOptions(signal),
+  })
+
+/**
+ * Every server as a picker entry, read through the **reseller** route: what the reseller form's
+ * preferred-server field and the bulk "set preferred server" dialog offer.
+ *
+ * Its own endpoint and its own key - the admin options route 403s a reseller, so a reseller page
+ * that reached for `useAllServers` would draw an empty picker behind a refusal the probe never
+ * sees.
+ */
+export const useResellerServerOptions = () =>
+  useQuery({
+    queryKey: ['servers', 'resellerOptions'],
+    queryFn: ({ signal }) => getResellerServerOptions(signal),
   })

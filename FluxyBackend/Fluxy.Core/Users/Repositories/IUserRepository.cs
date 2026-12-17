@@ -252,6 +252,38 @@ namespace Fluxy.Core.Users.Repositories
             CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Subtracts <paramref name="amount"/> from the account's balance, but only while the
+        /// balance still covers it, and reports how many rows changed.
+        /// </summary>
+        /// <param name="userId">Account whose balance is spent.</param>
+        /// <param name="amount">Credits to subtract; zero or more.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>
+        /// The number of rows the statement matched: one when the balance covered the amount and
+        /// zero when it did not (or the account does not exist).
+        /// </returns>
+        /// <remarks>
+        /// <para>
+        /// <b>The predicate is what makes the spend race-safe.</b> There is no version column and
+        /// no concurrency token on <c>users</c>, so a read-then-write would let two parallel
+        /// requests each see a balance of one and each write zero - an overdraw. The
+        /// <c>credits &gt;= amount</c> in the <c>WHERE</c> is decided by the database, and the
+        /// affected-row count is the verdict.
+        /// </para>
+        /// <para>
+        /// <b>It is immediate and outside the unit of work.</b> <c>ExecuteUpdateAsync</c> runs as
+        /// its own statement and is not rolled back by <c>SaveChangesAsync</c>, so the caller must
+        /// run it inside <see cref="IUnitOfWork.ExecuteInTransactionAsync{T}"/> together with the
+        /// subscription write and the log row - otherwise a failed insert keeps the money and
+        /// loses the subscription.
+        /// </para>
+        /// </remarks>
+        Task<int> TryDecrementCreditsAsync(
+            Guid userId,
+            int amount,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Stages a new password hash on the account's row.
         /// </summary>
         /// <param name="userId">Account being changed.</param>

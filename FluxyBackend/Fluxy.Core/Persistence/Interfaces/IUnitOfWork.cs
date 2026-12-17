@@ -26,5 +26,35 @@ namespace Fluxy.Core.Persistence.Interfaces
         /// decide whether the refusal is an outcome it understands.
         /// </exception>
         Task SaveChangesAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Runs <paramref name="work"/> inside one database transaction, committing when it
+        /// returns and rolling back when it throws.
+        /// </summary>
+        /// <typeparam name="T">What the work answers.</typeparam>
+        /// <param name="work">The operation to run inside the transaction.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>Whatever <paramref name="work"/> answered, after the commit.</returns>
+        /// <remarks>
+        /// <para>
+        /// <b>Why this exists.</b> <c>ExecuteUpdate</c>/<c>ExecuteDelete</c> are immediate and
+        /// cannot be rolled back by <see cref="SaveChangesAsync"/>; a conditional decrement that
+        /// spends credit must share one transaction with the row and the log it pays for, or a
+        /// failed insert leaves the balance spent and the subscription unwritten. A business
+        /// operation is therefore one transaction and one save inside it.
+        /// </para>
+        /// <para>
+        /// The Application layer calls this without ever naming an EF type: the transaction is a
+        /// persistence mechanism of this layer, and the work is ordinary domain code.
+        /// </para>
+        /// <para>
+        /// A transaction already open on the context is not nested - the work joins it, and the
+        /// outermost call owns the commit. That keeps a caller from having to know whether it is
+        /// the first to open one.
+        /// </para>
+        /// </remarks>
+        Task<T> ExecuteInTransactionAsync<T>(
+            Func<CancellationToken, Task<T>> work,
+            CancellationToken cancellationToken = default);
     }
 }

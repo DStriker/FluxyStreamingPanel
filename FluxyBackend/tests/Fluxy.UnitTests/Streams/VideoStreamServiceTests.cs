@@ -691,6 +691,11 @@ namespace Fluxy.UnitTests.Streams
         {
             public Task SaveChangesAsync(CancellationToken cancellationToken = default)
                 => Task.CompletedTask;
+
+            public Task<T> ExecuteInTransactionAsync<T>(
+                Func<CancellationToken, Task<T>> work,
+                CancellationToken cancellationToken = default)
+                => work(cancellationToken);
         }
     }
 }

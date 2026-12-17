@@ -175,6 +175,72 @@ namespace Fluxy.Application.Subscriptions.Utils
             => plan.UserGroupIds.Contains(ownerGroupId);
 
         /// <summary>
+        /// Canonical form of a playlist id the caller sent, or null when it is being cleared.
+        /// </summary>
+        /// <param name="playlistId">Value as the caller sent it.</param>
+        /// <param name="errors">Map the wrong-shape refusal is recorded in.</param>
+        /// <remarks>
+        /// A blank value clears; a value of the wrong shape is refused rather than normalized.
+        /// Accepting an arbitrary spelling would let two subscriptions hold what look like the same
+        /// identifier to a player, which is the one thing the uniqueness rule exists to prevent.
+        /// <b>Written once</b> and read by the admin service and the reseller one, so an edit and a
+        /// reseller edit cannot disagree about what a playlist id is.
+        /// </remarks>
+        public static string? ReadPlaylistId(
+            string? playlistId,
+            Dictionary<string, string[]> errors)
+        {
+            if (playlistId is null)
+            {
+                return null;
+            }
+
+            var trimmed = playlistId.Trim();
+
+            if (trimmed.Length == 0)
+            {
+                return null;
+            }
+
+            if (SubscriptionNormalizer.IsPlaylistId(trimmed) is false)
+            {
+                errors["PlaylistId"] = PlaylistIdRule;
+                return null;
+            }
+
+            return trimmed;
+        }
+
+        /// <summary>Canonical form of a MAC the caller sent, or null when it is being cleared.</summary>
+        /// <param name="mac">Value as the caller sent it.</param>
+        /// <param name="field">Property name the refusal is recorded under.</param>
+        /// <param name="errors">Map the wrong-shape refusal is recorded in.</param>
+        public static string? ReadMac(
+            string? mac,
+            string field,
+            Dictionary<string, string[]> errors)
+        {
+            if (mac is null)
+            {
+                return null;
+            }
+
+            if (mac.Trim().Length == 0)
+            {
+                return null;
+            }
+
+            var canonical = SubscriptionNormalizer.NormalizeMac(mac);
+
+            if (canonical is null)
+            {
+                errors[field] = MacRule;
+            }
+
+            return canonical;
+        }
+
+        /// <summary>
         /// The formats a plan delivers, as the flag set a subscription row carries.
         /// </summary>
         /// <param name="plan">The plan.</param>

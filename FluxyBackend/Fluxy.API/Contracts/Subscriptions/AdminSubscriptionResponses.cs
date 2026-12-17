@@ -51,6 +51,16 @@ namespace Fluxy.API.Contracts.Subscriptions
         /// </summary>
         public string? TariffPlanDurationUnit { get; init; }
 
+        /// <summary>
+        /// Price of one period of the attached plan in credits, or null when there is no plan.
+        /// </summary>
+        /// <remarks>
+        /// Additive: the admin page renders nothing from it. It travels for the reseller
+        /// prolongation dialog, which has to show what the renewal will charge, and the reseller
+        /// list carries the same row shape.
+        /// </remarks>
+        public int? TariffPlanCost { get; init; }
+
         /// <summary>When the subscription was issued.</summary>
         public required DateTimeOffset CreatedAt { get; init; }
 

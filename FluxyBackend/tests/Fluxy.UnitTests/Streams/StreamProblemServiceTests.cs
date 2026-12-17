@@ -183,6 +183,11 @@ namespace Fluxy.UnitTests.Streams
 
                 return _failure is null ? Task.CompletedTask : Task.FromException(_failure);
             }
+
+            public Task<T> ExecuteInTransactionAsync<T>(
+                Func<CancellationToken, Task<T>> work,
+                CancellationToken cancellationToken = default)
+                => work(cancellationToken);
         }
     }
 }

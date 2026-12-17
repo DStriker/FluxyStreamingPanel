@@ -677,6 +677,7 @@ namespace Fluxy.API.Controllers.Subscriptions
             TariffPlanDurationUnit = item.TariffPlanDurationUnit is { } unit
                 ? TariffPlanTextParser.NameOf(unit)
                 : null,
+            TariffPlanCost = item.TariffPlanCost,
             CreatedAt = item.CreatedAt,
             ExpireAt = item.ExpireAt,
             IsTrial = item.IsTrial,

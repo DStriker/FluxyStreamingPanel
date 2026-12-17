@@ -364,6 +364,25 @@ namespace Fluxy.DataAccess.Repositories
         }
 
         /// <inheritdoc />
+        public Task<int> TryDecrementCreditsAsync(
+            Guid userId,
+            int amount,
+            CancellationToken cancellationToken = default)
+        {
+            // Immediate, and deliberately outside the unit of work: the caller must run it inside
+            // ExecuteInTransactionAsync with the subscription write and the log row, or a failed
+            // insert keeps the money. The predicate is what makes two parallel spends unable to
+            // overdraw - the database decides, not a read-then-write.
+            return _context.Users
+                .Where(user => user.Id == userId && user.Credits >= amount)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(
+                        user => user.Credits,
+                        user => user.Credits - amount),
+                    cancellationToken);
+        }
+
+        /// <inheritdoc />
         public async Task SetTimeZoneAsync(
             Guid userId,
             string? timeZone,

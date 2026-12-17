@@ -59,7 +59,8 @@ namespace Fluxy.Application.Subscriptions.Services
             DateTimeOffset? startedTo,
             ConnectionLogSortField sortBy,
             ConnectionLogSortOrder sortOrder,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            Guid? resellerId = null)
             => _logs.GetPageAsync(
                 page,
                 pageSize,
@@ -78,7 +79,8 @@ namespace Fluxy.Application.Subscriptions.Services
                 startedTo,
                 sortBy,
                 sortOrder,
-                cancellationToken);
+                cancellationToken,
+                resellerId);
 
         /// <inheritdoc />
         public Task<int> ClearAllAsync(CancellationToken cancellationToken = default)

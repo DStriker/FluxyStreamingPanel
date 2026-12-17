@@ -29,5 +29,37 @@ namespace Fluxy.DataAccess.Infrastructure
         /// <inheritdoc />
         public Task SaveChangesAsync(CancellationToken cancellationToken = default)
             => _context.SaveChangesCheckedAsync(cancellationToken);
+
+        /// <inheritdoc />
+        public async Task<T> ExecuteInTransactionAsync<T>(
+            Func<CancellationToken, Task<T>> work,
+            CancellationToken cancellationToken = default)
+        {
+            // A transaction already open is joined rather than nested: the outermost call owns the
+            // commit, so a caller never has to know whether it is the first to open one. The
+            // provider refuses a nested BeginTransaction on its own, and asking first keeps that
+            // from surfacing as a provider error.
+            if (_context.Database.CurrentTransaction is not null)
+            {
+                return await work(cancellationToken);
+            }
+
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+            try
+            {
+                var result = await work(cancellationToken);
+
+                await transaction.CommitAsync(cancellationToken);
+
+                return result;
+            }
+            catch
+            {
+                await transaction.RollbackAsync(cancellationToken);
+
+                throw;
+            }
+        }
     }
 }

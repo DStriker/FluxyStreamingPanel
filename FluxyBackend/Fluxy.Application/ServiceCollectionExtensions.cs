@@ -186,6 +186,14 @@ namespace Fluxy.Application
             // is built on.
             services.AddScoped<ISubscriptionBulkService, SubscriptionBulkService>();
 
+            // The reseller's own reading and writing of the subscriptions it issued: narrowed to
+            // that caller's rows and priced against that caller's balance. Its own service rather
+            // than methods on the admin one because every operation here is scoped to one issuer
+            // and spends credit the admin path never pays, and its own bulk service for the
+            // allowlist the admin bulk service does not have.
+            services.AddScoped<IResellerSubscriptionService, ResellerSubscriptionService>();
+            services.AddScoped<IResellerSubscriptionBulkService, ResellerSubscriptionBulkService>();
+
             // The log of the connections made under those subscriptions: read-only, plus the one
             // whole-table clear. It is its own service rather than a method on the subscription
             // one because a connection is not the subscription - it is what was watched under it -

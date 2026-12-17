@@ -392,6 +392,7 @@ namespace Fluxy.UnitTests.Subscriptions
                 Id = Guid.NewGuid(),
                 Name = "Plan",
                 IsTrial = isTrial,
+                Cost = 0,
                 DurationValue = durationValue,
                 DurationUnit = durationUnit,
                 SupportsM3u = supportsM3u,

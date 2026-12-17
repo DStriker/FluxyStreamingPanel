@@ -959,6 +959,12 @@ namespace Fluxy.UnitTests.Tickets
                 CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
 
+            public Task<int> TryDecrementCreditsAsync(
+                Guid userId,
+                int amount,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
             public Task SetPasswordHashAsync(
                 Guid userId,
                 string passwordHash,
@@ -1035,6 +1041,11 @@ namespace Fluxy.UnitTests.Tickets
 
                 return _failure is null ? Task.CompletedTask : Task.FromException(_failure);
             }
+
+            public Task<T> ExecuteInTransactionAsync<T>(
+                Func<CancellationToken, Task<T>> work,
+                CancellationToken cancellationToken = default)
+                => work(cancellationToken);
         }
 
         /// <summary>One message the fake repository recorded.</summary>

@@ -1,5 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { getSubscription, getSubscriptions } from '../api'
+import {
+  getResellerSubscription,
+  getResellerSubscriptionOwners,
+  getResellerSubscriptions,
+  getSubscription,
+  getSubscriptions,
+  lookupResellerOwner,
+} from '../api'
 import type { SubscriptionSortField, SubscriptionSortOrder } from '../api'
 import type { SubscriptionStatus } from '../types'
 import { detailId } from '../../../utils/detailId'
@@ -43,3 +50,59 @@ export const useSubscription = (id: string | undefined) =>
     queryFn: ({ signal }) => getSubscription(detailId(id), signal),
     enabled: id !== undefined,
   })
+
+/**
+ * The reseller surface's reads, beside the admin ones: one page of the caller's own subscriptions,
+ * one of them in full, the distinct owners of those rows, and the typed-username lookup.
+ *
+ * Keys are kept separate (`resellerSubscriptions`, `resellerSubscription`, …) because the two
+ * families answer different sets under the same shapes: sharing a key would let the admin cache
+ * answer a reseller query, which is exactly the leak the fences exist to prevent.
+ */
+
+/** One page of the caller's own subscriptions, keyed by everything it filters and sorts by. */
+export const useResellerSubscriptions = (params: {
+  page: number
+  pageSize: number
+  search: string
+  ownerId?: string | null
+  status?: SubscriptionStatus | null
+  sortBy: SubscriptionSortField
+  sortOrder: SubscriptionSortOrder
+}) =>
+  useQuery({
+    queryKey: ['resellerSubscriptions', params],
+    queryFn: ({ signal }) => getResellerSubscriptions({ ...params, signal }),
+  })
+
+/** One of the caller's own subscriptions in full. Disabled on the add address, like `useSubscription`. */
+export const useResellerSubscription = (id: string | undefined) =>
+  useQuery({
+    queryKey: ['resellerSubscription', id],
+    queryFn: ({ signal }) => getResellerSubscription(detailId(id), signal),
+    enabled: id !== undefined,
+  })
+
+/** The distinct owners of the caller's own subscriptions - the owner filter's options. */
+export const useResellerSubscriptionOwners = () =>
+  useQuery({
+    queryKey: ['resellerSubscriptionOwners'],
+    queryFn: ({ signal }) => getResellerSubscriptionOwners(signal),
+  })
+
+/**
+ * Resolves a typed username as a possible owner: the form's found / not-found state.
+ *
+ * Disabled while the name is blank, which is the idle state - an empty name is not a lookup and
+ * must not cost a request. The key is the trimmed name, so a retype to a different name is a new
+ * query and the debounce in the page is what keeps a keystroke from being a request.
+ */
+export const useResellerOwnerLookup = (username: string) => {
+  const trimmed = username.trim()
+
+  return useQuery({
+    queryKey: ['resellerOwnerLookup', trimmed],
+    queryFn: ({ signal }) => lookupResellerOwner(trimmed, signal),
+    enabled: trimmed.length > 0,
+  })
+}

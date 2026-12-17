@@ -1,6 +1,7 @@
 import { apiFetch, apiGet } from '../../utils/http'
 import type { MessageResponse } from '../../types'
 import type { TariffPlanDetail, TariffPlanDurationUnit, TariffPlanList } from './types'
+import type { ResellerTariffPlanDetail, ResellerTariffPlanList } from './types'
 
 /**
  * The tariff plans: the package a subscription is sold under, the page of them the table
@@ -180,3 +181,51 @@ export const deleteTariffPlan = ({
   csrfToken: string | null
 }): Promise<MessageResponse> =>
   apiFetch(`/admin/tariff-plans/${encodeURIComponent(id)}`, { method: 'DELETE', csrfToken })
+
+/*
+ * The reseller plan reads, beside the admin ones - both GET-only.
+ *
+ * The reseller plans screening is read-only by *absence*: the controller declares no write route,
+ * so this module has no create, change or delete for it. `ownerId` is the one addition beyond the
+ * admin read - with it the list is the plans available to that owner's group, which is what the
+ * form's picker needs; without it, the caller's own group's plans, which is what the read-only
+ * page shows. An id the caller cannot resolve answers `404 owner_not_found`.
+ */
+
+/** One page of the sellable plans: `GET /reseller/tariff-plans` (read-only). */
+export const getResellerTariffPlans = ({
+  page,
+  pageSize,
+  search,
+  ownerId,
+  sortBy,
+  sortOrder,
+  signal,
+}: {
+  page: number
+  pageSize: number
+  search?: string
+  ownerId?: string | null
+  sortBy: TariffPlanSortField
+  sortOrder: TariffPlanSortOrder
+  signal?: AbortSignal
+}): Promise<ResellerTariffPlanList> => {
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+  if (ownerId) query.set('ownerId', ownerId)
+
+  return apiGet<ResellerTariffPlanList>(`/reseller/tariff-plans?${query.toString()}`, signal)
+}
+
+/** One plan in full for the form's summary: `GET /reseller/tariff-plans/{id}` (read-only). */
+export const getResellerTariffPlan = (
+  id: string,
+  signal?: AbortSignal,
+): Promise<ResellerTariffPlanDetail> =>
+  apiGet<ResellerTariffPlanDetail>(`/reseller/tariff-plans/${encodeURIComponent(id)}`, signal)

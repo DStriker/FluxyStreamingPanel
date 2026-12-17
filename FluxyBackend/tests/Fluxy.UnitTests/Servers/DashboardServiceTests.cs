@@ -411,7 +411,8 @@ namespace Fluxy.UnitTests.Servers
                 DateTimeOffset? startedTo,
                 Fluxy.Core.Subscriptions.Enums.ConnectionLogSortField sortBy,
                 Fluxy.Core.Subscriptions.Enums.ConnectionLogSortOrder sortOrder,
-                CancellationToken cancellationToken = default)
+                CancellationToken cancellationToken = default,
+                Guid? resellerId = null)
                 => throw new NotSupportedException();
 
             public Task<int> ClearAllAsync(CancellationToken cancellationToken = default)
@@ -438,6 +439,11 @@ namespace Fluxy.UnitTests.Servers
             public Task<IReadOnlyList<PreferredServerUserCountRow>> ReadPreferredServerUserCountsAsync(
                 CancellationToken cancellationToken = default)
                 => Task.FromResult(_rows);
+
+            public Task<IReadOnlyList<SubscriptionOwnerRow>> ReadOwnersAsync(
+                Guid resellerId,
+                CancellationToken cancellationToken = default)
+                => Task.FromResult<IReadOnlyList<SubscriptionOwnerRow>>([]);
 
             public Task<Fluxy.Core.Subscriptions.ReadModels.SubscriptionPage> GetPageAsync(
                 int page,

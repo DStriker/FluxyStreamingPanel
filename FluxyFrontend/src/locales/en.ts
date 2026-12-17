@@ -3456,6 +3456,176 @@ const en = {
     selectAll: 'Select all',
     clear: 'Clear',
   },
+  // The reseller's subscriptions surface. A block of its own because the words are the reseller's
+  // - the owner is a typed username with a found line, the plan-owned values are a read-only
+  // summary, and the credit line names the balance. Where the words are exactly the admin
+  // section's («Добавить подписку», the six bulk verbs, the services) they are reused through the
+  // `subscriptions`/`subscriptionsForm` blocks below rather than copied.
+  resellerSubscriptions: {
+    listTitle: 'Subscriptions',
+    addTitle: 'Add subscription',
+    editTitle: 'Edit subscription',
+    create: 'Create',
+    save: 'Save',
+    backToList: 'Back to the list',
+    searchLabel: 'Search by playlist id, MAG MAC or Enigma2 MAC',
+    searchPlaceholder: 'Playlist id, MAG MAC or Enigma2 MAC',
+    filterAnyStatus: 'Any status',
+    filterAnyOwner: 'Any owner',
+    empty: 'No subscriptions yet.',
+    noMatches: 'No subscription matches this filter.',
+    range: '{{from}}–{{to}} of {{total}}',
+    resizeColumn: 'Resize the {{column}} column',
+    resetWidths: 'Reset widths',
+    columns: {
+      name: 'Subscription',
+      expiry: 'Expires',
+      activeConnections: 'Active connections',
+      connections: 'Max connections',
+      actions: 'Actions',
+    },
+    actions: {
+      edit: 'Edit',
+      extend: 'Extend',
+      showActivity: 'Show activity',
+      killConnections: 'Kill active connections (not available yet)',
+    },
+    // The prolongation questions. The single-row one names the date it moves to **and** the credit
+    // it charges; the bulk one names the rule instead of a date, because each row is extended by
+    // its own plan from its own expiry and charged its own cost.
+    prolongConfirmTitle: 'Extend this subscription?',
+    prolongConfirmBody:
+      'The subscription of {{name}} will be extended until {{expiry}} under the {{plan}} tariff plan. {{cost}} credits will be deducted from your balance.',
+    prolongNoDateBody:
+      'The expiry of "{{name}}" cannot be projected right now: the tariff plan length is missing, so the new date will be whatever the server computes.',
+    prolongConfirmOk: 'Extend',
+    // The bulk menu's six verbs - exactly these six, no change-tariff, no change-creator, no
+    // delete, no block-owner.
+    bulk: {
+      menu: 'Actions',
+      menuWithCount: 'Actions ({{count}})',
+      extend: 'Extend',
+      changeServer: 'Set preferred server',
+      clearServer: 'Clear preferred server',
+      deletePlaylist: 'Clear the playlist',
+      deleteMag: 'Clear the MAG devices',
+      deleteEnigma2: 'Clear the Enigma2 devices',
+      apply: 'Apply',
+      prolongTitle: 'Extend {{count}} subscriptions?',
+      prolongBody:
+        'Each subscription is extended by its own tariff plan\'s duration, keeping the time already left, and is charged its own plan\'s cost from your balance.',
+      changeServerTitle: 'Set the preferred server',
+      changeServerPlaceholder: 'Choose a server',
+      changeServerHint:
+        'Every selected subscription is pinned to this server. A subscription already pinned is moved to it.',
+      clearServerTitle: 'Clear the preferred server of {{count}} subscriptions?',
+      clearServerBody:
+        'Each selected subscription goes back to "any server": the main server chooses one when the subscriber connects.',
+      clearServerOk: 'Clear',
+      partialTitle: 'Changed {{done}} of {{total}}. Some rows were refused:',
+    },
+    // The six actions' menu keys, named apart from the admin ten so a reader cannot think one of
+    // the refused four is still here.
+    services: {
+      playlist: 'Playlist',
+      mag: 'MAG',
+      enigma2: 'Enigma2',
+      copy: 'Copy',
+      copied: 'Copied',
+      regenerate: 'Regenerate',
+      change: 'Change',
+      delete: 'Delete',
+      addPlaylist: 'Generate a playlist',
+      addMag: 'Add MAG',
+      addEnigma2: 'Add Enigma2',
+    },
+    changeMacTitle: 'Change the MAC address',
+    changeMacLabel: 'MAC address',
+    changeMacInvalid: 'Six pairs of hexadecimal digits, with ":" or "-" between them.',
+    changeMacOk: 'Save',
+    playlistRegenerateConfirmTitle: 'Generate a new playlist id?',
+    playlistRegenerateConfirmBody:
+      'The current id "{{playlistId}}" will stop working, and every device configured with it will lose access. A new id will be generated and saved in its place.',
+    playlistRegenerateConfirmOk: 'Regenerate',
+    noPlan: 'No tariff plan',
+    neverExpires: 'never',
+    prolongNeedsPlan: 'Attach a tariff plan to prolong this subscription.',
+    unlimited: 'unlimited',
+    noCreator: 'deleted account',
+    noActiveConnections: 'No connections are running',
+    lastServiceBody:
+      'A subscription must keep at least one service. Add another one before removing this.',
+    pauseRefresh: 'Pause auto refresh',
+    resumeRefresh: 'Resume auto refresh',
+    autoRefreshHint: 'Refreshes every {{seconds}} seconds',
+    noPermission: 'Your group does not allow this.',
+  },
+  // The reseller's add/edit form: the owner-by-username lookup and its five states, the plan
+  // summary as text, and the credit line above submit.
+  resellerSubscriptionsForm: {
+    idLabel: 'ID',
+    ownerLabel: 'Owner username',
+    ownerPlaceholder: 'Client username',
+    // The five lookup states. Deliberately not the admin form's "choose the owner": the reseller
+    // has no list to pick from and must not be handed one.
+    ownerIdle: 'Enter the client username.',
+    ownerLoading: 'Checking…',
+    ownerFound: 'User found',
+    ownerFoundHint: '{{username}} · {{roleWord}}',
+    ownerFoundSelf: 'this is you',
+    ownerNotFound: 'User not found',
+    ownerNotFoundHint: 'Check the username.',
+    ownerLookupError: 'The username could not be checked.',
+    ownerRequired: 'Enter a username and wait until it is found.',
+    planLabel: 'Tariff plan',
+    planRequired: 'Choose a tariff plan.',
+    planWaitingOwner: 'The plan list appears once the owner is found.',
+    planPlaceholder: 'Choose a tariff plan',
+    planNoneAvailable: 'No tariff plan is available to this owner.',
+    planUnavailable: 'The plans could not be read, so this picker offers nothing to pick.',
+    // The read-only plan summary - duration, cost, services, formats, max connections - drawn as
+    // text, not disabled inputs. A group of label/value pairs.
+    summaryTitle: 'Tariff plan',
+    summaryDuration: 'Validity',
+    summaryCost: 'Cost',
+    summaryServices: 'Services',
+    summaryFormats: 'Formats',
+    summaryConnections: 'Max connections',
+    summaryBouquets: 'Bouquets',
+    summaryEmpty: 'Choose a tariff plan to see what it delivers.',
+    summaryUnlimited: 'unlimited',
+    summaryCredits: '{{count}} credits',
+    summaryTrial: 'Trial',
+    preferredServerLabel: 'Preferred server',
+    preferredServerNone: 'Any server',
+    preferredServerHint:
+      'Unset means any server: the main server chooses one later, when the subscriber connects.',
+    playlistIdLabel: 'Playlist id',
+    playlistIdHint:
+      '32 lower-case hexadecimal characters. Generate one, or paste an identifier from another system.',
+    playlistIdInvalid: '32 lower-case hexadecimal characters.',
+    generatePlaylistId: 'Generate',
+    magLabel: 'MAG MAC address',
+    magInvalid: 'Six pairs of hexadecimal digits, with ":" or "-" between them.',
+    enigma2Label: 'Enigma2 MAC address',
+    enigma2Invalid: 'Six pairs of hexadecimal digits, with ":" or "-" between them.',
+    ipWhitelistLabel: 'Allowed IP addresses',
+    ipWhitelistHint:
+      'Up to {{max}} addresses or CIDR ranges, IPv4 or IPv6. Empty means no restriction.',
+    ipWhitelistInvalid: 'Every entry must be an IP address or a CIDR range.',
+    userAgentWhitelistLabel: 'Allowed user agents',
+    userAgentWhitelistHint: 'Up to {{max}} entries of free text. Empty means no restriction.',
+    userAgentWhitelistInvalid: 'Every entry must be between 1 and {{max}} characters.',
+    servicesRequired: 'Choose at least one service.',
+    // The credit line above submit: cost and current balance, from the row's plan and `useProfile`.
+    creditLine: 'Cost: {{cost}} credits · Balance: {{balance}}',
+    insufficientCredits: 'Not enough credits on your balance.',
+    noBalance: 'The balance could not be read.',
+    // The success line a charged create shows - it names the deduction, because that is the fact
+    // the operator just spent money on.
+    createdWithDeduction:
+      'The subscription has been created. {{cost}} credits were deducted from your balance.',
+  },
   // The support tickets: the account's own queue and the administrator's. One block for both
   // screens because the two are one resource seen from two sides - the words for a status, a
   // column or an action are the same words whichever side draws them, and a second block
@@ -3653,7 +3823,15 @@ const en = {
       subscription_not_found: 'There is no subscription with that identifier.',
       subscription_already_exists:
         'Another subscription already holds that playlist id or device address.',
-      // A plan change that cleared a service the new plan cannot deliver. A warning, not a
+      // The reseller surface's two codes that are not on the admin side: a balance that cannot pay
+      // for the plan, and an owner name that names no account this reseller may sell to. Both are
+      // sentences about the account, not about a malformed field.
+      insufficient_credits:
+        'This account does not have enough credits to pay for that tariff plan.',
+      owner_not_found: 'There is no client with that username or identifier.',
+      // A reseller bulk run's whole-request success. Each row's own code is one of the single-row
+      // codes above, so this sentence names how much of the run landed.
+      subscriptions_bulk_completed: 'Changed {{done}} of {{total}} subscriptions.',      // A plan change that cleared a service the new plan cannot deliver. A warning, not a
       // refusal: the row was written and lost a setting, which is the consequence of the
       // operator's own choice of plan.
       subscription_playlist_cleared:

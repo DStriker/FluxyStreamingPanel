@@ -422,6 +422,62 @@ export const NAVIGATION: Record<Role, NavGroup[]> = {
       ],
     },
     {
+      // The reseller's subscriptions: the five screens that make it able to sell. It sits
+      // immediately after «Обзор» and before «Поддержка» on the owner's order - the group is what
+      // the operator works in, so it is met before the account's own doors. Five items, no
+      // MAG-events entry: the reseller sells and reads its own rows, it does not keep the device
+      // journal, and the admin page's MAG-events subrow actions are removed from the list here.
+      //
+      // The item keys are the admin section's own (`nav.items.subscriptionsAdd|…`) because the
+      // words are the same words - «Добавить», «Управление», «Тарифные планы», «Активные
+      // подключения», «Журнал подключений» - and a second copy would be a second place for one
+      // of them to be worded differently. The addresses mirror the backend's routes, exactly as
+      // the admin section's do.
+      key: 'subscriptions',
+      labelKey: 'nav.groups.subscriptions',
+      icon: CreditCardOutlined,
+      items: [
+        {
+          key: 'subscriptionsAdd',
+          path: 'subscriptions/add',
+          labelKey: 'nav.items.subscriptionsAdd',
+          icon: PlusOutlined,
+          page: () => import('../pages/reseller/SubscriptionFormPage'),
+        },
+        {
+          key: 'subscriptionsManage',
+          path: 'subscriptions',
+          labelKey: 'nav.items.subscriptionsManage',
+          icon: TableOutlined,
+          page: () => import('../pages/reseller/SubscriptionsPage'),
+        },
+        {
+          key: 'tariffPlans',
+          path: 'tariff-plans',
+          labelKey: 'nav.items.tariffPlans',
+          icon: TagsOutlined,
+          page: () => import('../pages/reseller/TariffPlansPage'),
+        },
+        {
+          // The two connection logs are two entries, as on the admin rail: "what is running now"
+          // and "what was watched" are two questions, and both open the reseller page with its
+          // own `sectionKey`, which is what decides the mode.
+          key: 'liveConnections',
+          path: 'live-connections',
+          labelKey: 'nav.items.liveConnections',
+          icon: GlobalOutlined,
+          page: () => import('../pages/reseller/ConnectionLogsPage'),
+        },
+        {
+          key: 'subscriptionActivity',
+          path: 'connection-logs',
+          labelKey: 'nav.items.subscriptionActivity',
+          icon: HistoryOutlined,
+          page: () => import('../pages/reseller/ConnectionLogsPage'),
+        },
+      ],
+    },
+    {
       // The reseller's own door to support, in the same place the Client entry gives it:
       // immediately before the account group. Same page, same address, same reasoning.
       key: 'support',

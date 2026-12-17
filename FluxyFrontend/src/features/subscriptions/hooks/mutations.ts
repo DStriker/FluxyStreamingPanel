@@ -1,10 +1,15 @@
 import {
+  bulkResellerSubscriptions,
   bulkSubscriptions,
+  createResellerSubscription,
   createSubscription,
   deleteSubscription,
   generatePlaylistId,
+  generateResellerPlaylistId,
   patchSubscription,
+  prolongResellerSubscription,
   prolongSubscription,
+  updateResellerSubscription,
   updateSubscription,
 } from '../api'
 import { useWrite } from '../../../hooks/useWrite'
@@ -42,3 +47,16 @@ export const usePatchSubscription = () => useWrite(patchSubscription)
  * new one. Called from an effect on the create form and from the regenerate button.
  */
 export const useGeneratePlaylistId = () => useWrite(generatePlaylistId)
+
+/*
+ * The reseller surface's writes, beside the admin ones: the create that spends the caller's
+ * credit, the narrow patch, the prolong, the generator and the six-action bulk run. There is
+ * deliberately no delete and no owner/plan change - the reseller patch contract has no member for
+ * them, so a hook for one would be a request the server refuses by name.
+ */
+
+export const useCreateResellerSubscription = () => useWrite(createResellerSubscription)
+export const useUpdateResellerSubscription = () => useWrite(updateResellerSubscription)
+export const useProlongResellerSubscription = () => useWrite(prolongResellerSubscription)
+export const useGenerateResellerPlaylistId = () => useWrite(generateResellerPlaylistId)
+export const useBulkResellerSubscriptions = () => useWrite(bulkResellerSubscriptions)

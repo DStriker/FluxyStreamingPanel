@@ -23,6 +23,13 @@ namespace Fluxy.Core.Subscriptions.Rows
         /// <summary>Whether the plan is a trial.</summary>
         public required bool IsTrial { get; init; }
 
+        /// <summary>Price of one period in credits. Zero means the plan is issued free.</summary>
+        /// <remarks>
+        /// Carried on the projection so a create or a prolong charges from the same read that
+        /// answers availability and duration, rather than a second plan lookup for one integer.
+        /// </remarks>
+        public required int Cost { get; init; }
+
         /// <summary>How much of <see cref="DurationUnit"/> the plan lasts for.</summary>
         public required int DurationValue { get; init; }
 

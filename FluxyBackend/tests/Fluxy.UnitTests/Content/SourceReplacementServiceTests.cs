@@ -381,6 +381,11 @@ namespace Fluxy.UnitTests.Content
 
                 return Task.CompletedTask;
             }
+
+            public Task<T> ExecuteInTransactionAsync<T>(
+                Func<CancellationToken, Task<T>> work,
+                CancellationToken cancellationToken = default)
+                => work(cancellationToken);
         }
     }
 }

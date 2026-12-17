@@ -1,5 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { getTariffPlan, getTariffPlans } from '../api'
+import {
+  getResellerTariffPlan,
+  getResellerTariffPlans,
+  getTariffPlan,
+  getTariffPlans,
+} from '../api'
 import type { TariffPlanSortField, TariffPlanSortOrder } from '../api'
 import { detailId } from '../../../utils/detailId'
 
@@ -38,4 +43,35 @@ export const useTariffPlan = (id: string | undefined) =>
     queryKey: ['tariffPlan', id],
     queryFn: ({ signal }) => getTariffPlan(detailId(id), signal),
     enabled: id !== undefined,
+  })
+
+/**
+ * The reseller plan reads, beside the admin ones. Keys are kept separate because the two
+ * endpoints answer different scopes: the admin list is the installation's, this one is the
+ * caller's own group (or a resolved owner's).
+ */
+
+/** One page of the sellable plans, keyed by everything it filters, sorts and pages by. */
+export const useResellerTariffPlans = (params: {
+  page: number
+  pageSize: number
+  search: string
+  ownerId?: string | null
+  sortBy: TariffPlanSortField
+  sortOrder: TariffPlanSortOrder
+}) =>
+  useQuery({
+    queryKey: ['resellerTariffPlans', params],
+    queryFn: ({ signal }) => getResellerTariffPlans({ ...params, signal }),
+  })
+
+/**
+ * One plan in full, for the form's read-only summary. Disabled while there is no identifier, so
+ * the create form - which has no plan yet - never asks for one.
+ */
+export const useResellerTariffPlan = (id: string | null | undefined) =>
+  useQuery({
+    queryKey: ['resellerTariffPlan', id],
+    queryFn: ({ signal }) => getResellerTariffPlan(detailId(id ?? undefined), signal),
+    enabled: id !== null && id !== undefined,
   })

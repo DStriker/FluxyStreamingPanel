@@ -58,8 +58,16 @@ namespace Fluxy.Application.Subscriptions.Services
             string? search,
             TariffPlanSortField sortBy,
             TariffPlanSortOrder sortOrder,
-            CancellationToken cancellationToken = default)
-            => _plans.GetPageAsync(page, pageSize, search, sortBy, sortOrder, cancellationToken);
+            CancellationToken cancellationToken = default,
+            Guid? availableToGroupId = null)
+            => _plans.GetPageAsync(
+                page,
+                pageSize,
+                search,
+                sortBy,
+                sortOrder,
+                cancellationToken,
+                availableToGroupId);
 
         /// <inheritdoc />
         public Task<TariffPlanDetail?> GetAsync(

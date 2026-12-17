@@ -64,5 +64,11 @@ namespace Fluxy.Core.Subscriptions.ReadModels
         /// subscription with no content.
         /// </summary>
         public required IReadOnlyList<Guid> BouquetIds { get; init; }
+
+        /// <summary>
+        /// The names of the bouquets the plan delivers, in the same order as
+        /// <see cref="BouquetIds"/>. Empty means a subscription with no content.
+        /// </summary>
+        public required IReadOnlyList<string> BouquetNames { get; init; }
     }
 }

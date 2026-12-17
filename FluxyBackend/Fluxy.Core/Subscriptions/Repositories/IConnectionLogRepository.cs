@@ -54,6 +54,12 @@ namespace Fluxy.Core.Subscriptions.Repositories
         /// <param name="sortBy">Column to order by.</param>
         /// <param name="sortOrder">Which way to run.</param>
         /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <param name="resellerId">
+        /// Reseller whose subscriptions the connections are read under, or null for every
+        /// reseller. Translated into a <c>subscriptions.reseller_id</c> existence predicate, so
+        /// <c>total</c> is counted under it exactly as every other filter is. Appended last so
+        /// every existing call site compiles unchanged.
+        /// </param>
         Task<ConnectionLogPage> GetPageAsync(
             int page,
             int pageSize,
@@ -72,7 +78,8 @@ namespace Fluxy.Core.Subscriptions.Repositories
             DateTimeOffset? startedTo,
             ConnectionLogSortField sortBy,
             ConnectionLogSortOrder sortOrder,
-            CancellationToken cancellationToken = default);
+            CancellationToken cancellationToken = default,
+            Guid? resellerId = null);
 
         /// <summary>
         /// Deletes every row of the log and reports how many were removed.

@@ -207,6 +207,20 @@ const ServersFormPage = lazy(() => import('../pages/admin/ServersFormPage'))
 const SubscriptionFormPage = lazy(() => import('../pages/admin/SubscriptionFormPage'))
 
 /**
+ * The reseller's subscription form, a second `lazy()` over its own module and behind the two
+ * addresses the reseller section names.
+ *
+ * `/reseller/subscriptions/add` is a menu item; `/reseller/subscriptions/{id}` is an `extra` route
+ * with no menu item beside it - it is reached only by choosing a row of the reseller list, and a
+ * third entry saying "edit" would be a page that is empty until you tell it *which*. The second
+ * wrapper is deliberate for the reason the admin form's is: the bundler resolves both imports to
+ * one chunk, and two component types is what remounts the form when the id underneath it changes.
+ */
+const ResellerSubscriptionFormPage = lazy(
+  () => import('../pages/reseller/SubscriptionFormPage'),
+)
+
+/**
  * The two ticket detail pages - one per area, and no menu item for either.
  *
  * `/admin/tickets/{id}` and the account areas' `tickets/{id}` are reached from a row of their
@@ -407,6 +421,14 @@ export const routes: RouteObject[] = [
         // both, because an account's own conversation does not change with its job.
         path: 'tickets/:id',
         element: <AccountTicketPage sectionKey="nav.items.tickets" />,
+      },
+      // The reseller subscription form's edit address. `subscriptions/add` is a menu item and a
+      // static segment, so react-router ranks it above `:id` - the same reason `users/add` can be
+      // a menu item while `users/:id` is not. This one has no menu item: it is reached only by
+      // choosing a row of the reseller list.
+      {
+        path: 'subscriptions/:id',
+        element: <ResellerSubscriptionFormPage sectionKey="nav.items.subscriptionsAdd" />,
       },
     ]),
   ),
