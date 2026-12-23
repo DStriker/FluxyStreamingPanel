@@ -15,6 +15,11 @@
     <!-- MimeKit 4.18.1 asks for Pkcs 10.0.0, which carries two published advisories. Pinning
          the patched servicing version keeps the mail dependency from dictating a vulnerable one. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+    <!-- Microsoft.IdentityModel.Tokens 8.19.2, reached through System.IdentityModel.Tokens.Jwt
+         and JwtBearer, asks only for Microsoft.Bcl.Cryptography >= 10.0.2. That range is affected
+         by GHSA-jhxf-6qff-p2jg (CVE-2026-128145); pinning the patched servicing version here
+         resolves it for this project and, through the project references, the API and tests. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.12" />
     <!-- Pinned for the same reason as Http above: IHostEnvironment is what the sign-in, refresh
          and profile paths ask whether local networks are bypassed in Development, and an
