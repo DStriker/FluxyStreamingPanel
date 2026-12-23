@@ -10,7 +10,7 @@
  * `.jsx` rather than `.mjs` only so that `eslint.config.js` parses the JSX below - the
  * config enables `jsx` for `**\/*.{js,jsx}` and not for `.mjs`.
  */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createMemoryRouter, matchRoutes, RouterProvider } from 'react-router-dom'
 import { App as AntApp, ConfigProvider, Form } from 'antd'
@@ -32,6 +32,17 @@ import ResellerSubscriptionsPage from '../src/pages/reseller/SubscriptionsPage'
 import ResellerSubscriptionFormPage from '../src/pages/reseller/SubscriptionFormPage'
 import ResellerTariffPlansPage from '../src/pages/reseller/TariffPlansPage'
 import ResellerConnectionLogsPage from '../src/pages/reseller/ConnectionLogsPage'
+import ResellerSeriesEpisodesPage from '../src/pages/reseller/SeriesEpisodesPage'
+import ResellerBouquetContentPage from '../src/pages/reseller/BouquetContentPage'
+import ResellerContentVideoStreamsPage from '../src/pages/reseller/content/VideoStreamsPage'
+import ResellerContentAudioStreamsPage from '../src/pages/reseller/content/AudioStreamsPage'
+import ResellerContentVideoOnDemandPage from '../src/pages/reseller/content/VideoOnDemandPage'
+import ResellerContentSeriesPage from '../src/pages/reseller/content/SeriesPage'
+import ResellerContentBouquetsPage from '../src/pages/reseller/content/BouquetsPage'
+import {
+  contentRedirectTarget,
+  legacyContentPathTarget,
+} from '../src/pages/reseller/content/contentRoutes'
 import SessionsPage from '../src/pages/account/SessionsPage'
 import ActiveSessionsPage from '../src/pages/account/ActiveSessionsPage'
 import UsersPage from '../src/pages/admin/UsersPage'
@@ -157,7 +168,7 @@ import ErrorFallback from '../src/components/ErrorFallback'
 import AccountLayout from '../src/layouts/AccountLayout'
 import { routes as routeTable } from '../src/router/routes'
 import { SessionContext } from '../src/utils/sessionContext'
-import { NAVIGATION, flatItems, menuItemPath, menuPath } from '../src/utils/navigation'
+import { NAVIGATION, flatItems, groupKeyForPath, menuItemPath, menuPath } from '../src/utils/navigation'
 import { areaForRole, homeForRole, loginRouteForPath, sessionOpensArea } from '../src/utils/session'
 import { appTheme, setThemeChoice, ThemeChoice } from '../src/utils/theme'
 import { countryName } from '../src/utils/countryName'
@@ -4719,9 +4730,968 @@ async function main() {
   // failure `sectionRoutes` hides silently (the loader resolves, the wrong module draws).
   const resellerRailGroupKeys = NAVIGATION.Reseller.map((group) => group.key)
   check(
-    'the reseller rail reads overview → subscriptions → support → account',
-    resellerRailGroupKeys.join(',') === 'overview,subscriptions,support,account',
+    'the reseller rail reads overview → subscriptions → content → support → account',
+    resellerRailGroupKeys.join(',') === 'overview,subscriptions,content,support,account',
     `the reseller rail reads ${resellerRailGroupKeys.join(', ')}`,
+  )
+
+  // The content group: five items at separate addresses, each opening its own page module,
+  // immediately between `subscriptions` and `support`. Child addresses are not menu items.
+  const resellerSeriesId = '11111111-1111-1111-1111-111111111111'
+  const resellerBouquetId = '33333333-3333-4333-8333-333333333333'
+  const resellerContentGroup = NAVIGATION.Reseller.find((group) => group.key === 'content')
+  const resellerContentItems = resellerContentGroup?.items ?? []
+  const resellerContentGroupKeys = resellerContentItems.map((item) => item.key)
+  const RESELLER_CONTENT_SECTIONS = [
+    {
+      key: 'video-streams',
+      itemKey: 'contentVideoStreams',
+      path: 'video-streams',
+      url: '/reseller/video-streams',
+      labelKey: 'nav.items.contentVideoStreams',
+      labelEn: 'Video streams',
+      labelRu: 'Видеотрансляции',
+      titleKey: 'resellerContent.titles.videoStreams',
+      titleEn: 'Video streams',
+      titleRu: 'Видеотрансляции',
+      module: ResellerContentVideoStreamsPage,
+      file: 'src/pages/reseller/content/VideoStreamsPage.tsx',
+      storageKey: 'fluxy.reseller.content.videoStreams.columnWidths',
+      headers: ['ID', 'Icon', 'Name', 'Category', 'Status', 'EPG'],
+      columns: 6,
+      exclusive: ['EPG'],
+      toolbar: [
+        'aria-label="Search by name"',
+        'Any category',
+        'Any status',
+        'Any type',
+        'aria-label="Reset widths"',
+      ],
+    },
+    {
+      key: 'audio-streams',
+      itemKey: 'contentAudioStreams',
+      path: 'audio-streams',
+      url: '/reseller/audio-streams',
+      labelKey: 'nav.items.contentAudioStreams',
+      labelEn: 'Audio streams',
+      labelRu: 'Аудиотрансляции',
+      titleKey: 'resellerContent.titles.audioStreams',
+      titleEn: 'Audio streams',
+      titleRu: 'Аудиотрансляции',
+      module: ResellerContentAudioStreamsPage,
+      file: 'src/pages/reseller/content/AudioStreamsPage.tsx',
+      storageKey: 'fluxy.reseller.content.audioStreams.columnWidths',
+      headers: ['ID', 'Icon', 'Name', 'Category', 'Status'],
+      columns: 5,
+      exclusive: [],
+      toolbar: [
+        'aria-label="Search by name"',
+        'Any category',
+        'Any status',
+        'Any type',
+        'aria-label="Reset widths"',
+      ],
+    },
+    {
+      key: 'video-on-demand',
+      itemKey: 'contentVideoOnDemand',
+      path: 'video-on-demand',
+      url: '/reseller/video-on-demand',
+      labelKey: 'nav.items.contentVideoOnDemand',
+      labelEn: 'Video on demand',
+      labelRu: 'Видео по запросу',
+      titleKey: 'resellerContent.titles.videoOnDemand',
+      titleEn: 'Video on demand',
+      titleRu: 'Видео по запросу',
+      module: ResellerContentVideoOnDemandPage,
+      file: 'src/pages/reseller/content/VideoOnDemandPage.tsx',
+      storageKey: 'fluxy.reseller.content.videoOnDemand.columnWidths',
+      headers: ['ID', 'Cover', 'Name', 'Category', 'Status', 'Released', 'Rating'],
+      columns: 7,
+      exclusive: ['Cover', 'Released', 'Rating'],
+      toolbar: [
+        'aria-label="Search by name"',
+        'Any category',
+        'Any status',
+        'Any type',
+        'aria-label="Reset widths"',
+      ],
+    },
+    {
+      key: 'series',
+      itemKey: 'contentSeries',
+      path: 'series',
+      url: '/reseller/series',
+      labelKey: 'nav.items.contentSeries',
+      labelEn: 'Series',
+      labelRu: 'Сериалы',
+      titleKey: 'resellerContent.titles.series',
+      titleEn: 'Series',
+      titleRu: 'Сериалы',
+      module: ResellerContentSeriesPage,
+      file: 'src/pages/reseller/content/SeriesPage.tsx',
+      storageKey: 'fluxy.reseller.content.series.columnWidths',
+      headers: [
+        'ID',
+        'Poster',
+        'Name',
+        'Category',
+        'Status',
+        'Seasons',
+        'Episodes',
+        'Actions',
+      ],
+      columns: 8,
+      exclusive: ['Seasons', 'Episodes'],
+      toolbar: [
+        'aria-label="Search by name"',
+        'Any category',
+        'Any status',
+        'aria-label="Reset widths"',
+      ],
+    },
+    {
+      key: 'bouquets',
+      itemKey: 'contentBouquets',
+      path: 'bouquets',
+      url: '/reseller/bouquets',
+      labelKey: 'nav.items.contentBouquets',
+      labelEn: 'Packages',
+      labelRu: 'Пакеты',
+      titleKey: 'resellerContent.titles.bouquets',
+      titleEn: 'Packages',
+      titleRu: 'Пакеты',
+      module: ResellerContentBouquetsPage,
+      file: 'src/pages/reseller/content/BouquetsPage.tsx',
+      storageKey: 'fluxy.reseller.content.bouquets.columnWidths',
+      headers: ['Name', 'Video streams', 'Audio streams', 'On demand', 'Series', 'Actions'],
+      columns: 6,
+      exclusive: ['On demand'],
+      toolbar: ['aria-label="Reset widths"'],
+    },
+  ]
+  const resellerContentModules = await Promise.all(
+    resellerContentItems.map((item) => (item.page ? item.page() : null)),
+  )
+  const resellerContentItemProblems = RESELLER_CONTENT_SECTIONS.flatMap((spec, index) => {
+    const item = resellerContentItems[index]
+
+    return [
+      item?.key === spec.itemKey ? null : `${index}: key ${item?.key ?? 'none'}`,
+      item?.path === spec.path ? null : `${index}: path ${item?.path ?? 'none'}`,
+      item?.labelKey === spec.labelKey ? null : `${index}: label ${item?.labelKey ?? 'none'}`,
+      item && menuPath('Reseller', item.path) === spec.url ? null : `${index}: url`,
+      resellerContentModules[index]?.default === spec.module ? null : `${index}: module`,
+      i18n.getResource('en', 'translation', spec.labelKey) === spec.labelEn
+        ? null
+        : `${spec.labelKey} en`,
+      i18n.getResource('ru', 'translation', spec.labelKey) === spec.labelRu
+        ? null
+        : `${spec.labelKey} ru`,
+      i18n.getResource('en', 'translation', spec.titleKey) === spec.titleEn
+        ? null
+        : `${spec.titleKey} en`,
+      i18n.getResource('ru', 'translation', spec.titleKey) === spec.titleRu
+        ? null
+        : `${spec.titleKey} ru`,
+    ].filter(Boolean)
+  })
+  check(
+    'the reseller content group sits between subscriptions and support and offers five ordered pages with translated labels',
+    resellerRailGroupKeys.indexOf('content') === resellerRailGroupKeys.indexOf('subscriptions') + 1 &&
+      resellerRailGroupKeys.indexOf('content') === resellerRailGroupKeys.indexOf('support') - 1 &&
+      resellerContentGroupKeys.join(',') ===
+        RESELLER_CONTENT_SECTIONS.map((entry) => entry.itemKey).join(',') &&
+      resellerContentItemProblems.length === 0 &&
+      resellerContentGroup?.labelKey === 'nav.groups.content' &&
+      i18n.getResource('en', 'translation', 'nav.items.content') === undefined &&
+      i18n.getResource('ru', 'translation', 'nav.items.content') === undefined &&
+      i18n.getResource('en', 'translation', 'resellerContent.tabs') === undefined &&
+      i18n.getResource('ru', 'translation', 'resellerContent.tabs') === undefined,
+    resellerContentItemProblems.length === 0
+      ? `items: ${resellerContentGroupKeys.join(', ')}`
+      : `problems: ${resellerContentItemProblems.join('; ')}`,
+  )
+
+  const resellerContentRouteMatches = RESELLER_CONTENT_SECTIONS.map((spec) => {
+    const match = matchRoutes(routeTable, spec.url)
+    return {
+      spec,
+      root: match?.[0]?.route ?? null,
+      leaf: match?.[match.length - 1]?.route ?? null,
+    }
+  })
+  const unresolvedContentRoutes = resellerContentRouteMatches.filter(
+    ({ spec, root, leaf }) =>
+      root?.path !== '/reseller' || leaf?.path !== spec.path || leaf?.path === '*',
+  )
+  check(
+    'all five reseller content menu routes resolve inside the reseller area',
+    unresolvedContentRoutes.length === 0,
+    unresolvedContentRoutes.length === 0
+      ? `${resellerContentRouteMatches.length} routes resolved`
+      : unresolvedContentRoutes
+          .map((entry) => `${entry.spec.url} -> ${entry.leaf?.path ?? 'nothing'}`)
+          .join('; '),
+  )
+
+  // The old `/reseller/content` address only redirects: it is an extra route, not a menu
+  // item, and a legacy `?tab=` deep link names the matching new page.
+  const resellerContentRedirectMatch = matchRoutes(routeTable, '/reseller/content')
+  const resellerContentRedirectLeaf =
+    resellerContentRedirectMatch?.[resellerContentRedirectMatch.length - 1]?.route ?? null
+  const contentPageSource = readFileSync('src/pages/reseller/ContentPage.tsx', 'utf8')
+  const RESELLER_CONTENT_REDIRECTS = [
+    ['', '/reseller/video-streams'],
+    ['tab=video-streams', '/reseller/video-streams'],
+    ['tab=audio-streams', '/reseller/audio-streams'],
+    ['tab=video-on-demand', '/reseller/video-on-demand'],
+    ['tab=series', '/reseller/series'],
+    ['tab=bouquets', '/reseller/bouquets'],
+    ['tab=unknown', '/reseller/video-streams'],
+  ]
+  const contentRedirectProblems = RESELLER_CONTENT_REDIRECTS.filter(
+    ([query, expected]) => contentRedirectTarget(new URLSearchParams(query)) !== expected,
+  )
+  check(
+    'the old reseller content address redirects to the matching page and falls back to video streams',
+    resellerContentRedirectLeaf?.path === 'content' &&
+      !RESELLER_CONTENT_REDIRECTS.some(([, expected]) => expected.includes('/reseller/content')) &&
+      contentRedirectProblems.length === 0 &&
+      contentPageSource.includes('contentRedirectTarget(searchParams)') &&
+      contentPageSource.includes('<Navigate') &&
+      !contentPageSource.includes('Tabs') &&
+      !contentPageSource.includes('setSearchParams'),
+    contentRedirectProblems.length === 0
+      ? `redirect route: ${resellerContentRedirectLeaf?.path ?? 'nothing'}; ${RESELLER_CONTENT_REDIRECTS.length} legacy links mapped`
+      : `wrong targets: ${contentRedirectProblems.map(([query]) => query || '(none)').join(', ')}`,
+  )
+
+  // Old `/reseller/content/<page>` and child addresses are legacy redirects only: no page
+  // route lives under the `/reseller/content/` prefix any more. The wildcard strips the
+  // section segment and keeps the rest of the path and query.
+  const resellerLegacyContentMatch = matchRoutes(routeTable, '/reseller/content/series')
+  const resellerLegacyContentLeaf =
+    resellerLegacyContentMatch?.[resellerLegacyContentMatch.length - 1]?.route ?? null
+  const resellerLegacyChildSeriesMatch = matchRoutes(
+    routeTable,
+    `/reseller/content/series/${resellerSeriesId}/episodes`,
+  )
+  const resellerLegacyChildSeriesLeaf =
+    resellerLegacyChildSeriesMatch?.[resellerLegacyChildSeriesMatch.length - 1]?.route ?? null
+  const resellerLegacyChildBouquetMatch = matchRoutes(
+    routeTable,
+    `/reseller/content/bouquets/${resellerBouquetId}/content`,
+  )
+  const resellerLegacyChildBouquetLeaf =
+    resellerLegacyChildBouquetMatch?.[resellerLegacyChildBouquetMatch.length - 1]?.route ?? null
+  const olderContentPageMatch = matchRoutes(routeTable, '/reseller/content/video-streams')
+  const olderContentPageLeaf =
+    olderContentPageMatch?.[olderContentPageMatch.length - 1]?.route ?? null
+  const RESELLER_LEGACY_PATHS = [
+    ['/reseller/content/series', '/reseller/series'],
+    [`/reseller/content/series/${resellerSeriesId}/episodes`, `/reseller/series/${resellerSeriesId}/episodes`],
+    [
+      `/reseller/content/bouquets/${resellerBouquetId}/content`,
+      `/reseller/bouquets/${resellerBouquetId}/content`,
+    ],
+    ['/reseller/content/video-streams?page=2', '/reseller/video-streams?page=2'],
+  ]
+  const legacyContentPathProblems = RESELLER_LEGACY_PATHS.filter(
+    ([source, expected]) =>
+      legacyContentPathTarget(
+        source.split('?')[0],
+        source.includes('?') ? `?${source.split('?')[1]}` : '',
+      ) !== expected,
+  )
+  check(
+    'old /reseller/content/<page> and child addresses are legacy redirects and strip the section prefix',
+    resellerLegacyContentLeaf?.path === 'content/*' &&
+      olderContentPageLeaf?.path === 'content/*' &&
+      resellerLegacyChildSeriesLeaf?.path === 'content/*' &&
+      resellerLegacyChildBouquetLeaf?.path === 'content/*' &&
+      legacyContentPathProblems.length === 0,
+    legacyContentPathProblems.length === 0
+      ? `legacy leaf: ${resellerLegacyContentLeaf?.path ?? 'nothing'}; ${RESELLER_LEGACY_PATHS.length} old addresses mapped`
+      : `wrong legacy targets: ${legacyContentPathProblems.map(([source]) => source).join(', ')}`,
+  )
+
+  const resellerContentOwnedPaths = [
+    ...RESELLER_CONTENT_SECTIONS.map((spec) => spec.url),
+    `/reseller/series/${resellerSeriesId}/episodes`,
+    `/reseller/bouquets/${resellerBouquetId}/content`,
+  ]
+  const ungroupedContentPaths = resellerContentOwnedPaths.filter(
+    (path) => groupKeyForPath('Reseller', path) !== 'content',
+  )
+  check(
+    'the reseller content sidebar group stays open for its five pages and both child routes',
+    ungroupedContentPaths.length === 0,
+    ungroupedContentPaths.length === 0
+      ? `${resellerContentOwnedPaths.length} addresses owned by content`
+      : `not under content: ${ungroupedContentPaths.join(', ')}`,
+  )
+
+  // Each of the five pages is its own titled page card with one read-only table. No page
+  // draws the old main-section tabs, a selection/source/write control, or another page's
+  // table: only its own columns are in the markup.
+  const RESELLER_CONTENT_FORBIDDEN = [
+    'Active source',
+    'Add stream',
+    'Add video',
+    'Add series',
+    'Add bouquet',
+    'Add episode',
+    'Add season',
+    'Save order',
+    'Discard changes',
+    'Restart',
+    'Transcode',
+    'Play',
+    'Start',
+    'Stop',
+    'Delete',
+    'Edit',
+    'Reorder',
+    'Move to category',
+    'Change type',
+    'ant-table-selection',
+    'type="checkbox"',
+    'anticon-edit',
+    'anticon-delete',
+    'ant-tabs',
+    'role="tab"',
+  ]
+  const resellerContentPageResults = []
+  for (const spec of RESELLER_CONTENT_SECTIONS) {
+    const PageComponent = spec.module
+    const html = renderToStaticMarkup(
+      withRouter(spec.url, withQuery(
+        <AntApp>
+          <PageComponent sectionKey={spec.labelKey} />
+        </AntApp>,
+      )),
+    )
+    const cols = [...html.matchAll(/<col\s[^>]*>/g)].map((match) => match[0])
+    const widths = cols.map((col) => /width:(\d+)px/.exec(col)?.[1])
+    const total = widths.reduce((sum, width) => sum + (Number(width) || 0), 0)
+    const headersPresent = spec.headers.every((label) => html.includes(`>${label}<`))
+    const markersPresent = spec.exclusive.every((label) => html.includes(label))
+    const forbiddenPresent = RESELLER_CONTENT_FORBIDDEN.filter((token) => html.includes(token))
+    const source = readFileSync(spec.file, 'utf8')
+    const storageKeyPresent = source.includes(`'${spec.storageKey}'`)
+    const sourceTabsAbsent = !/\bTabs\b/.test(source) && !source.includes('?tab=')
+    resellerContentPageResults.push({
+      spec,
+      cols,
+      widths,
+      total,
+      headersPresent,
+      markersPresent,
+      forbiddenPresent,
+      storageKeyPresent,
+      sourceTabsAbsent,
+      html,
+    })
+  }
+  check(
+    'each reseller content page renders its own titled page card and read-only table with no main-section tabs',
+    resellerContentPageResults.every(
+      (entry) =>
+        entry.html.includes('page-card') &&
+        entry.html.includes(`>${entry.spec.titleEn}<`) &&
+        entry.headersPresent &&
+        entry.markersPresent &&
+        entry.cols.length === entry.spec.columns &&
+        entry.total === 1190 &&
+        entry.forbiddenPresent.length === 0 &&
+        !entry.html.includes('resellerContent.') &&
+        !entry.html.includes('nav.items.'),
+    ),
+    resellerContentPageResults
+      .map(
+        (entry) =>
+          `${entry.spec.key}: ${entry.cols.length} cols=${entry.total}px forbidden=[${entry.forbiddenPresent.join(',')}] headers=${entry.headersPresent} markers=${entry.markersPresent}`,
+      )
+      .join(' | '),
+  )
+
+  // The admin content tables keep their search, filters and width reset in the card `extra`
+  // (the card head) and reserve the body for the table. The reseller pages must do the same:
+  // every toolbar control is rendered between `ant-card-head` and `ant-card-body`, and no
+  // copy of the search box or filter stays in the body as a leading row. Each page's toolbar
+  // list lives beside its spec above; the packages table has no filters, so its width reset is
+  // the one control it checks.
+  const resellerToolbarProblems = resellerContentPageResults.flatMap((entry) => {
+    const headStart = entry.html.indexOf('ant-card-head')
+    const bodyStart = entry.html.indexOf('ant-card-body')
+    const problems = []
+
+    if (headStart === -1 || bodyStart === -1 || headStart >= bodyStart) {
+      problems.push(`${entry.spec.key}: missing card head/body`)
+      return problems
+    }
+
+    const titlePosition = entry.html.indexOf(`>${entry.spec.titleEn}<`)
+    if (titlePosition <= headStart || titlePosition >= bodyStart) {
+      problems.push(`${entry.spec.key}: title outside card head`)
+    }
+
+    for (const marker of entry.spec.toolbar) {
+      const position = entry.html.indexOf(marker)
+      if (position <= headStart || position >= bodyStart) {
+        problems.push(`${entry.spec.key}: ${marker} not in head`)
+      }
+      if (entry.html.indexOf(marker, bodyStart) !== -1) {
+        problems.push(`${entry.spec.key}: ${marker} still in body`)
+      }
+    }
+
+    if (entry.html.indexOf('ant-input-search', bodyStart) !== -1) {
+      problems.push(`${entry.spec.key}: search box in body`)
+    }
+
+    return problems
+  })
+  check(
+    'the reseller content filters and width reset sit in the card head like admin, not in a body row',
+    resellerToolbarProblems.length === 0,
+    resellerToolbarProblems.length === 0
+      ? `${resellerContentPageResults.length} pages place their toolbar in the card head`
+      : resellerToolbarProblems.join('; '),
+  )
+
+  const resellerPageByKey = Object.fromEntries(
+    resellerContentPageResults.map((entry) => [entry.spec.key, entry.html]),
+  )
+  check(
+    'the reseller content pages do not render another page table',
+    !resellerPageByKey['audio-streams'].includes('>EPG<') &&
+      !resellerPageByKey['audio-streams'].includes('>Cover<') &&
+      !resellerPageByKey['audio-streams'].includes('>Seasons<') &&
+      !resellerPageByKey['audio-streams'].includes('>Actions<') &&
+      !resellerPageByKey['video-on-demand'].includes('>EPG<') &&
+      !resellerPageByKey['video-on-demand'].includes('>Seasons<') &&
+      !resellerPageByKey['series'].includes('>EPG<') &&
+      !resellerPageByKey['series'].includes('>Rating<') &&
+      !resellerPageByKey['bouquets'].includes('>EPG<') &&
+      !resellerPageByKey['bouquets'].includes('Search by name') &&
+      resellerPageByKey['series'].includes('>Actions<') &&
+      resellerPageByKey['bouquets'].includes('>Actions<') &&
+      !resellerPageByKey['video-streams'].includes('>Actions<'),
+    'each page draws only its own columns and controls',
+  )
+
+  const storageKeyProblems = resellerContentPageResults.filter(
+    (entry) => !entry.storageKeyPresent,
+  )
+  check(
+    'each reseller content page remembers its column widths under its own storage key and has no tab controls in source',
+    storageKeyProblems.length === 0 &&
+      resellerContentPageResults.every((entry) => entry.sourceTabsAbsent),
+    storageKeyProblems.length === 0
+      ? `${resellerContentPageResults.length} page keys present; no Tabs or ?tab= in the five pages`
+      : `missing keys: ${storageKeyProblems.map((entry) => entry.spec.file).join(', ')}`,
+  )
+
+  // --- The reseller content child screens -------------------------------------
+  //
+  // The episodes of one series and the members of one package are reached from rows of the
+  // content tables and have no menu items. Both routes are parameterised extras inside the
+  // reseller area; both child pages keep a titled page-card above loading and failed reads.
+  const resellerSeriesEpisodesMatch = matchRoutes(
+    routeTable,
+    `/reseller/series/${resellerSeriesId}/episodes`,
+  )
+  const resellerSeriesEpisodesLeaf =
+    resellerSeriesEpisodesMatch?.[resellerSeriesEpisodesMatch.length - 1]?.route ?? null
+  const resellerBouquetContentMatch = matchRoutes(
+    routeTable,
+    `/reseller/bouquets/${resellerBouquetId}/content`,
+  )
+  const resellerBouquetContentLeaf =
+    resellerBouquetContentMatch?.[resellerBouquetContentMatch.length - 1]?.route ?? null
+  check(
+    'the reseller content child addresses resolve inside the reseller area',
+    resellerSeriesEpisodesMatch?.[0]?.route?.path === '/reseller' &&
+      resellerSeriesEpisodesLeaf?.path === 'series/:id/episodes' &&
+      resellerBouquetContentMatch?.[0]?.route?.path === '/reseller' &&
+      resellerBouquetContentLeaf?.path === 'bouquets/:id/content',
+    `series episodes -> ${resellerSeriesEpisodesLeaf?.path ?? 'nothing'}; bouquet content -> ${
+      resellerBouquetContentLeaf?.path ?? 'nothing'
+    }`,
+  )
+
+  const resellerContentSession = { userId: '3', username: 'bob', role: 'Reseller' }
+  const resellerSeriesDetail = {
+    id: resellerSeriesId,
+    name: 'Probe Series',
+    status: 'Active',
+    categoryId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    categoryName: 'Drama',
+    posterUrl: null,
+    seasonsCount: 2,
+    episodesCount: 4,
+    releaseDate: '2026-01-01',
+    rating: 8.5,
+  }
+  const resellerSeriesClient = createQueryClient()
+  resellerSeriesClient.setQueryData(['resellerSeries', 'detail', resellerSeriesId], resellerSeriesDetail)
+  const resellerSeriesEpisodesHtml = renderToStaticMarkup(
+    withRoutes(`/reseller/series/${resellerSeriesId}/episodes`, [
+      {
+        path: '/reseller/series/:id/episodes',
+        element: (
+          <QueryClientProvider client={resellerSeriesClient}>
+            <AntApp>
+              <SessionContext.Provider value={resellerContentSession}>
+                <ResellerSeriesEpisodesPage sectionKey="nav.items.contentSeries" />
+              </SessionContext.Provider>
+            </AntApp>
+          </QueryClientProvider>
+        ),
+      },
+    ]),
+  )
+  const resellerEpisodesCols = [...resellerSeriesEpisodesHtml.matchAll(/<col\s[^>]*>/g)].map(
+    (match) => match[0],
+  )
+  const resellerEpisodesWidths = resellerEpisodesCols.map(
+    (col) => /width:(\d+)px/.exec(col)?.[1],
+  )
+  const resellerEpisodesTotal = resellerEpisodesWidths.reduce(
+    (sum, width) => sum + (Number(width) || 0),
+    0,
+  )
+  check(
+    'the reseller series episodes page names the series, links back and searches by name only',
+    resellerSeriesEpisodesHtml.includes('page-card') &&
+      resellerSeriesEpisodesHtml.includes('Episodes of') &&
+      resellerSeriesEpisodesHtml.includes('Probe Series') &&
+      resellerSeriesEpisodesHtml.includes('href="/reseller/series"') &&
+      resellerSeriesEpisodesHtml.includes('aria-label="Back to series"') &&
+      resellerSeriesEpisodesHtml.includes('Search by name') &&
+      resellerSeriesEpisodesHtml.includes('placeholder="Search by name"') &&
+      !resellerSeriesEpisodesHtml.includes('name or source') &&
+      !resellerSeriesEpisodesHtml.includes('resellerContent.') &&
+      !resellerSeriesEpisodesHtml.includes('seriesEpisodes.search'),
+    `rendered ${resellerSeriesEpisodesHtml.length} bytes with the series detail seeded`,
+  )
+  const resellerEpisodesToolbarMarkers = [
+    'aria-label="Back to series"',
+    'aria-label="Search by name"',
+    'Any season',
+    'Any status',
+    'Any type',
+    'aria-label="Reset widths"',
+  ]
+  const resellerEpisodesHeadStart = resellerSeriesEpisodesHtml.indexOf('ant-card-head')
+  const resellerEpisodesBodyStart = resellerSeriesEpisodesHtml.indexOf('ant-card-body')
+  check(
+    'the reseller series episodes toolbar sits in the card head like admin, not in a body row',
+    resellerEpisodesHeadStart !== -1 &&
+      resellerEpisodesBodyStart !== -1 &&
+      resellerEpisodesHeadStart < resellerEpisodesBodyStart &&
+      resellerEpisodesToolbarMarkers.every((marker) => {
+        const position = resellerSeriesEpisodesHtml.indexOf(marker)
+        return (
+          position > resellerEpisodesHeadStart &&
+          position < resellerEpisodesBodyStart &&
+          resellerSeriesEpisodesHtml.indexOf(marker, resellerEpisodesBodyStart) === -1
+        )
+      }) &&
+      resellerSeriesEpisodesHtml.indexOf('ant-input-search', resellerEpisodesBodyStart) === -1,
+    `head@${resellerEpisodesHeadStart}, body@${resellerEpisodesBodyStart}`,
+  )
+  check(
+    'the reseller series episodes page draws seven read-only columns summing to 1190 with no write controls',
+    ['ID', 'Season', 'Episode', 'Name', 'Status', 'Released', 'Rating'].every((label) =>
+      resellerSeriesEpisodesHtml.includes(`>${label}<`),
+    ) &&
+      !resellerSeriesEpisodesHtml.includes('>Source<') &&
+      !resellerSeriesEpisodesHtml.includes('>Type<') &&
+      !resellerSeriesEpisodesHtml.includes('>Actions<') &&
+      !resellerSeriesEpisodesHtml.includes('Add season') &&
+      !resellerSeriesEpisodesHtml.includes('Add episode') &&
+      !resellerSeriesEpisodesHtml.includes('Delete') &&
+      !resellerSeriesEpisodesHtml.includes('Edit') &&
+      !resellerSeriesEpisodesHtml.includes('Transcode') &&
+      !resellerSeriesEpisodesHtml.includes('ant-table-selection') &&
+      !resellerSeriesEpisodesHtml.includes('type="checkbox"') &&
+      resellerEpisodesCols.length === 7 &&
+      resellerEpisodesTotal === 1190 &&
+      resellerSeriesEpisodesHtml.includes('Any season') &&
+      resellerSeriesEpisodesHtml.includes('Any status') &&
+      resellerSeriesEpisodesHtml.includes('Any type'),
+    `${resellerEpisodesCols.length} columns: [${resellerEpisodesWidths.join(', ')}] = ${resellerEpisodesTotal}px`,
+  )
+
+  const resellerSeriesFailedClient = createQueryClient()
+  resellerSeriesFailedClient.setDefaultOptions({
+    queries: { ...resellerSeriesFailedClient.getDefaultOptions().queries, retryOnMount: false },
+  })
+  resellerSeriesFailedClient.setQueryData(
+    ['resellerSeries', 'detail', resellerSeriesId],
+    resellerSeriesDetail,
+  )
+  resellerSeriesFailedClient.getQueryCache().build(
+    resellerSeriesFailedClient,
+    {
+      queryKey: [
+        'resellerSeries',
+        resellerSeriesId,
+        'episodes',
+        {
+          page: 1,
+          pageSize: 20,
+          search: '',
+          sortBy: 'season',
+          sortOrder: 'asc',
+          seasonNumber: null,
+          status: null,
+          type: null,
+        },
+      ],
+    },
+    { status: 'error', error: new Error('Series not found'), fetchStatus: 'idle' },
+  )
+  const resellerSeriesFailedHtml = renderToStaticMarkup(
+    withRoutes(`/reseller/series/${resellerSeriesId}/episodes`, [
+      {
+        path: '/reseller/series/:id/episodes',
+        element: (
+          <QueryClientProvider client={resellerSeriesFailedClient}>
+            <AntApp>
+              <SessionContext.Provider value={resellerContentSession}>
+                <ResellerSeriesEpisodesPage sectionKey="nav.items.contentSeries" />
+              </SessionContext.Provider>
+            </AntApp>
+          </QueryClientProvider>
+        ),
+      },
+    ]),
+  )
+  check(
+    'the reseller series episodes page keeps its card title visible on a failed read',
+    resellerSeriesFailedHtml.includes('page-card') &&
+      resellerSeriesFailedHtml.includes('Probe Series') &&
+      resellerSeriesFailedHtml.includes('ant-alert'),
+    `failed read rendered ${resellerSeriesFailedHtml.length} bytes with the title and the alert`,
+  )
+
+  const resellerSeriesEpisodesPageSource = readFileSync(
+    'src/pages/reseller/SeriesEpisodesPage.tsx',
+    'utf8',
+  )
+  const resellerBouquetContentPageSource = readFileSync(
+    'src/pages/reseller/BouquetContentPage.tsx',
+    'utf8',
+  )
+  check(
+    'the reseller episodes page uses the reseller name-search keys and no admin episode controls',
+    resellerSeriesEpisodesPageSource.includes(
+      'labelKey="resellerContent.seriesEpisodes.searchLabel"',
+    ) &&
+      resellerSeriesEpisodesPageSource.includes(
+        'placeholderKey="resellerContent.seriesEpisodes.searchPlaceholder"',
+      ) &&
+      !resellerSeriesEpisodesPageSource.includes('labelKey="seriesEpisodes.searchLabel"') &&
+      !resellerSeriesEpisodesPageSource.includes(
+        'placeholderKey="seriesEpisodes.searchPlaceholder"',
+      ) &&
+      resellerSeriesEpisodesPageSource.includes(
+        "'fluxy.reseller.content.seriesEpisodes.columnWidths'",
+      ) &&
+      resellerSeriesEpisodesPageSource.includes('useResellerSeriesDetail') &&
+      resellerSeriesEpisodesPageSource.includes('useResellerEpisodes') &&
+      resellerSeriesEpisodesPageSource.includes("defaultSort: { by: 'season', order: 'asc' }") &&
+      resellerSeriesEpisodesPageSource.includes('EPISODES_PAGE_SIZE') &&
+      !/\b(RowActions|RowAction|useRowAction|useBulkAction)\b/.test(
+        resellerSeriesEpisodesPageSource,
+      ) &&
+      !/Add season|Add episode|AddSeason|AddEpisode|useBulkEpisodes|useDeleteEpisode/.test(
+        resellerSeriesEpisodesPageSource,
+      ) &&
+      !/searchLabel.*name or source|name or source/.test(resellerSeriesEpisodesPageSource),
+    'reseller search keys, reseller hooks and the 1190 width key are present; write controls are absent',
+  )
+  check(
+    'the reseller episode search wording is name-only in both locales',
+    i18n.getResource('en', 'translation', 'resellerContent.seriesEpisodes.searchLabel') ===
+      'Search by name' &&
+      i18n.getResource('en', 'translation', 'resellerContent.seriesEpisodes.searchPlaceholder') ===
+        'Search by name' &&
+      i18n.getResource('ru', 'translation', 'resellerContent.seriesEpisodes.searchLabel') ===
+        'Поиск по названию' &&
+      i18n.getResource('ru', 'translation', 'resellerContent.seriesEpisodes.searchPlaceholder') ===
+        'Поиск по названию' &&
+      i18n.getResource('en', 'translation', 'resellerContent.seriesEpisodes.title') &&
+      i18n.getResource('ru', 'translation', 'resellerContent.seriesEpisodes.title') &&
+      i18n.getResource('en', 'translation', 'resellerContent.bouquetContent.title') &&
+      i18n.getResource('ru', 'translation', 'resellerContent.bouquetContent.title') &&
+      i18n.t('seriesEpisodes.searchLabel', { lng: 'en' }) === 'Search by name or source',
+    `en="${i18n.getResource('en', 'translation', 'resellerContent.seriesEpisodes.searchLabel')}", ru="${i18n.getResource('ru', 'translation', 'resellerContent.seriesEpisodes.searchLabel')}"`,
+  )
+
+  const resellerBouquetsClient = createQueryClient()
+  resellerBouquetsClient.setQueryData(['resellerBouquets'], {
+    items: [
+      {
+        id: resellerBouquetId,
+        name: 'Probe Package',
+        sortOrder: 1,
+        videoStreamCount: 1,
+        audioStreamCount: 0,
+        videoOnDemandCount: 0,
+        seriesCount: 2,
+      },
+    ],
+  })
+  const resellerBouquetContentHtml = renderToStaticMarkup(
+    withRoutes(`/reseller/bouquets/${resellerBouquetId}/content?tab=series`, [
+      {
+        path: '/reseller/bouquets/:id/content',
+        element: (
+          <QueryClientProvider client={resellerBouquetsClient}>
+            <AntApp>
+              <SessionContext.Provider value={resellerContentSession}>
+                <ResellerBouquetContentPage sectionKey="nav.items.contentBouquets" />
+              </SessionContext.Provider>
+            </AntApp>
+          </QueryClientProvider>
+        ),
+      },
+    ]),
+  )
+  const resellerBouquetCols = [...resellerBouquetContentHtml.matchAll(/<col\s[^>]*>/g)].map(
+    (match) => match[0],
+  )
+  const resellerBouquetWidths = resellerBouquetCols.map((col) => /width:(\d+)px/.exec(col)?.[1])
+  const resellerBouquetTotal = resellerBouquetWidths.reduce(
+    (sum, width) => sum + (Number(width) || 0),
+    0,
+  )
+  const resellerBouquetTabPositions = ['Video streams', 'Audio streams', 'On demand', 'Series'].map(
+    (label) => resellerBouquetContentHtml.indexOf(label),
+  )
+  const resellerBouquetForbidden = [
+    'Not in the bouquet',
+    'Available',
+    'Add to the bouquet',
+    'Remove from the bouquet',
+    'Move the selected',
+    'Save',
+    'Discard changes',
+    'Reorder',
+    'Transfer',
+    '>Actions<',
+    'ant-table-selection',
+    'type="checkbox"',
+    'BouquetContentPicker',
+  ].filter((token) => resellerBouquetContentHtml.includes(token))
+  check(
+    'the reseller bouquet content page names the package, tabs the four kinds and draws only the member table',
+    resellerBouquetContentHtml.includes('page-card') &&
+      resellerBouquetContentHtml.includes('Content of') &&
+      resellerBouquetContentHtml.includes('Probe Package') &&
+      resellerBouquetContentHtml.includes('href="/reseller/bouquets"') &&
+      resellerBouquetContentHtml.includes('Back to the list') &&
+      resellerBouquetContentHtml.includes('>ID<') &&
+      resellerBouquetContentHtml.includes('>Name<') &&
+      resellerBouquetContentHtml.includes('>Category<') &&
+      resellerBouquetTabPositions.every((position) => position !== -1) &&
+      resellerBouquetTabPositions.every(
+        (position, index) => index === 0 || position > resellerBouquetTabPositions[index - 1],
+      ) &&
+      /ant-tabs-tab-active[\s\S]{0,500}?Series/.test(resellerBouquetContentHtml) &&
+      resellerBouquetCols.length === 3 &&
+      resellerBouquetTotal === 1190 &&
+      resellerBouquetForbidden.length === 0 &&
+      !resellerBouquetContentHtml.includes('resellerContent.'),
+    `${resellerBouquetCols.length} columns: [${resellerBouquetWidths.join(', ')}] = ${resellerBouquetTotal}px; forbidden=[${resellerBouquetForbidden.join(',')}]`,
+  )
+
+  const resellerBouquetFailedClient = createQueryClient()
+  resellerBouquetFailedClient.setDefaultOptions({
+    queries: { ...resellerBouquetFailedClient.getDefaultOptions().queries, retryOnMount: false },
+  })
+  resellerBouquetFailedClient.setQueryData(['resellerBouquets'], {
+    items: [
+      {
+        id: resellerBouquetId,
+        name: 'Probe Package',
+        sortOrder: 1,
+        videoStreamCount: 1,
+        audioStreamCount: 0,
+        videoOnDemandCount: 0,
+        seriesCount: 2,
+      },
+    ],
+  })
+  resellerBouquetFailedClient.getQueryCache().build(
+    resellerBouquetFailedClient,
+    { queryKey: ['resellerBouquetContent', resellerBouquetId, 'series'] },
+    { status: 'error', error: new Error('Bouquet not found'), fetchStatus: 'idle' },
+  )
+  const resellerBouquetFailedHtml = renderToStaticMarkup(
+    withRoutes(`/reseller/bouquets/${resellerBouquetId}/content?tab=series`, [
+      {
+        path: '/reseller/bouquets/:id/content',
+        element: (
+          <QueryClientProvider client={resellerBouquetFailedClient}>
+            <AntApp>
+              <SessionContext.Provider value={resellerContentSession}>
+                <ResellerBouquetContentPage sectionKey="nav.items.contentBouquets" />
+              </SessionContext.Provider>
+            </AntApp>
+          </QueryClientProvider>
+        ),
+      },
+    ]),
+  )
+  check(
+    'the reseller bouquet content page keeps its card title visible on a failed read',
+    resellerBouquetFailedHtml.includes('page-card') &&
+      resellerBouquetFailedHtml.includes('Probe Package') &&
+      resellerBouquetFailedHtml.includes('ant-alert'),
+    `failed read rendered ${resellerBouquetFailedHtml.length} bytes with the title and the alert`,
+  )
+  check(
+    'the reseller bouquet content page reads only the active tab and draws no picker or save controls',
+    resellerBouquetContentPageSource.includes('useResellerBouquetContent(id, activeTab)') &&
+      (resellerBouquetContentPageSource.match(/useResellerBouquetContent\(/g) ?? []).length === 1 &&
+      resellerBouquetContentPageSource.includes("'bouquets.content.emptyMembers'") &&
+      resellerBouquetContentPageSource.includes(
+        "'fluxy.reseller.content.bouquetMembers.columnWidths'",
+      ) &&
+      !resellerBouquetContentPageSource.includes('BouquetContentPicker') &&
+      !resellerBouquetContentPageSource.includes('useBouquetContent') &&
+      !resellerBouquetContentPageSource.includes('useSetBouquetContent') &&
+      !resellerBouquetContentPageSource.includes('useUnsavedChangesWarning') &&
+      !/\b(RowActions|RowAction|useRowAction|useBulkAction)\b/.test(
+        resellerBouquetContentPageSource,
+      ),
+    'one active-kind hook, the member empty state and the width key are present; picker and writes are absent',
+  )
+
+  // Source scans: every reseller content UI file is read-only over `/reseller/...` - no
+  // admin endpoint string, admin mutation hook, admin content-categories hook, picker, DnD,
+  // bulk/row-action runner, permission check, unsaved guard, selection control or forbidden
+  // source/availability field appears in any of them.
+  const resellerContentUiFiles = [
+    'src/pages/reseller/ContentPage.tsx',
+    'src/pages/reseller/LegacyContentPage.tsx',
+    'src/pages/reseller/SeriesEpisodesPage.tsx',
+    'src/pages/reseller/BouquetContentPage.tsx',
+    ...readdirSync('src/pages/reseller/content').map(
+      (name) => `src/pages/reseller/content/${name}`,
+    ),
+  ]
+  const RESELLER_UI_FORBIDDEN = [
+    ['admin endpoint', /\/admin\b/],
+    ['admin mutation import', /hooks\/mutations|\buseMutation\b|\bmutateAsync\b/],
+    ['admin categories hook', /\buseContentCategories\b/],
+    ['bouquet content picker', /BouquetContentPicker/],
+    ['drag and drop', /@dnd-kit/],
+    ['bulk runner', /\buseBulkAction\b/],
+    ['row action runner', /\buseRowAction\b/],
+    ['permission gate', /\buseProfile\b|\bcanEdit\b|\bcanEditAny\b|\bcanView\b|\bcanViewAny\b|\bpermissionsForRole\b/],
+    ['unsaved guard', /useUnsavedChangesWarning/],
+    ['selection control', /\browSelection\b|\bCheckbox\b/],
+    ['write/fetch helper', /\buseWrite\b|\bapiFetch\b/],
+    ['forbidden field', /\b(activeSource|sources?|available)\b|\brestream|\bsubtitleUrl\b|\bimageUrl\b|\bepgSourceId\b|\bepgChannelKey\b/],
+  ]
+  const resellerUiProblems = []
+  for (const path of resellerContentUiFiles) {
+    const source = readFileSync(path, 'utf8')
+    for (const [label, pattern] of RESELLER_UI_FORBIDDEN) {
+      if (pattern.test(source)) resellerUiProblems.push(`${path}: ${label}`)
+    }
+  }
+  check(
+    'the reseller content UI files carry no admin writes, picker, DnD, permission gate or forbidden field',
+    resellerUiProblems.length === 0,
+    resellerUiProblems.length === 0
+      ? `${resellerContentUiFiles.length} files clean`
+      : resellerUiProblems.join('; '),
+  )
+  check(
+    'the two reseller content child pages import no row-action components',
+    !/\b(RowActions|RowAction)\b/.test(resellerSeriesEpisodesPageSource) &&
+      !/\b(RowActions|RowAction)\b/.test(resellerBouquetContentPageSource),
+    'neither child page imports RowActions or RowAction',
+  )
+
+  // The new reseller API functions live at the bottom of their feature modules and speak only
+  // to `/reseller/...` reads. Their hooks likewise call the reseller function under a
+  // `useReseller*` name with no admin path and no mutation hook.
+  const resellerApiExpectations = [
+    ['src/features/video-streams/api.ts', ['/reseller/video-streams?']],
+    ['src/features/audio-streams/api.ts', ['/reseller/audio-streams?']],
+    ['src/features/video-on-demand/api.ts', ['/reseller/video-on-demand?']],
+    [
+      'src/features/series/api.ts',
+      [
+        '/reseller/series?',
+        '/reseller/series/${encodeURIComponent(id)}',
+        '/reseller/series/${encodeURIComponent(seriesId)}/episodes?',
+      ],
+    ],
+    [
+      'src/features/bouquets/api.ts',
+      ['/reseller/bouquets', '/reseller/bouquets/${encodeURIComponent(id)}/content?'],
+    ],
+    ['src/features/content-categories/api.ts', ['/reseller/content-categories?']],
+  ]
+  const resellerApiProblems = []
+  for (const [path, needles] of resellerApiExpectations) {
+    const source = readFileSync(path, 'utf8')
+    const at = source.indexOf('/reseller/')
+    const tail = at === -1 ? '' : source.slice(at)
+    if (at === -1) resellerApiProblems.push(`${path}: no /reseller/ path`)
+    for (const needle of needles) {
+      if (!tail.includes(needle)) resellerApiProblems.push(`${path}: missing ${needle}`)
+    }
+    if (tail.includes('/admin/')) resellerApiProblems.push(`${path}: admin path in reseller tail`)
+    if (/apiFetch\(|csrfToken/.test(tail)) {
+      resellerApiProblems.push(`${path}: write helper in reseller tail`)
+    }
+  }
+  check(
+    'every reseller content API function is a /reseller/ read with no admin path or write helper',
+    resellerApiProblems.length === 0,
+    resellerApiProblems.length === 0
+      ? `${resellerApiExpectations.length} feature modules clean`
+      : resellerApiProblems.join('; '),
+  )
+
+  const resellerHookFiles = [
+    'src/features/video-streams/hooks/queries.ts',
+    'src/features/audio-streams/hooks/queries.ts',
+    'src/features/video-on-demand/hooks/queries.ts',
+    'src/features/series/hooks/queries.ts',
+    'src/features/bouquets/hooks/queries.ts',
+    'src/features/content-categories/hooks/queries.ts',
+  ]
+  const resellerHookProblems = []
+  for (const path of resellerHookFiles) {
+    const source = readFileSync(path, 'utf8')
+    const at = source.indexOf('export const useReseller')
+    const tail = at === -1 ? '' : source.slice(at)
+    if (at === -1) resellerHookProblems.push(`${path}: no useReseller hook`)
+    if (!tail.includes('useQuery')) resellerHookProblems.push(`${path}: reseller hook is not a read`)
+    if (tail.includes('/admin/')) resellerHookProblems.push(`${path}: admin path in reseller hooks`)
+    if (tail.includes('useMutation') || tail.includes('mutations')) {
+      resellerHookProblems.push(`${path}: mutation in reseller hooks`)
+    }
+  }
+  check(
+    'every reseller content hook is a read over the reseller API with no admin or mutation tail',
+    resellerHookProblems.length === 0,
+    resellerHookProblems.length === 0
+      ? `${resellerHookFiles.length} hook modules clean`
+      : resellerHookProblems.join('; '),
   )
 
   const resellerSubscriptionsGroup = NAVIGATION.Reseller.find((group) => group.key === 'subscriptions')
@@ -8064,6 +9034,8 @@ async function main() {
     // and the edit action on its rows open the one form. Only the children a visitor could
     // click to are compared.
     const EXTRA_ROUTES = [
+      'content',
+      'content/*',
       'user-groups/add',
       'tariff-plans/add',
       'tariff-plans/:id',

@@ -6,7 +6,9 @@ import type {
   EpisodeStatus,
   EpisodeTranscodeAvailability,
   EpisodeType,
+  ResellerEpisodeList,
   SeasonCreated,
+  Series,
   SeriesDetail,
   SeriesList,
   SeriesStatus,
@@ -477,3 +479,94 @@ export const requestEpisodeTranscode = ({
       csrfToken,
     },
   )
+
+/*
+ * The reseller reads of the same catalogue, beside the admin ones.
+ *
+ * Read-only: this module has no write, bulk, season or transcode call for the reseller
+ * surface. The safe `Series` and `SeriesList` shapes are reused as they already are, and
+ * the episode page uses its own safe `ResellerEpisodeList`.
+ */
+
+/** One page of the reseller series table: `GET /reseller/series`. */
+export const getResellerSeries = ({
+  page,
+  pageSize,
+  search,
+  categoryId,
+  status,
+  sortBy,
+  sortOrder,
+  signal,
+}: {
+  page: number
+  pageSize: number
+  search?: string
+  categoryId?: string | null
+  status?: SeriesStatus | null
+  sortBy: SeriesSortField
+  sortOrder: SeriesSortOrder
+  signal?: AbortSignal
+}): Promise<SeriesList> => {
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+  if (categoryId) query.set('categoryId', categoryId)
+  if (status) query.set('status', status)
+
+  return apiGet<SeriesList>(`/reseller/series?${query.toString()}`, signal)
+}
+
+/** One series as the reseller reads it: `GET /reseller/series/{id}`. */
+export const getResellerSeriesDetail = (
+  id: string,
+  signal?: AbortSignal,
+): Promise<Series> =>
+  apiGet<Series>(`/reseller/series/${encodeURIComponent(id)}`, signal)
+
+/** One page of the reseller episode table of one series. */
+export const getResellerEpisodes = ({
+  seriesId,
+  page,
+  pageSize,
+  search,
+  seasonNumber,
+  status,
+  type,
+  sortBy,
+  sortOrder,
+  signal,
+}: {
+  seriesId: string
+  page: number
+  pageSize: number
+  search?: string
+  seasonNumber?: number | null
+  status?: EpisodeStatus | null
+  type?: EpisodeType | null
+  sortBy: EpisodeSortField
+  sortOrder: EpisodeSortOrder
+  signal?: AbortSignal
+}): Promise<ResellerEpisodeList> => {
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+  if (seasonNumber) query.set('seasonNumber', String(seasonNumber))
+  if (status) query.set('status', status)
+  if (type) query.set('type', type)
+
+  return apiGet<ResellerEpisodeList>(
+    `/reseller/series/${encodeURIComponent(seriesId)}/episodes?${query.toString()}`,
+    signal,
+  )
+}

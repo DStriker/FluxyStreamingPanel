@@ -3,6 +3,8 @@
  * detail and the two enums — re-exported as types only so a consumer names the folder
  * rather than a file. `export type` because nothing here is a runtime value.
  */
+export type { ResellerVideoStream } from './ResellerVideoStream'
+export type { ResellerVideoStreamList } from './ResellerVideoStreamList'
 export type { VideoStream } from './VideoStream'
 export type { VideoStreamDetail } from './VideoStreamDetail'
 export type { VideoStreamImportProblem } from './VideoStreamImportProblem'

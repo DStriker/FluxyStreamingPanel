@@ -104,6 +104,75 @@ namespace Fluxy.DataAccess.Repositories
         }
 
         /// <inheritdoc />
+        public async Task<ResellerEpisodePage> GetResellerPageAsync(
+            Guid seriesId,
+            int page,
+            int pageSize,
+            string? search,
+            int? seasonNumber,
+            EpisodeStatus? status,
+            EpisodeType? type,
+            EpisodeSortField sortBy,
+            EpisodeSortOrder sortOrder,
+            CancellationToken cancellationToken = default)
+        {
+            var query = _context.Episodes
+                .AsNoTracking()
+                .Where(entry => entry.SeriesId == seriesId);
+
+            if (seasonNumber is { } wantedSeason)
+            {
+                query = query.Where(entry => entry.SeasonNumber == wantedSeason);
+            }
+
+            if (status is { } wantedStatus)
+            {
+                query = query.Where(entry => entry.Status == wantedStatus);
+            }
+
+            if (type is { } wantedType)
+            {
+                query = query.Where(entry => entry.Type == wantedType);
+            }
+
+            var needle = search?.Trim().ToLowerInvariant() ?? string.Empty;
+            if (needle.Length > 0)
+            {
+                query = query.Where(entry =>
+                    entry.Name != null && entry.Name.ToLower().Contains(needle));
+            }
+
+            var total = await query.CountAsync(cancellationToken);
+
+            query = Order(query, sortBy, sortOrder);
+
+            var rows = await query
+                .Select(entry => new StoredResellerEpisode
+                {
+                    Id = entry.Id,
+                    SeriesId = entry.SeriesId,
+                    SeasonNumber = entry.SeasonNumber,
+                    EpisodeNumber = entry.EpisodeNumber,
+                    Name = entry.Name,
+                    Status = entry.Status,
+                    Type = entry.Type,
+                    ReleaseDate = entry.ReleaseDate,
+                    Rating = entry.Rating
+                })
+                .Skip((int)Math.Min((long)(page - 1) * pageSize, int.MaxValue))
+                .Take(pageSize)
+                .ToListAsync(cancellationToken);
+
+            return new ResellerEpisodePage
+            {
+                Items = rows.Select(ToResellerListItem).ToList(),
+                Total = total,
+                Page = page,
+                PageSize = pageSize
+            };
+        }
+
+        /// <inheritdoc />
         public async Task<Episode?> GetAsync(
             Guid seriesId,
             Guid episodeId,
@@ -373,6 +442,33 @@ namespace Fluxy.DataAccess.Repositories
             ReleaseDate = row.ReleaseDate,
             Rating = row.Rating
         };
+
+        private static ResellerEpisodeListItem ToResellerListItem(StoredResellerEpisode row) => new()
+        {
+            Id = row.Id,
+            SeriesId = row.SeriesId,
+            SeasonNumber = row.SeasonNumber,
+            EpisodeNumber = row.EpisodeNumber,
+            Name = row.Name,
+            Status = row.Status,
+            Type = row.Type,
+            ReleaseDate = row.ReleaseDate,
+            Rating = row.Rating
+        };
+
+        /// <summary>The safe columns of a reseller episode row, before the shape it returns.</summary>
+        private sealed class StoredResellerEpisode
+        {
+            public Guid Id { get; init; }
+            public Guid SeriesId { get; init; }
+            public int SeasonNumber { get; init; }
+            public int EpisodeNumber { get; init; }
+            public string? Name { get; init; }
+            public EpisodeStatus Status { get; init; }
+            public EpisodeType Type { get; init; }
+            public DateOnly? ReleaseDate { get; init; }
+            public decimal? Rating { get; init; }
+        }
 
         /// <summary>The columns a page of the table draws, before the shape it returns.</summary>
         private sealed class StoredEpisode

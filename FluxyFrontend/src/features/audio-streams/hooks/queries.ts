@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { getAudioStream, getAudioStreams } from '../api'
+import { getAudioStream, getAudioStreams, getResellerAudioStreams } from '../api'
 import type { AudioStreamSortField, AudioStreamSortOrder } from '../api'
 import { detailId } from '../../../utils/detailId'
 import type { AudioStreamStatus, AudioStreamType } from '../types'
@@ -38,4 +38,20 @@ export const useAudioStreamDetail = (id: string | undefined) =>
     queryKey: ['audioStreams', 'detail', id],
     queryFn: ({ signal }) => getAudioStream(detailId(id), signal),
     enabled: id !== undefined,
+  })
+
+/** One page of the reseller audio streams table, under its own key. */
+export const useResellerAudioStreams = (params: {
+  page: number
+  pageSize: number
+  search?: string
+  categoryId?: string | null
+  status?: AudioStreamStatus | null
+  type?: AudioStreamType | null
+  sortBy: AudioStreamSortField
+  sortOrder: AudioStreamSortOrder
+}) =>
+  useQuery({
+    queryKey: ['resellerAudioStreams', params],
+    queryFn: ({ signal }) => getResellerAudioStreams({ ...params, signal }),
   })

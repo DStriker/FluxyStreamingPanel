@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { getContentCategories } from '../api'
+import { getContentCategories, getResellerContentCategories } from '../api'
 import type { ContentTypeParam } from '../api'
 
 /**
@@ -17,4 +17,11 @@ export const useContentCategories = (type: ContentTypeParam) =>
   useQuery({
     queryKey: ['contentCategories', type],
     queryFn: ({ signal }) => getContentCategories({ type, signal }),
+  })
+
+/** Every category of one kind for the reseller panel, under its own key. */
+export const useResellerContentCategories = (type: ContentTypeParam) =>
+  useQuery({
+    queryKey: ['resellerContentCategories', type],
+    queryFn: ({ signal }) => getResellerContentCategories({ type, signal }),
   })

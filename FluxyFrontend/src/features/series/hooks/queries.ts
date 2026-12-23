@@ -4,6 +4,9 @@ import {
   getEpisodeDetail,
   getEpisodeTranscodeFormats,
   getEpisodes,
+  getResellerEpisodes,
+  getResellerSeries,
+  getResellerSeriesDetail,
   getSeries,
   getSeriesDetail,
 } from '../api'
@@ -99,4 +102,48 @@ export const useEpisodeTranscodeFormats = () =>
   useQuery({
     queryKey: ['series', 'transcodeFormats'],
     queryFn: ({ signal }) => getEpisodeTranscodeFormats(signal),
+  })
+
+/** One page of the reseller series table, under its own key. */
+export const useResellerSeries = (params: {
+  page: number
+  pageSize: number
+  search?: string
+  categoryId?: string | null
+  status?: SeriesStatus | null
+  sortBy: SeriesSortField
+  sortOrder: SeriesSortOrder
+}) =>
+  useQuery({
+    queryKey: ['resellerSeries', params],
+    queryFn: ({ signal }) => getResellerSeries({ ...params, signal }),
+  })
+
+/** One series as the reseller detail page reads it. */
+export const useResellerSeriesDetail = (id: string | undefined) =>
+  useQuery({
+    queryKey: ['resellerSeries', 'detail', id],
+    queryFn: ({ signal }) => getResellerSeriesDetail(detailId(id), signal),
+    enabled: id !== undefined,
+  })
+
+/** One page of the reseller episode table of one series, under its own key. */
+export const useResellerEpisodes = (
+  seriesId: string | undefined,
+  params: {
+    page: number
+    pageSize: number
+    search?: string
+    seasonNumber?: number | null
+    status?: EpisodeStatus | null
+    type?: EpisodeType | null
+    sortBy: EpisodeSortField
+    sortOrder: EpisodeSortOrder
+  },
+) =>
+  useQuery({
+    queryKey: ['resellerSeries', seriesId, 'episodes', params],
+    queryFn: ({ signal }) =>
+      getResellerEpisodes({ seriesId: detailId(seriesId), ...params, signal }),
+    enabled: seriesId !== undefined,
   })

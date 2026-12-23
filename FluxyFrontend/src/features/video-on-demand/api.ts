@@ -362,3 +362,50 @@ export const requestVideoOnDemandTranscode = ({
  */
 export const playVideoOnDemandUrl = (id: string): string =>
   apiUrl(`/admin/video-on-demand/${encodeURIComponent(id)}/play`)
+
+/*
+ * The reseller read of the same catalogue, beside the admin one.
+ *
+ * Read-only: this module has no create, change, delete, play or transcode call for the
+ * reseller surface. The safe list row and page shapes are reused as they already are.
+ */
+
+/** One page of the reseller on-demand table: `GET /reseller/video-on-demand`. */
+export const getResellerVideoOnDemand = ({
+  page,
+  pageSize,
+  search,
+  categoryId,
+  status,
+  type,
+  sortBy,
+  sortOrder,
+  signal,
+}: {
+  page: number
+  pageSize: number
+  search?: string
+  categoryId?: string | null
+  status?: VideoOnDemandStatus | null
+  type?: VideoOnDemandType | null
+  sortBy: VideoOnDemandSortField
+  sortOrder: VideoOnDemandSortOrder
+  signal?: AbortSignal
+}): Promise<VideoOnDemandList> => {
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+  if (categoryId) query.set('categoryId', categoryId)
+  if (status) query.set('status', status)
+  if (type) query.set('type', type)
+
+  return apiGet<VideoOnDemandList>(
+    `/reseller/video-on-demand?${query.toString()}`,
+    signal,
+  )
+}

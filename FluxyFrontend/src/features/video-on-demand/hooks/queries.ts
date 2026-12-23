@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import {
   ALL_VIDEO_ON_DEMAND_PAGE_SIZE,
+  getResellerVideoOnDemand,
   getVideoOnDemand,
   getVideoOnDemandDetail,
   getVideoOnDemandTranscodeFormats,
@@ -73,4 +74,20 @@ export const useVideoOnDemandTranscodeFormats = () =>
   useQuery({
     queryKey: ['videoOnDemand', 'transcodeFormats'],
     queryFn: ({ signal }) => getVideoOnDemandTranscodeFormats(signal),
+  })
+
+/** One page of the reseller on-demand table, under its own key. */
+export const useResellerVideoOnDemand = (params: {
+  page: number
+  pageSize: number
+  search?: string
+  categoryId?: string | null
+  status?: VideoOnDemandStatus | null
+  type?: VideoOnDemandType | null
+  sortBy: VideoOnDemandSortField
+  sortOrder: VideoOnDemandSortOrder
+}) =>
+  useQuery({
+    queryKey: ['resellerVideoOnDemand', params],
+    queryFn: ({ signal }) => getResellerVideoOnDemand({ ...params, signal }),
   })

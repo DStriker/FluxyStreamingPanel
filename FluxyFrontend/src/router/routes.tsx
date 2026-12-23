@@ -221,6 +221,21 @@ const ResellerSubscriptionFormPage = lazy(
 )
 
 /**
+ * The reseller content area's legacy redirects and its two child screens.
+ *
+ * `/reseller/content` is only a redirect to the default content page (or the former tab a
+ * deep link names) and `/reseller/content/*` is the redirect for old `/reseller/content/<page>`
+ * addresses; neither is a menu item. `series/:id/episodes` and `bouquets/:id/content` sit
+ * directly under the reseller area and are reached from row actions of the series and packages
+ * pages, so neither is a menu item either. The five main pages are menu-driven at their
+ * no-prefix addresses under `/reseller`.
+ */
+const ResellerContentPage = lazy(() => import('../pages/reseller/ContentPage'))
+const ResellerLegacyContentPage = lazy(() => import('../pages/reseller/LegacyContentPage'))
+const ResellerSeriesEpisodesPage = lazy(() => import('../pages/reseller/SeriesEpisodesPage'))
+const ResellerBouquetContentPage = lazy(() => import('../pages/reseller/BouquetContentPage'))
+
+/**
  * The two ticket detail pages - one per area, and no menu item for either.
  *
  * `/admin/tickets/{id}` and the account areas' `tickets/{id}` are reached from a row of their
@@ -429,6 +444,29 @@ export const routes: RouteObject[] = [
       {
         path: 'subscriptions/:id',
         element: <ResellerSubscriptionFormPage sectionKey="nav.items.subscriptionsAdd" />,
+      },
+      // The old content addresses redirect to the no-prefix pages: `/reseller/content` maps
+      // `?tab=` or falls back to video streams, and `/reseller/content/*` strips the section
+      // segment from any old page or child address. Neither is a menu item. The two child
+      // screens below have no menu item either: the content pages' series and packages rows
+      // are their only doors, and the sidebar names the five content pages directly at
+      // `/reseller/video-streams`, `/reseller/audio-streams`, `/reseller/video-on-demand`,
+      // `/reseller/series` and `/reseller/bouquets`.
+      {
+        path: 'content',
+        element: <ResellerContentPage />,
+      },
+      {
+        path: 'content/*',
+        element: <ResellerLegacyContentPage />,
+      },
+      {
+        path: 'series/:id/episodes',
+        element: <ResellerSeriesEpisodesPage sectionKey="nav.items.contentSeries" />,
+      },
+      {
+        path: 'bouquets/:id/content',
+        element: <ResellerBouquetContentPage sectionKey="nav.items.contentBouquets" />,
       },
     ]),
   ),

@@ -29,8 +29,17 @@ describe('menuItemPath', () => {
     expect(menuItemPath('Admin', 'streamProblems')).toBe('/admin/stream-problems')
   })
 
+  it('opens each of the five reseller content pages at its own address', () => {
+    expect(menuItemPath('Reseller', 'contentVideoStreams')).toBe('/reseller/video-streams')
+    expect(menuItemPath('Reseller', 'contentAudioStreams')).toBe('/reseller/audio-streams')
+    expect(menuItemPath('Reseller', 'contentVideoOnDemand')).toBe('/reseller/video-on-demand')
+    expect(menuItemPath('Reseller', 'contentSeries')).toBe('/reseller/series')
+    expect(menuItemPath('Reseller', 'contentBouquets')).toBe('/reseller/bouquets')
+  })
+
   it('answers null when the role has no such item', () => {
     expect(menuItemPath('Client', 'videoStreamsManage')).toBeNull()
+    expect(menuItemPath('Reseller', 'content')).toBeNull()
   })
 })
 
@@ -75,6 +84,21 @@ describe('groupKeyForPath', () => {
 
   it('answers null for a path no category covers', () => {
     expect(groupKeyForPath('Admin', '/admin/unknown')).toBeNull()
+  })
+
+  it('files the five reseller content pages and their child routes under content', () => {
+    expect(groupKeyForPath('Reseller', '/reseller/video-streams')).toBe('content')
+    expect(groupKeyForPath('Reseller', '/reseller/audio-streams')).toBe('content')
+    expect(groupKeyForPath('Reseller', '/reseller/video-on-demand')).toBe('content')
+    expect(groupKeyForPath('Reseller', '/reseller/series')).toBe('content')
+    expect(groupKeyForPath('Reseller', '/reseller/bouquets')).toBe('content')
+    expect(groupKeyForPath('Reseller', '/reseller/series/8f3c1e2a/episodes')).toBe('content')
+    expect(groupKeyForPath('Reseller', '/reseller/bouquets/8f3c1e2a/content')).toBe('content')
+    // The old `/reseller/content` and `/reseller/content/...` addresses are only redirects,
+    // not menu pages.
+    expect(groupKeyForPath('Reseller', '/reseller/content')).toBeNull()
+    expect(groupKeyForPath('Reseller', '/reseller/content/video-streams')).toBeNull()
+    expect(groupKeyForPath('Reseller', '/reseller/content/series')).toBeNull()
   })
 
   it('files the ticket queues under their own groups, and owns the detail addresses', () => {

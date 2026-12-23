@@ -168,3 +168,23 @@ export const reorderContentCategories = ({
     body: { contentType: type, orderedIds },
     csrfToken,
   })
+
+/*
+ * The reseller read of the same categories, beside the admin one.
+ *
+ * Read-only: this module has no create, rename, delete or reorder call for the reseller
+ * surface.
+ */
+
+/** Every category of one kind, for the reseller panel: `GET /reseller/content-categories?type=...`. */
+export const getResellerContentCategories = ({
+  type,
+  signal,
+}: {
+  type: ContentTypeParam
+  signal?: AbortSignal
+}): Promise<ContentCategoryList> =>
+  apiGet<ContentCategoryList>(
+    `/reseller/content-categories?${new URLSearchParams({ type }).toString()}`,
+    signal,
+  )

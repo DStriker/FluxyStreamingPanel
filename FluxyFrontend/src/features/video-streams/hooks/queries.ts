@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { getVideoStream, getVideoStreams } from '../api'
+import { getResellerVideoStreams, getVideoStream, getVideoStreams } from '../api'
 import type { VideoStreamSortField, VideoStreamSortOrder } from '../api'
 import { detailId } from '../../../utils/detailId'
 import type { VideoStreamStatus, VideoStreamType } from '../types'
@@ -38,4 +38,20 @@ export const useVideoStreamDetail = (id: string | undefined) =>
     queryKey: ['videoStreams', 'detail', id],
     queryFn: ({ signal }) => getVideoStream(detailId(id), signal),
     enabled: id !== undefined,
+  })
+
+/** One page of the reseller streaming table, under its own key. */
+export const useResellerVideoStreams = (params: {
+  page: number
+  pageSize: number
+  search?: string
+  categoryId?: string | null
+  status?: VideoStreamStatus | null
+  type?: VideoStreamType | null
+  sortBy: VideoStreamSortField
+  sortOrder: VideoStreamSortOrder
+}) =>
+  useQuery({
+    queryKey: ['resellerVideoStreams', params],
+    queryFn: ({ signal }) => getResellerVideoStreams({ ...params, signal }),
   })

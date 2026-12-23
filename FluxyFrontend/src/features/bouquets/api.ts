@@ -1,6 +1,6 @@
 import { apiFetch, apiGet } from '../../utils/http'
 import type { MessageResponse } from '../../types'
-import type { BouquetContentLists, BouquetList } from './types'
+import type { BouquetContentLists, BouquetList, ResellerBouquetContent } from './types'
 
 /**
  * The bouquets - the named packages of content - and the content each one holds.
@@ -174,3 +174,31 @@ export const setBouquetContent = ({
     body: { contentType: type, contentIds },
     csrfToken,
   })
+
+/*
+ * The reseller reads of the same packages, beside the admin ones.
+ *
+ * Read-only: this module has no create, rename, delete, reorder or content-write call for
+ * the reseller surface. A bouquet's content read answers only its members.
+ */
+
+/** Every bouquet, in the server's position order: `GET /reseller/bouquets`. */
+export const getResellerBouquets = ({
+  signal,
+}: { signal?: AbortSignal } = {}): Promise<BouquetList> =>
+  apiGet<BouquetList>('/reseller/bouquets', signal)
+
+/** What one bouquet holds of one kind: `GET /reseller/bouquets/{id}/content?contentType=...`. */
+export const getResellerBouquetContent = ({
+  id,
+  type,
+  signal,
+}: {
+  id: string
+  type: ContentTypeParam
+  signal?: AbortSignal
+}): Promise<ResellerBouquetContent> =>
+  apiGet<ResellerBouquetContent>(
+    `/reseller/bouquets/${encodeURIComponent(id)}/content?${new URLSearchParams({ contentType: type }).toString()}`,
+    signal,
+  )

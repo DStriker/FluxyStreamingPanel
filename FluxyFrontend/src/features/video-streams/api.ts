@@ -1,6 +1,7 @@
 import { apiFetch, apiGet } from '../../utils/http'
 import type { BulkOperationResponse, MessageResponse } from '../../types'
 import type {
+  ResellerVideoStreamList,
   VideoStreamDetail,
   VideoStreamImportResponse,
   VideoStreamList,
@@ -534,4 +535,51 @@ export const importVideoStreams = ({
     body,
     csrfToken,
   })
+}
+
+/*
+ * The reseller read of the same catalogue, beside the admin one.
+ *
+ * The reseller surface is read-only: this module has no write, action or import call for it.
+ * The response carries only the safe columns of the panel's table.
+ */
+
+/** One page of the reseller streaming table: `GET /reseller/video-streams`. */
+export const getResellerVideoStreams = ({
+  page,
+  pageSize,
+  search,
+  categoryId,
+  status,
+  type,
+  sortBy,
+  sortOrder,
+  signal,
+}: {
+  page: number
+  pageSize: number
+  search?: string
+  categoryId?: string | null
+  status?: VideoStreamStatus | null
+  type?: VideoStreamType | null
+  sortBy: VideoStreamSortField
+  sortOrder: VideoStreamSortOrder
+  signal?: AbortSignal
+}): Promise<ResellerVideoStreamList> => {
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+  if (categoryId) query.set('categoryId', categoryId)
+  if (status) query.set('status', status)
+  if (type) query.set('type', type)
+
+  return apiGet<ResellerVideoStreamList>(
+    `/reseller/video-streams?${query.toString()}`,
+    signal,
+  )
 }

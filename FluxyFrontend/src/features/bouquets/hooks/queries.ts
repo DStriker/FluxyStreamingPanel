@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { getBouquetContent, getBouquets } from '../api'
+import { getBouquetContent, getBouquets, getResellerBouquetContent, getResellerBouquets } from '../api'
 import type { ContentTypeParam } from '../api'
 
 /**
@@ -32,5 +32,24 @@ export const useBouquetContent = (id: string, type: ContentTypeParam, enabled = 
   useQuery({
     queryKey: ['bouquetContent', id, type],
     queryFn: ({ signal }) => getBouquetContent({ id, type, signal }),
+    enabled: enabled && id.length > 0,
+  })
+
+/** Every bouquet for the reseller panel, under its own key. */
+export const useResellerBouquets = () =>
+  useQuery({
+    queryKey: ['resellerBouquets'],
+    queryFn: ({ signal }) => getResellerBouquets({ signal }),
+  })
+
+/** What one bouquet holds of one kind, for the reseller content view. */
+export const useResellerBouquetContent = (
+  id: string,
+  type: ContentTypeParam,
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: ['resellerBouquetContent', id, type],
+    queryFn: ({ signal }) => getResellerBouquetContent({ id, type, signal }),
     enabled: enabled && id.length > 0,
   })

@@ -478,6 +478,56 @@ export const NAVIGATION: Record<Role, NavGroup[]> = {
       ],
     },
     {
+      // The reseller's read-only content catalogue: the installation's video streams, audio
+      // streams, on-demand videos, series and packages, read without any operator write. It
+      // sits immediately after «Подписки» and before «Поддержка» so the operator meets the
+      // catalogue before the account's own doors. The five areas are separate menu items and
+      // routes directly under `/reseller` - no `/content/` section prefix - and child pages
+      // reached from the series and packages rows have no menu item of their own. The group
+      // stays open for all five pages and both child routes through `groupKeyForPath`'s
+      // exact-or-descendant ownership rule.
+      key: 'content',
+      labelKey: 'nav.groups.content',
+      icon: VideoCameraOutlined,
+      items: [
+        {
+          key: 'contentVideoStreams',
+          path: 'video-streams',
+          labelKey: 'nav.items.contentVideoStreams',
+          icon: VideoCameraOutlined,
+          page: () => import('../pages/reseller/content/VideoStreamsPage'),
+        },
+        {
+          key: 'contentAudioStreams',
+          path: 'audio-streams',
+          labelKey: 'nav.items.contentAudioStreams',
+          icon: CustomerServiceOutlined,
+          page: () => import('../pages/reseller/content/AudioStreamsPage'),
+        },
+        {
+          key: 'contentVideoOnDemand',
+          path: 'video-on-demand',
+          labelKey: 'nav.items.contentVideoOnDemand',
+          icon: PlaySquareOutlined,
+          page: () => import('../pages/reseller/content/VideoOnDemandPage'),
+        },
+        {
+          key: 'contentSeries',
+          path: 'series',
+          labelKey: 'nav.items.contentSeries',
+          icon: UnorderedListOutlined,
+          page: () => import('../pages/reseller/content/SeriesPage'),
+        },
+        {
+          key: 'contentBouquets',
+          path: 'bouquets',
+          labelKey: 'nav.items.contentBouquets',
+          icon: InboxOutlined,
+          page: () => import('../pages/reseller/content/BouquetsPage'),
+        },
+      ],
+    },
+    {
       // The reseller's own door to support, in the same place the Client entry gives it:
       // immediately before the account group. Same page, same address, same reasoning.
       key: 'support',

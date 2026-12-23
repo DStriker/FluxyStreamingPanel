@@ -154,6 +154,7 @@ namespace Fluxy.Application
             services.AddScoped<ISeriesService, SeriesService>();
             services.AddScoped<ISeriesBulkService, SeriesBulkService>();
             services.AddScoped<IEpisodeService, EpisodeService>();
+            services.AddScoped<IResellerEpisodeService, ResellerEpisodeService>();
             services.AddScoped<IEpisodeBulkService, EpisodeBulkService>();
             services.AddScoped<ISeasonService, SeasonService>();
 

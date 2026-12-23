@@ -1,6 +1,7 @@
 import { apiFetch, apiGet } from '../../utils/http'
 import type { BulkOperationResponse, MessageResponse } from '../../types'
 import type {
+  ResellerAudioStreamList,
   AudioStreamDetail,
   AudioStreamImportResponse,
   AudioStreamList,
@@ -448,4 +449,51 @@ export const importAudioStreams = ({
     body,
     csrfToken,
   })
+}
+
+/*
+ * The reseller read of the same catalogue, beside the admin one.
+ *
+ * The reseller surface is read-only: this module has no write, action or import call for it.
+ * The response carries only the safe columns of the panel's table.
+ */
+
+/** One page of the reseller audio streams table: `GET /reseller/audio-streams`. */
+export const getResellerAudioStreams = ({
+  page,
+  pageSize,
+  search,
+  categoryId,
+  status,
+  type,
+  sortBy,
+  sortOrder,
+  signal,
+}: {
+  page: number
+  pageSize: number
+  search?: string
+  categoryId?: string | null
+  status?: AudioStreamStatus | null
+  type?: AudioStreamType | null
+  sortBy: AudioStreamSortField
+  sortOrder: AudioStreamSortOrder
+  signal?: AbortSignal
+}): Promise<ResellerAudioStreamList> => {
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+  if (categoryId) query.set('categoryId', categoryId)
+  if (status) query.set('status', status)
+  if (type) query.set('type', type)
+
+  return apiGet<ResellerAudioStreamList>(
+    `/reseller/audio-streams?${query.toString()}`,
+    signal,
+  )
 }

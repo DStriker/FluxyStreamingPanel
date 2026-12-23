@@ -28,6 +28,23 @@ namespace Fluxy.Core.Series.Repositories
             EpisodeSortOrder sortOrder,
             CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// Reads one filtered page of one series' episodes for the reseller surface: the same
+        /// filtering, paging and sorting as the admin read, but the search matches the display
+        /// name only and the projection carries no source or image address.
+        /// </summary>
+        Task<ResellerEpisodePage> GetResellerPageAsync(
+            Guid seriesId,
+            int page,
+            int pageSize,
+            string? search,
+            int? seasonNumber,
+            EpisodeStatus? status,
+            EpisodeType? type,
+            EpisodeSortField sortBy,
+            EpisodeSortOrder sortOrder,
+            CancellationToken cancellationToken = default);
+
         /// <summary>Reads one episode in full.</summary>
         Task<Episode?> GetAsync(
             Guid seriesId,

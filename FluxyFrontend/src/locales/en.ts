@@ -155,6 +155,7 @@ const en = {
       // group instead (`nav.items.tickets`).
       support: 'Support',
       account: 'Account',
+      content: 'Content',
     },
     items: {
       dashboard: 'Dashboard',
@@ -296,6 +297,12 @@ const en = {
       // (`/client/tickets`) and the administrator's list of every conversation
       // (`/admin/tickets`). The card below each names which of the two it is.
       tickets: 'Tickets',
+      // The five reseller content pages, in the rail order their group draws them.
+      contentVideoStreams: 'Video streams',
+      contentAudioStreams: 'Audio streams',
+      contentVideoOnDemand: 'Video on demand',
+      contentSeries: 'Series',
+      contentBouquets: 'Packages',
     },
   },
   header: {
@@ -3455,6 +3462,40 @@ const en = {
     planOwnedHint: 'The selected tariff plan decides this field.',
     selectAll: 'Select all',
     clear: 'Clear',
+  },
+  // The reseller's read-only content area: the five page titles and the two width controls
+  // the unpaged packages table owns. Column, status, type and filter words are reused from
+  // the existing content blocks.
+  resellerContent: {
+    titles: {
+      videoStreams: 'Video streams',
+      audioStreams: 'Audio streams',
+      videoOnDemand: 'Video on demand',
+      series: 'Series',
+      bouquets: 'Packages',
+    },
+    actions: {
+      contents: 'Contents',
+    },
+    resizeColumn: 'Resize the {{column}} column',
+    resetWidths: 'Reset widths',
+    // The two child screens reached from the content tables' rows. The generic titles stay
+    // up in loading, missing and failed states; the loaded pages name the series or package
+    // through `seriesEpisodes.title` / `bouquets.content.title`. The episode search is the
+    // reseller's own "by name" wording - never the admin's "name or source".
+    seriesEpisodes: {
+      title: 'Series episodes',
+      searchLabel: 'Search by name',
+      searchPlaceholder: 'Search by name',
+    },
+    bouquetContent: {
+      title: 'Package contents',
+      columns: {
+        id: 'ID',
+        name: 'Name',
+        category: 'Category',
+      },
+    },
   },
   // The reseller's subscriptions surface. A block of its own because the words are the reseller's
   // - the owner is a typed username with a found line, the plan-owned values are a read-only
