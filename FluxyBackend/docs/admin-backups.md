@@ -285,7 +285,7 @@ Validation output of that run:
   been made to the model since the last migration."
 - `npm run typecheck`, `npm run lint`, `npm test` (356 passed), `npm run build`,
   `npm run probe:render` ("all render checks passed"), `npm run probe:i18n` (all 1483 literal
-  keys resolve in both locales), `npm run probe:paths` (both prefixes agree with the proxy).
+  keys resolve in both locales), `npm run probe:paths` (all configured prefixes agree with the proxy).
 
 > **Environment note.** This machine has no usable `10.0.4xx` SDK - the `10.0.401` folder is a lone
 > `Roslyn` stub and `dotnet --list-sdks` reports only `5.0.416` and `11.0.100` - so

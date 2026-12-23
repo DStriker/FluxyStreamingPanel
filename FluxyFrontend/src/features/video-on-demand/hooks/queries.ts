@@ -1,12 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
 import {
   ALL_VIDEO_ON_DEMAND_PAGE_SIZE,
+  getClientVideoOnDemand,
   getResellerVideoOnDemand,
   getVideoOnDemand,
   getVideoOnDemandDetail,
   getVideoOnDemandTranscodeFormats,
 } from '../api'
-import type { VideoOnDemandSortField, VideoOnDemandSortOrder } from '../api'
+import type {
+  ClientVideoOnDemandSortField,
+  VideoOnDemandSortField,
+  VideoOnDemandSortOrder,
+} from '../api'
 import { detailId } from '../../../utils/detailId'
 import type { VideoOnDemandStatus, VideoOnDemandType } from '../types'
 
@@ -90,4 +95,17 @@ export const useResellerVideoOnDemand = (params: {
   useQuery({
     queryKey: ['resellerVideoOnDemand', params],
     queryFn: ({ signal }) => getResellerVideoOnDemand({ ...params, signal }),
+  })
+
+/** One page of the active on-demand catalogue for the client, under its own key. */
+export const useClientVideoOnDemand = (params: {
+  page: number
+  pageSize: number
+  search?: string
+  sortBy: ClientVideoOnDemandSortField
+  sortOrder: VideoOnDemandSortOrder
+}) =>
+  useQuery({
+    queryKey: ['clientVideoOnDemand', params],
+    queryFn: ({ signal }) => getClientVideoOnDemand({ ...params, signal }),
   })

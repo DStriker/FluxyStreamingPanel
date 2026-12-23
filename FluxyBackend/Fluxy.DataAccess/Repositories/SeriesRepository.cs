@@ -131,6 +131,22 @@ namespace Fluxy.DataAccess.Repositories
         }
 
         /// <inheritdoc />
+        public async Task<ClientSeriesItem?> GetActiveAsync(
+            Guid id,
+            CancellationToken cancellationToken = default)
+            => await _context.Series
+                .AsNoTracking()
+                .Where(entry => entry.Id == id && entry.Status == SeriesStatus.Active)
+                .Select(entry => new ClientSeriesItem
+                {
+                    Id = entry.Id,
+                    Name = entry.Name,
+                    PosterUrl = entry.PosterUrl,
+                    CategoryName = entry.Category!.Name
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+
+        /// <inheritdoc />
         public async Task<SeriesItem?> FindForUpdateAsync(
             Guid id,
             CancellationToken cancellationToken = default)

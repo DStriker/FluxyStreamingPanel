@@ -1,6 +1,130 @@
 import type { Translation } from './en'
 
 const ru: Translation = {
+  clientNav: {
+    items: {
+      clientSubscriptions: 'Подписки',
+      clientTariffPlans: 'Тарифные планы',
+      clientLiveConnections: 'Активные подключения',
+      clientConnectionLogs: 'Журнал подключений',
+      clientContentVideoStreams: 'Видеотрансляции',
+      clientContentAudioStreams: 'Аудиотрансляции',
+      clientContentVideoOnDemand: 'Видео по запросу',
+      clientContentSeries: 'Сериалы',
+      clientContentBouquets: 'Пакеты',
+    },
+  },
+  clientDashboard: {
+    title: 'Главная',
+    updatedAt: 'Обновлено в {{time}}',
+    pauseRefresh: 'Приостановить автообновление',
+    resumeRefresh: 'Возобновить автообновление',
+    autoRefreshHint: 'Обновляется каждые {{seconds}} секунд',
+    kpis: {
+      usableSubscriptions: 'Доступные подписки',
+      activeConnections: 'Активные подключения',
+      nearestExpiry: 'Ближайшее истечение',
+      noExpiry: 'Ближайших истечений нет',
+      totalSubscriptions: 'Всего подписок',
+    },
+    subscriptions: {
+      title: 'Доступные подписки',
+      empty: 'Пока нет доступных подписок.',
+      settings: 'Настройки',
+      logs: 'Журнал',
+    },
+    recent: {
+      title: 'Последние подключения',
+      empty: 'Подключений пока нет.',
+    },
+    readFailed: 'Не удалось прочитать дашборд.',
+    retry: 'Повторить',
+    stale: 'Показаны значения на {{time}}: последнее обновление не удалось.',
+    supportLink: 'Связаться с поддержкой',
+  },
+  clientSubscriptions: {
+    listTitle: 'Подписки',
+    detailTitle: 'Подписка',
+    detailUnavailable: 'Не удалось прочитать подписку.',
+    backToList: 'Назад к подпискам',
+    searchLabel: 'Поиск по id плейлиста, MAC MAG или Enigma2',
+    searchPlaceholder: 'id плейлиста, MAC MAG или Enigma2 MAC',
+    filterAnyStatus: 'Любой статус',
+    planLabel: 'Тарифный план',
+    empty: 'Подписок пока нет.',
+    noMatches: 'Ни одна подписка не подходит под фильтр.',
+    range: '{{from}}-{{to}} из {{total}}',
+    resizeColumn: 'Изменить ширину столбца {{column}}',
+    resetWidths: 'Сбросить ширины',
+    fields: { status: 'Статус' },
+    columns: {
+      plan: 'Подписка',
+      expiry: 'Истекает',
+      activeConnections: 'Активные подключения',
+      connections: 'Макс. подключений',
+      actions: 'Действия',
+    },
+    actions: { settings: 'Настройки', logs: 'Журнал' },
+    servicesTitle: 'Услуги',
+    securityTitle: 'Безопасность',
+    securityIpLabel: 'Список IP/CIDR',
+    securityUserAgentLabel: 'Список User-Agent',
+    noRestrictions: 'Без ограничений',
+    accessTitle: 'Доступ',
+    preferredServerTitle: 'Предпочитаемый сервер',
+    preferredServerNone: 'Любой сервер',
+    providerLockTitle: 'Привязка к провайдеру',
+  },
+  clientSubscriptionEdit: {
+    edit: 'Изменить',
+    save: 'Сохранить',
+    cancel: 'Отмена',
+    required: 'Введите значение.',
+    playlistInvalid: 'Используйте 32 строчных шестнадцатеричных символа.',
+    macInvalid: 'Используйте шесть пар шестнадцатеричных цифр через двоеточия или дефисы.',
+    macPlaceholder: 'AA:BB:CC:DD:EE:FF',
+    generatePlaylist: 'Сгенерировать',
+    playlistReplaceTitle: 'Заменить идентификатор плейлиста?',
+    playlistReplaceBody:
+      'Старый ID «{{oldPlaylistId}}» перестанет работать для всех настроенных устройств. Новый ID: «{{newPlaylistId}}».',
+    playlistReplaceOk: 'Заменить',
+    ipPlaceholder: '203.0.113.0/24',
+    userAgentPlaceholder: 'Mozilla/5.0',
+    ipInvalid: 'Каждая запись должна быть IP-адресом или диапазоном CIDR.',
+    ipTooMany: 'Укажите не более {{max}} адресов.',
+    userAgentInvalid: 'Каждая запись должна быть не длиннее {{maxLength}} символов.',
+    userAgentTooMany: 'Укажите не более {{max}} user-agent.',
+    reasons: {
+      editable: 'Доступно для изменения',
+      service_absent: 'Эта услуга не подключена к подписке.',
+      plan_missing: 'Для изменения идентификатора нужен тарифный план.',
+      plan_not_supported: 'Подключённый тарифный план не поддерживает эту услугу.',
+    },
+  },
+  clientTariffPlans: { title: 'Тарифные планы' },
+  clientConnectionLogs: {
+    titles: { live: 'Активные подключения', activity: 'Журнал подключений' },
+    killUnavailable: 'Отключить активные подключения (пока недоступно)',
+  },
+  clientContent: {
+    titles: {
+      videoStreams: 'Видеотрансляции',
+      audioStreams: 'Аудиотрансляции',
+      videoOnDemand: 'Видео по запросу',
+      series: 'Сериалы',
+      bouquets: 'Пакеты',
+    },
+    bouquets: {
+      resizeColumn: 'Изменить ширину столбца {{column}}',
+      resetWidths: 'Сбросить ширины',
+    },
+    seriesEpisodes: {
+      title: 'Серии',
+      titleWithName: 'Серии — {{name}}',
+      searchLabel: 'Поиск по названию',
+      searchPlaceholder: 'Поиск по названию',
+    },
+  },
   fields: {
     username: 'Имя пользователя',
     email: 'Email',
@@ -169,7 +293,6 @@ const ru: Translation = {
       magSettings: 'Настройки MAG',
       // Архивы базы данных: список и удаление, плюс одно действие, заменяющее базу целиком.
       backups: 'Резервные копии',
-      orders: 'Заказы',
       // Два пункта раздела серверов — та же пара «добавить/управление», что у любого раздела:
       // у сервера есть форма и таблица, и больше ничего.
       serversAdd: 'Добавить',
@@ -304,14 +427,8 @@ const ru: Translation = {
     creditBalance: 'Баланс кредитов',
   },
   dashboard: {
-    greeting: 'С возвращением, {{name}}.',
-    stats: {
-      today: 'Сегодня',
-      week: 'За неделю',
-      month: 'За месяц',
-    },
-    // Только панель администратора. Клиент и реселлер по-прежнему видят `greeting` и `stats`
-    // выше со страницы `pages/account/DashboardPage`; ничего отсюда их не заменяет.
+    // Только панель администратора. У клиента и реселлера свои блоки `clientDashboard` и
+    // `resellerDashboard`; здесь их копий нет.
     admin: {
       updatedAt: 'Обновлено в {{time}}',
       pauseRefresh: 'Приостановить автообновление',

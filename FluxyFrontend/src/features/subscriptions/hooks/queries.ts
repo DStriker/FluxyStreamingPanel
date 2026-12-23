@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import {
+  getClientSubscription,
+  getClientSubscriptions,
   getResellerSubscription,
   getResellerSubscriptionOwners,
   getResellerSubscriptions,
@@ -106,3 +108,25 @@ export const useResellerOwnerLookup = (username: string) => {
     enabled: trimmed.length > 0,
   })
 }
+
+/** One page of the caller's own subscriptions as a client, under its own key. */
+export const useClientSubscriptions = (params: {
+  page: number
+  pageSize: number
+  search: string
+  status?: SubscriptionStatus | null
+  sortBy: SubscriptionSortField
+  sortOrder: SubscriptionSortOrder
+}) =>
+  useQuery({
+    queryKey: ['clientSubscriptions', params],
+    queryFn: ({ signal }) => getClientSubscriptions({ ...params, signal }),
+  })
+
+/** One of the caller's own subscriptions in full, for the read-only settings page. */
+export const useClientSubscription = (id: string | undefined) =>
+  useQuery({
+    queryKey: ['clientSubscription', id],
+    queryFn: ({ signal }) => getClientSubscription(detailId(id), signal),
+    enabled: id !== undefined,
+  })

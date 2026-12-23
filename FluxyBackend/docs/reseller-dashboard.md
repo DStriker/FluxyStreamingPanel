@@ -177,17 +177,19 @@ The dashboard is not part of the account's own profile surface under `/auth`: it
 of its own, and putting it beside `admin/dashboard` keeps one rule for "a controller lives in the
 area its route starts with" (`Controllers/Reseller/`, route `reseller/dashboard`).
 
-`/reseller` is therefore the **second** top-level prefix that names something on **both** sides —
-the backend's reseller API here, and the SPA's own `/reseller/dashboard` screen. A proxy routes by
-prefix, so this strict path is the same ambiguity `/admin` already has, now for a second prefix.
+`/reseller` is one of the **three** top-level prefixes that name something on **both** sides —
+the backend's reseller API here, and the SPA's own `/reseller/dashboard` screen (beside `/admin`
+and the read-only `/client` cabinet). A proxy routes by prefix, so this strict path is the same
+ambiguity `/admin` and `/client` carry.
 
 **This is a deliberate deviation that a production reverse proxy must reproduce.** The dev server
-(`FluxyFrontend/vite.config.js`) routes both `/admin` and `/reseller` through one `bypass` that
+(`FluxyFrontend/vite.config.js`) routes `/admin`, `/reseller` and `/client` through one `bypass` that
 splits on `Accept`: `Accept: text/html` → the SPA document, anything else → the API. A production
-proxy serving both from one origin has to make **the same split for both prefixes**; forwarding
-everything to the API breaks the SPA's reseller area, and answering everything with the SPA shell
-breaks `GET /reseller/dashboard`. The dev configuration is the reference implementation, not a
-convenience — see [http-pipeline.md](http-pipeline.md) and the frontend's
+proxy serving both from one origin has to make **the same split for all three prefixes**; forwarding
+everything to the API breaks the SPA's reseller and client areas, and answering everything with the
+SPA shell breaks `GET /reseller/dashboard` and `GET /client/dashboard`. The dev configuration is
+the reference implementation, not a convenience — see [http-pipeline.md](http-pipeline.md),
+[client-cabinet.md](client-cabinet.md) and the frontend's
 [`docs/api-same-origin.md`](../../FluxyFrontend/docs/api-same-origin.md).
 
 ### D10 — the response is a rename of the Core snapshot, and every list is an array

@@ -1,6 +1,6 @@
 import { apiFetch, apiGet } from '../../utils/http'
 import type { MessageResponse } from '../../types'
-import type { TariffPlanDetail, TariffPlanDurationUnit, TariffPlanList } from './types'
+import type { ClientTariffPlanList, TariffPlanDetail, TariffPlanDurationUnit, TariffPlanList } from './types'
 import type { ResellerTariffPlanDetail, ResellerTariffPlanList } from './types'
 
 /**
@@ -229,3 +229,37 @@ export const getResellerTariffPlan = (
   signal?: AbortSignal,
 ): Promise<ResellerTariffPlanDetail> =>
   apiGet<ResellerTariffPlanDetail>(`/reseller/tariff-plans/${encodeURIComponent(id)}`, signal)
+
+/*
+ * The client cabinet's read of the plans available to its current group: `GET /client/tariff-plans`.
+ * Read-only and name-sorted only: the endpoint refuses cost/createdAt under `sortBy`, and the
+ * response carries no cost, group or internal fields.
+ */
+
+/** One page of the caller's sellable plans: `GET /client/tariff-plans` (read-only). */
+export const getClientTariffPlans = ({
+  page,
+  pageSize,
+  search,
+  sortBy,
+  sortOrder,
+  signal,
+}: {
+  page: number
+  pageSize: number
+  search?: string
+  sortBy: 'name'
+  sortOrder: TariffPlanSortOrder
+  signal?: AbortSignal
+}): Promise<ClientTariffPlanList> => {
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+
+  return apiGet<ClientTariffPlanList>(`/client/tariff-plans?${query.toString()}`, signal)
+}

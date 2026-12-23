@@ -1,6 +1,9 @@
 import { apiFetch, apiGet } from '../../utils/http'
 import type { MessageResponse } from '../../types'
 import type {
+  ClientSubscriptionDetail,
+  ClientSubscriptionList,
+  ClientSubscriptionUpdate,
   ResellerBulkResponse,
   ResellerOwnerLookup,
   ResellerSubscriptionDetail,
@@ -476,3 +479,82 @@ export const bulkResellerSubscriptions = ({
   csrfToken: string | null
 }): Promise<ResellerBulkResponse> =>
   apiFetch('/reseller/subscriptions/bulk', { method: 'POST', body: payload, csrfToken })
+
+/*
+ * The client cabinet's reads and its two bounded writes, beside the admin and reseller ones.
+ * The writes are the eight-field PATCH and the playlist-id mint POST below; there is no bulk,
+ * prolong, delete or create.
+ */
+
+/** One page of the caller's own subscriptions: `GET /client/subscriptions`. */
+export const getClientSubscriptions = ({
+  page,
+  pageSize,
+  search,
+  status,
+  sortBy,
+  sortOrder,
+  signal,
+}: {
+  page: number
+  pageSize: number
+  search?: string
+  status?: SubscriptionStatus | null
+  sortBy: SubscriptionSortField
+  sortOrder: SubscriptionSortOrder
+  signal?: AbortSignal
+}): Promise<ClientSubscriptionList> => {
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+  if (status) query.set('status', status)
+
+  return apiGet<ClientSubscriptionList>(`/client/subscriptions?${query.toString()}`, signal)
+}
+
+/** One of the caller's own subscriptions in full: `GET /client/subscriptions/{id}`. */
+export const getClientSubscription = (
+  id: string,
+  signal?: AbortSignal,
+): Promise<ClientSubscriptionDetail> =>
+  apiGet<ClientSubscriptionDetail>(`/client/subscriptions/${encodeURIComponent(id)}`, signal)
+
+/**
+ * Mints a fresh playlist id for the client's own subscription settings: `POST
+ * /client/subscriptions/playlist-id`, answered `200 { playlistId }` and writing nothing.
+ *
+ * A recorded departure restated for the client: it mints a value rather than writing a
+ * resource, because the settings screen shows the generated identifier and asks before replacing
+ * the stored one. CSRF is minted at call time by `useWrite`.
+ */
+export const generateClientPlaylistId = ({
+  csrfToken,
+}: {
+  csrfToken: string | null
+}): Promise<{ playlistId: string }> =>
+  apiFetch('/client/subscriptions/playlist-id', { method: 'POST', body: {}, csrfToken })
+
+/**
+ * Edits one or more of the eight fields a client may change on its own subscription:
+ * `PATCH /client/subscriptions/{id}`. The body is built by `clientSubscriptionEdit.ts` and
+ * carries only changed allowed fields; CSRF is minted at call time by `useWrite`.
+ */
+export const updateClientSubscription = ({
+  id,
+  patch,
+  csrfToken,
+}: {
+  id: string
+  patch: ClientSubscriptionUpdate
+  csrfToken: string | null
+}): Promise<MessageResponse> =>
+  apiFetch(`/client/subscriptions/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: patch,
+    csrfToken,
+  })

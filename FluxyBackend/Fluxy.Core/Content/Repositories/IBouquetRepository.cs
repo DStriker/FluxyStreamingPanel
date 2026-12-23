@@ -35,6 +35,18 @@ namespace Fluxy.Core.Content.Repositories
         Task<IReadOnlyList<BouquetListItem>> GetAllAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Reads every bouquet with active-only content counts, in the bouquet order, for the
+        /// client catalogue.
+        /// </summary>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>
+        /// Every bouquet, lowest position first, with counts over only the active content it
+        /// holds: running streams and published on-demand items and series.
+        /// </returns>
+        Task<IReadOnlyList<ClientBouquetItem>> GetActiveAllAsync(
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Reads every bouquet for a reorder, leaving the rows tracked for the intent methods.
         /// </summary>
         /// <param name="cancellationToken">Token to cancel the operation.</param>

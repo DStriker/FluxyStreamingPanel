@@ -388,6 +388,89 @@ namespace Fluxy.DataAccess.Repositories
                 .Distinct()
                 .CountAsync(cancellationToken);
 
+        /// <inheritdoc />
+        public Task<int> CountLiveForOwnerAsync(
+            Guid ownerId,
+            CancellationToken cancellationToken = default)
+            // The client cabinet's live figure, across both media, narrowed to the caller's own
+            // subscriptions and nothing else. One count query - never a count per subscription -
+            // and the existence predicate is applied before the count, so the answer and the
+            // dashboard's other owner-scoped reads agree about what a live connection is.
+            => _context.ConnectionLogs
+                .AsNoTracking()
+                .Where(log => log.EndedAt == null
+                    && _context.Subscriptions.Any(row =>
+                        row.Id == log.SubscriptionId && row.UserId == ownerId))
+                .CountAsync(cancellationToken);
+
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<ClientRecentConnectionItem>> ReadRecentForOwnerAsync(
+            Guid ownerId,
+            int limit,
+            CancellationToken cancellationToken = default)
+        {
+            if (limit <= 0)
+            {
+                return [];
+            }
+
+            var rows = await _context.ConnectionLogs
+                .AsNoTracking()
+                .Where(log => _context.Subscriptions.Any(row =>
+                    row.Id == log.SubscriptionId && row.UserId == ownerId))
+                .OrderByDescending(log => log.StartedAt)
+                .ThenByDescending(log => log.Id)
+                .Take(limit)
+                .Select(log => new
+                {
+                    log.Id,
+                    log.SubscriptionId,
+                    log.StreamKind,
+                    log.StreamId,
+                    log.StartedAt,
+                    log.EndedAt
+                })
+                .ToListAsync(cancellationToken);
+
+            if (rows.Count == 0)
+            {
+                return [];
+            }
+
+            // Both titles live in two tables; each page's identifiers are read as a keyed set
+            // rather than one lookup per row, the same shape the paged log's title read uses.
+            var videoTitles = await ReadTitlesAsync(
+                ConnectionStreamKind.VideoStream,
+                rows.Where(row => row.StreamKind == ConnectionStreamKind.VideoStream)
+                    .Select(row => row.StreamId),
+                cancellationToken);
+
+            var audioTitles = await ReadTitlesAsync(
+                ConnectionStreamKind.AudioStream,
+                rows.Where(row => row.StreamKind == ConnectionStreamKind.AudioStream)
+                    .Select(row => row.StreamId),
+                cancellationToken);
+
+            return rows
+                .Select(row =>
+                {
+                    var titles = row.StreamKind == ConnectionStreamKind.AudioStream
+                        ? audioTitles
+                        : videoTitles;
+
+                    return new ClientRecentConnectionItem
+                    {
+                        Id = row.Id,
+                        SubscriptionId = row.SubscriptionId,
+                        StreamKind = row.StreamKind,
+                        StreamTitle = titles.TryGetValue(row.StreamId, out var title) ? title : null,
+                        StartedAt = row.StartedAt,
+                        EndedAt = row.EndedAt
+                    };
+                })
+                .ToList();
+        }
+
         /// <summary>
         /// Reads the titles of one page's streams from the table the kind names, in one query.
         /// </summary>

@@ -14,8 +14,8 @@ export interface MessageResponse {
   code: string
   /** English fallback text for `code`. */
   message: string
-  /** Fields the server rejected, or `null` when none were. */
-  errors: FieldErrors
-  /** Path the server says this visitor belongs on, or `null`. Never an absolute URL. */
-  redirect: string | null
+  /** Fields the server rejected; omitted when none were. */
+  errors?: FieldErrors
+  /** Path the server says this visitor belongs on; omitted when there is none. Never an absolute URL. */
+  redirect?: string | null
 }

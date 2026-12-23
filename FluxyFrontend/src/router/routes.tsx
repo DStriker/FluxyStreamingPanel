@@ -236,6 +236,14 @@ const ResellerSeriesEpisodesPage = lazy(() => import('../pages/reseller/SeriesEp
 const ResellerBouquetContentPage = lazy(() => import('../pages/reseller/BouquetContentPage'))
 
 /**
+ * The client area's two child screens: the read-only subscription settings page reached from
+ * the subscriptions list and the series episodes page reached from the series row. Neither is
+ * a menu item; the five content pages and the subscriptions list are menu-driven.
+ */
+const ClientSubscriptionPage = lazy(() => import('../pages/client/SubscriptionPage'))
+const ClientSeriesEpisodesPage = lazy(() => import('../pages/client/SeriesEpisodesPage'))
+
+/**
  * The two ticket detail pages - one per area, and no menu item for either.
  *
  * `/admin/tickets/{id}` and the account areas' `tickets/{id}` are reached from a row of their
@@ -426,6 +434,18 @@ export const routes: RouteObject[] = [
         // entry: a page that is empty until the visitor says which ticket.
         path: 'tickets/:id',
         element: <AccountTicketPage sectionKey="nav.items.tickets" />,
+      },
+      {
+        // The read-only settings screen of one of the caller's own subscriptions. Reached only
+        // from the list, so it has no menu item; the static `subscriptions` list item ranks
+        // above this dynamic child.
+        path: 'subscriptions/:id',
+        element: <ClientSubscriptionPage sectionKey="clientNav.items.clientSubscriptions" />,
+      },
+      {
+        // The episodes child of the series catalogue. No menu item, no bouquet-content child.
+        path: 'series/:id/episodes',
+        element: <ClientSeriesEpisodesPage sectionKey="clientNav.items.clientContentSeries" />,
       },
     ]),
   ),

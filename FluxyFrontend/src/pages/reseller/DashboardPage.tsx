@@ -40,11 +40,11 @@ const STATUS_COLOR: Record<ResellerDashboardSubscriptionItem['status'], string> 
  * the two short previews beneath them - the account's latest events and the subscriptions
  * that expire soonest.
  *
- * It is the reseller's own screen and has nothing to do with the client/reseller placeholder
- * at `pages/account/DashboardPage` or with the administrator's `pages/admin/DashboardPage`;
- * only the **frame** is shared with the admin one - a card-less heading row, a KPI row and a
- * state switch - and the two are separate files on purpose, because neither may import the
- * other's feature: this page reads `features/reseller-dashboard` and nothing else.
+ * It is the reseller's own screen, separate from the client's `pages/client/DashboardPage`
+ * and the administrator's `pages/admin/DashboardPage`; only the **frame** is shared with the
+ * admin one - a card-less heading row, a KPI row and a state switch - and the three are
+ * separate files on purpose, because none may import another role's feature: this page reads
+ * `features/reseller-dashboard` and nothing else.
  *
  * ## The six states, none of them conflated
  *

@@ -45,6 +45,24 @@ namespace Fluxy.Core.Series.Repositories
             EpisodeSortOrder sortOrder,
             CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// Reads one filtered page of one series' active episodes for the client catalogue: the
+        /// search matches the display name only and the projection carries no source, image
+        /// address or state flag.
+        /// </summary>
+        /// <remarks>
+        /// The predicate holds the series active as well as the episode, so an inactive parent's
+        /// episodes never surface even if the parent was disabled after a controller check.
+        /// </remarks>
+        Task<ClientEpisodePage> GetClientPageAsync(
+            Guid seriesId,
+            int page,
+            int pageSize,
+            string? search,
+            EpisodeSortField sortBy,
+            EpisodeSortOrder sortOrder,
+            CancellationToken cancellationToken = default);
+
         /// <summary>Reads one episode in full.</summary>
         Task<Episode?> GetAsync(
             Guid seriesId,

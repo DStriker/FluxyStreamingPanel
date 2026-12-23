@@ -4,11 +4,13 @@ import {
   createResellerSubscription,
   createSubscription,
   deleteSubscription,
+  generateClientPlaylistId,
   generatePlaylistId,
   generateResellerPlaylistId,
   patchSubscription,
   prolongResellerSubscription,
   prolongSubscription,
+  updateClientSubscription,
   updateResellerSubscription,
   updateSubscription,
 } from '../api'
@@ -60,3 +62,10 @@ export const useUpdateResellerSubscription = () => useWrite(updateResellerSubscr
 export const useProlongResellerSubscription = () => useWrite(prolongResellerSubscription)
 export const useGenerateResellerPlaylistId = () => useWrite(generateResellerPlaylistId)
 export const useBulkResellerSubscriptions = () => useWrite(bulkResellerSubscriptions)
+
+/**
+ * The client cabinet's bounded writes: the playlist-id mint POST and the eight-field PATCH.
+ * These are the only two client mutation hooks; no create, delete, bulk or prolong hook exists.
+ */
+export const useGenerateClientPlaylistId = () => useWrite(generateClientPlaylistId)
+export const useUpdateClientSubscription = () => useWrite(updateClientSubscription)

@@ -67,5 +67,36 @@ namespace Fluxy.API.Controllers.Support
                 Message = message
             })
             { StatusCode = StatusCodes.Status403Forbidden };
+
+        /// <summary>
+        /// The 405 a read-only surface answers to a method it does not declare, with the shared
+        /// <c>{ code, message }</c> body.
+        /// </summary>
+        /// <remarks>
+        /// The fence actions return this explicitly rather than a bodyless result so the client
+        /// reads the same code the status-page envelope would carry, without a CSRF check, a
+        /// body read, an identifier read or any database work.
+        /// </remarks>
+        public static IActionResult MethodNotAllowed()
+            => new ObjectResult(new MessageResponse
+            {
+                Code = "method_not_allowed",
+                Message = "The method is not allowed for this resource."
+            })
+            { StatusCode = StatusCodes.Status405MethodNotAllowed };
+
+        /// <summary>
+        /// The 404 a feature-level read answers when the row is missing - or, where ownership or
+        /// active state applies, outside the caller's reach.
+        /// </summary>
+        /// <param name="code">Feature code, such as <c>subscription_not_found</c>.</param>
+        /// <param name="message">Sentence the client draws.</param>
+        public static IActionResult NotFound(string code, string message)
+            => new ObjectResult(new MessageResponse
+            {
+                Code = code,
+                Message = message
+            })
+            { StatusCode = StatusCodes.Status404NotFound };
     }
 }

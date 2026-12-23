@@ -30,3 +30,20 @@ The proxy target stays the backend's **http** port (`VITE_API_PROXY_TARGET`, def
 `npm run probe` runs in Node, which has no cookie or SameSite semantics at all — the script has to fake a cookie jar. It can therefore verify the proxy forwards correctly and the whole flow completes, and it did (11/11 through `https://localhost:5173`, and 11/11 over plain `http://localhost:5159`), but it **cannot** detect this class of bug. Only a real browser can, and every check here was made without one.
 
 A Node-only failure can *masquerade* as an application bug. When the dev server turned to https, every probe request failed with `DEPTH_ZERO_SELF_SIGNED_CERT`, `getCsrfToken` converted that to `null`, and the check that reported it was the one asserting `getCsrfToken` uses the API base — pointing at a module that had not changed and was not wrong. A check that fails for a transport reason while describing a logic property is the most expensive kind of failure to read, so check the transport before believing the assertion.
+
+### Three prefixes name both an API and an SPA area, and production must split all three on `Accept`
+
+`/admin`, `/reseller` and `/client` each name both a backend API prefix and an SPA area
+(`/admin/dashboard`, `/reseller/dashboard`, `/client/index`, and the client cabinet's
+`/client/subscriptions`, `/client/video-streams`, ...). The dev server proxies all three from one
+`backendPaths` list in `vite.config.js` and separates them from the SPA by `Accept`: a request
+asking for `text/html` is a browser navigation and falls through to Vite's HTML shell; any other
+request (including `*/*` from `fetch`) goes to the backend. `/auth` stays a plain pass-through.
+
+**A production reverse proxy serving the SPA and the API from one origin must reproduce that
+exact split for all three prefixes**, not only the two older ones. Forward everything to the API
+and the SPA areas stop loading; answer everything with the HTML shell and the API calls (`GET
+/client/dashboard`, `GET /reseller/dashboard`, `GET /admin/dashboard`) receive a `200` HTML page
+the client parses as an empty answer. The backend's own note is
+[`FluxyBackend/docs/http-pipeline.md`](../../FluxyBackend/docs/http-pipeline.md) (`client-cabinet.md`
+and the reseller dashboard's D9 carry the same requirement from the API side).

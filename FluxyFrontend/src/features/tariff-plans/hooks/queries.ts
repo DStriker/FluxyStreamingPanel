@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
+  getClientTariffPlans,
   getResellerTariffPlan,
   getResellerTariffPlans,
   getTariffPlan,
@@ -74,4 +75,17 @@ export const useResellerTariffPlan = (id: string | null | undefined) =>
     queryKey: ['resellerTariffPlan', id],
     queryFn: ({ signal }) => getResellerTariffPlan(detailId(id ?? undefined), signal),
     enabled: id !== null && id !== undefined,
+  })
+
+/** One page of the plans available to the client's current group, under its own key. */
+export const useClientTariffPlans = (params: {
+  page: number
+  pageSize: number
+  search: string
+  sortBy: 'name'
+  sortOrder: TariffPlanSortOrder
+}) =>
+  useQuery({
+    queryKey: ['clientTariffPlans', params],
+    queryFn: ({ signal }) => getClientTariffPlans({ ...params, signal }),
   })

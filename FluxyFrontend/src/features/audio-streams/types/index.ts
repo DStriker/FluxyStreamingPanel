@@ -5,6 +5,8 @@
  */
 export type { ResellerAudioStream } from './ResellerAudioStream'
 export type { ResellerAudioStreamList } from './ResellerAudioStreamList'
+export type { ClientAudioStream } from './ClientAudioStream'
+export type { ClientAudioStreamList } from './ClientAudioStreamList'
 export type { AudioStream } from './AudioStream'
 export type { AudioStreamDetail } from './AudioStreamDetail'
 export type { AudioStreamImportProblem } from './AudioStreamImportProblem'

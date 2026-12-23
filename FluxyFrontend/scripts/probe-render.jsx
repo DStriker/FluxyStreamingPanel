@@ -23,9 +23,19 @@ import ResellerLoginPage from '../src/pages/auth/ResellerLoginPage'
 import AdminLoginPage from '../src/pages/auth/AdminLoginPage'
 import ForgotPasswordPage from '../src/pages/auth/ForgotPasswordPage'
 import ProfilePage from '../src/pages/account/ProfilePage'
-import AccountDashboardPage from '../src/pages/account/DashboardPage'
 import AdminDashboardPage from '../src/pages/admin/DashboardPage'
 import ResellerDashboardPage from '../src/pages/reseller/DashboardPage'
+import ClientDashboardPage from '../src/pages/client/DashboardPage'
+import ClientSubscriptionsPage from '../src/pages/client/SubscriptionsPage'
+import ClientSubscriptionPage from '../src/pages/client/SubscriptionPage'
+import ClientTariffPlansPage from '../src/pages/client/TariffPlansPage'
+import ClientConnectionLogsPage from '../src/pages/client/ConnectionLogsPage'
+import ClientContentVideoStreamsPage from '../src/pages/client/content/VideoStreamsPage'
+import ClientContentAudioStreamsPage from '../src/pages/client/content/AudioStreamsPage'
+import ClientContentVideoOnDemandPage from '../src/pages/client/content/VideoOnDemandPage'
+import ClientContentSeriesPage from '../src/pages/client/content/SeriesPage'
+import ClientContentBouquetsPage from '../src/pages/client/content/BouquetsPage'
+import ClientSeriesEpisodesPage from '../src/pages/client/SeriesEpisodesPage'
 import ResellerCreditLogsPage from '../src/pages/reseller/CreditLogsPage'
 import ResellerUserLogsPage from '../src/pages/reseller/UserLogsPage'
 import ResellerSubscriptionsPage from '../src/pages/reseller/SubscriptionsPage'
@@ -200,6 +210,7 @@ import {
 } from '../src/features/auth/policy'
 import { routePath } from '../src/config/index'
 import { createQueryClient } from '../src/utils/queryClient'
+import { ApiError } from '../src/utils/http'
 
 // Every page that reads the API does so through `useQuery` now, so every render of one
 // needs a QueryClient around it - and a **fresh** one per render, which is the whole
@@ -4210,8 +4221,7 @@ async function main() {
   )
 
   // The three menu items, asked after their loaders resolve - the only way to see which
-  // module each one opens. Admin must be the real admin screen, Reseller must be the real
-  // reseller screen, and Client must still be the account placeholder.
+  // module each one opens. Every role now opens a real dashboard of its own.
   const dashboardModules = await Promise.all(
     ROLES.map(async (role) => {
       const item = flatItems(role).find((candidate) => candidate.key === 'dashboard')
@@ -4220,8 +4230,8 @@ async function main() {
   )
   const [clientDashboard, resellerDashboard, adminDashboard] = dashboardModules
   check(
-    'the Admin and Reseller dashboards open their own pages while Client keeps the account one',
-    clientDashboard?.default === AccountDashboardPage &&
+    'the Client, Reseller and Admin dashboards each open their own pages',
+    clientDashboard?.default === ClientDashboardPage &&
       resellerDashboard?.default === ResellerDashboardPage &&
       adminDashboard?.default === AdminDashboardPage,
     `client ${clientDashboard?.default?.name ?? 'nothing'}, reseller ${
@@ -9205,13 +9215,8 @@ async function main() {
     'unsavedChanges.content',
     'unsavedChanges.leave',
     'unsavedChanges.stay',
-    'dashboard.greeting',
-    'dashboard.stats.today',
-    'dashboard.stats.week',
-    'dashboard.stats.month',
-    // The admin dashboard's own copy. `greeting` and `stats.*` above stay because the client
-    // placeholder still renders them; these are the keys the admin page and its server cards
-    // draw, and a missing one would put a raw key on the busiest screen in the panel.
+    // The admin dashboard's own copy. The keys the admin page and its server cards draw; a
+    // missing one would put a raw key on the busiest screen in the panel.
     'dashboard.admin.updatedAt',
     'dashboard.admin.pauseRefresh',
     'dashboard.admin.resumeRefresh',
@@ -9391,7 +9396,8 @@ async function main() {
   check(
     'the shell renders a scrolling sidebar carrying the role own menu',
     clientShell.includes('layout-shell__sider-scroll') &&
-      ['Dashboard', 'Orders'].every((needle) => clientShell.includes(needle)),
+      ['Dashboard', 'Subscriptions', 'Content'].every((needle) => clientShell.includes(needle)) &&
+      !clientShell.includes('Orders'),
     clientShell.includes('layout-shell__sider-scroll')
       ? "sider scrolls, and the open category's items are in it"
       : 'NO SCROLL CONTAINER IN THE SIDER',
@@ -9404,7 +9410,7 @@ async function main() {
   check(
     'the sidebar opens only the category of the page being read',
     clientShell.includes('Dashboard') &&
-      clientShell.includes('Orders') &&
+      !clientShell.includes('Active connections') &&
       !clientShell.includes('Profile') &&
       adminShell.includes('Dashboard') &&
       !adminShell.includes('Manage users'),
@@ -9412,11 +9418,13 @@ async function main() {
   )
   check(
     "each role is shown its own menu and never another role's",
-    clientShell.includes('Orders') &&
+    clientShell.includes('Subscriptions') &&
+      clientShell.includes('Content') &&
       !clientShell.includes('Users') &&
       adminShell.includes('Users') &&
-      !adminShell.includes('Orders'),
-    'orders for the client, users for the admin, and neither the other way round',
+      !adminShell.includes('Content') &&
+      !clientShell.includes('Orders'),
+    'the client shows Subscriptions and Content but not Users; the admin shows Users and not Content',
   )
   check(
     'the shell renders under the dark algorithm too',
@@ -9734,6 +9742,1544 @@ async function main() {
     `dark row on its fill ${rowRatio.toFixed(2)}, dark category on the rail ${darkTitleRatio.toFixed(
       2,
     )}, light category on the rail ${lightTitleRatio.toFixed(2)}`,
+  )
+
+  // ================================================================
+  // The client cabinet (Increment 1 and follow-up self-service controls): navigation, routes,
+  // dashboard, subscriptions settings, tariff plans, connection logs
+  // and the five content catalogues plus the series episodes child.
+  // ================================================================
+  const clientCabinetSession = { userId: '5', username: 'alice', role: 'Client' }
+  const withClientShell = (element) => (
+    <AntApp>
+      <SessionContext.Provider value={clientCabinetSession}>{element}</SessionContext.Provider>
+    </AntApp>
+  )
+  const renderClientPending = (path, element) =>
+    renderToStaticMarkup(withRouter(path, withQuery(withClientShell(element))))
+  const seededClient = (entries) => {
+    const client = createQueryClient()
+    for (const [key, data] of entries) client.setQueryData(key, data)
+    return client
+  }
+  const failedClientFor = (queryKey, error) => {
+    const client = createQueryClient()
+    client.setDefaultOptions({
+      queries: { ...client.getDefaultOptions().queries, retryOnMount: false },
+    })
+    client.getQueryCache().build(client, { queryKey }, { status: 'error', error, fetchStatus: 'idle' })
+    return client
+  }
+  const staleClientFor = (queryKey, data, error) => {
+    const client = createQueryClient()
+    client.setDefaultOptions({
+      queries: { ...client.getDefaultOptions().queries, retryOnMount: false },
+    })
+    client.getQueryCache().build(
+      client,
+      { queryKey },
+      {
+        status: 'error',
+        data,
+        dataUpdatedAt: Date.now(),
+        error,
+        fetchStatus: 'idle',
+      },
+    )
+    return client
+  }
+  const renderClientWith = (path, client, element) =>
+    renderToStaticMarkup(
+      withRouter(
+        path,
+        <QueryClientProvider client={client}>{withClientShell(element)}</QueryClientProvider>,
+      ),
+    )
+  const renderClientRouteWith = (path, pattern, client, element) =>
+    renderToStaticMarkup(
+      withRoutes(path, [
+        {
+          path: pattern,
+          element: (
+            <QueryClientProvider client={client}>{withClientShell(element)}</QueryClientProvider>
+          ),
+        },
+      ]),
+    )
+  const clientColWidths = (html) =>
+    [...html.matchAll(/<col\s[^>]*>/g)].map((match) =>
+      Number(/width:(\d+)px/.exec(match[0])?.[1] ?? 0),
+    )
+  const clientColTotal = (html) =>
+    clientColWidths(html).reduce((total, width) => total + width, 0)
+  const clientLabel = (key) => i18n.getResource('en', 'translation', key)
+  const clientRouteLeafPath = (path) => {
+    const match = matchRoutes(routeTable, path)
+    return match?.[match.length - 1]?.route.path ?? null
+  }
+  const stripSourceComments = (source) =>
+    source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
+
+  const clientRailGroupKeys = NAVIGATION.Client.map((group) => group.key)
+  check(
+    'the client rail carries the five ordered groups: overview, subscriptions, content, support, account',
+    clientRailGroupKeys.join(',') === 'overview,subscriptions,content,support,account',
+    clientRailGroupKeys.join(', '),
+  )
+
+  const clientOverviewGroup = NAVIGATION.Client.find((group) => group.key === 'overview')
+  const clientSubscriptionsGroup = NAVIGATION.Client.find((group) => group.key === 'subscriptions')
+  const clientContentGroup = NAVIGATION.Client.find((group) => group.key === 'content')
+  const clientSubscriptionsItems = clientSubscriptionsGroup?.items ?? []
+  const clientContentItems = clientContentGroup?.items ?? []
+  const clientSubscriptionsItemKeys = clientSubscriptionsItems.map((item) => item.key)
+  const clientContentItemKeys = clientContentItems.map((item) => item.key)
+  check(
+    'the client overview holds only Dashboard, and the Orders placeholder is gone everywhere',
+    (clientOverviewGroup?.items ?? []).map((item) => item.key).join(',') === 'dashboard' &&
+      !flatItems('Client').some((item) => item.key === 'orders') &&
+      menuPath('Client', '') === '/client/index' &&
+      menuItemPath('Client', 'orders') === null,
+    `items: ${(clientOverviewGroup?.items ?? []).map((item) => item.key).join(', ')}; orders -> ${menuItemPath('Client', 'orders')}`,
+  )
+  check(
+    'the client subscriptions group lists Subscriptions, Tariff plans, Active connections and Connection logs in order',
+    clientSubscriptionsItemKeys.join(',') ===
+      'clientSubscriptions,clientTariffPlans,clientLiveConnections,clientConnectionLogs' &&
+      clientSubscriptionsItems.map((item) => menuItemPath('Client', item.key)).join(',') ===
+        '/client/subscriptions,/client/tariff-plans,/client/live-connections,/client/connection-logs' &&
+      clientSubscriptionsItems.every((item) => item.labelKey === `clientNav.items.${item.key}`),
+    `items: ${clientSubscriptionsItemKeys.join(', ')}`,
+  )
+  check(
+    'the client content group lists the five catalogues directly under /client in order',
+    clientContentItemKeys.join(',') ===
+      'clientContentVideoStreams,clientContentAudioStreams,clientContentVideoOnDemand,clientContentSeries,clientContentBouquets' &&
+      clientContentItems.map((item) => menuItemPath('Client', item.key)).join(',') ===
+        '/client/video-streams,/client/audio-streams,/client/video-on-demand,/client/series,/client/bouquets' &&
+      clientContentItems.every((item) => item.labelKey === `clientNav.items.${item.key}`),
+    `items: ${clientContentItemKeys.join(', ')}`,
+  )
+
+  const clientSubscriptionsModules = await Promise.all(
+    clientSubscriptionsItems.map(async (item) => (item.page ? (await item.page())?.default : null)),
+  )
+  const clientContentModules = await Promise.all(
+    clientContentItems.map(async (item) => (item.page ? (await item.page())?.default : null)),
+  )
+  check(
+    'every client subscriptions menu item opens its real page module',
+    clientSubscriptionsModules[0] === ClientSubscriptionsPage &&
+      clientSubscriptionsModules[1] === ClientTariffPlansPage &&
+      clientSubscriptionsModules[2] === ClientConnectionLogsPage &&
+      clientSubscriptionsModules[3] === ClientConnectionLogsPage,
+    clientSubscriptionsModules.map((module) => module?.name ?? 'nothing').join(', '),
+  )
+  check(
+    'every client content menu item opens its real page module',
+    clientContentModules[0] === ClientContentVideoStreamsPage &&
+      clientContentModules[1] === ClientContentAudioStreamsPage &&
+      clientContentModules[2] === ClientContentVideoOnDemandPage &&
+      clientContentModules[3] === ClientContentSeriesPage &&
+      clientContentModules[4] === ClientContentBouquetsPage,
+    clientContentModules.map((module) => module?.name ?? 'nothing').join(', '),
+  )
+
+  const clientRailLabels = [...clientSubscriptionsItems, ...clientContentItems].map((item) =>
+    clientLabel(item.labelKey),
+  )
+  const expectedClientRailLabels = [
+    'Subscriptions',
+    'Tariff plans',
+    'Active connections',
+    'Connection logs',
+    'Video streams',
+    'Audio streams',
+    'On demand',
+    'Series',
+    'Bouquets',
+  ]
+  check(
+    'the client rail labels read exactly the owner wording and every label has both locales',
+    JSON.stringify(clientRailLabels) === JSON.stringify(expectedClientRailLabels) &&
+      [...clientSubscriptionsItems, ...clientContentItems].every(
+        (item) =>
+          typeof i18n.getResource('ru', 'translation', item.labelKey) === 'string' &&
+          i18n.getResource('ru', 'translation', item.labelKey).length > 0,
+      ),
+    clientRailLabels.join(' | '),
+  )
+
+  check(
+    'every client menu address resolves to its own route inside /client',
+    clientRouteLeafPath('/client/index') === 'index' &&
+      [...clientSubscriptionsItems, ...clientContentItems].every(
+        (item) => clientRouteLeafPath(menuItemPath('Client', item.key)) === item.path,
+      ),
+    [...clientSubscriptionsItems, ...clientContentItems]
+      .map((item) => `${menuItemPath('Client', item.key)} -> ${clientRouteLeafPath(menuItemPath('Client', item.key))}`)
+      .join(', '),
+  )
+  check(
+    'the client area owns subscriptions/:id and series/:id/episodes but no /content or bouquet-content child',
+    clientRouteLeafPath('/client/subscriptions/abc') === 'subscriptions/:id' &&
+      clientRouteLeafPath('/client/series/abc/episodes') === 'series/:id/episodes' &&
+      clientRouteLeafPath('/client/content') === '*' &&
+      clientRouteLeafPath('/client/bouquets/abc/content') === '*' &&
+      clientRouteLeafPath('/client/orders') === '*',
+    `detail=${clientRouteLeafPath('/client/subscriptions/abc')}, episodes=${clientRouteLeafPath('/client/series/abc/episodes')}, content=${clientRouteLeafPath('/client/content')}, bouquet content=${clientRouteLeafPath('/client/bouquets/abc/content')}`,
+  )
+  check(
+    'the client route groups own their child addresses',
+    groupKeyForPath('Client', '/client/subscriptions/abc') === 'subscriptions' &&
+      groupKeyForPath('Client', '/client/series/abc/episodes') === 'content' &&
+      groupKeyForPath('Client', '/client/content') === null &&
+      groupKeyForPath('Client', '/client/orders') === null,
+    `sub detail=${groupKeyForPath('Client', '/client/subscriptions/abc')}, episodes=${groupKeyForPath('Client', '/client/series/abc/episodes')}`,
+  )
+
+  // The dashboard: card-less heading with the ordered exception, skeleton before numbers, error+Retry,
+  // stale warning over data, empty state with Support link, ready with the two previews.
+  const clientDashboardPendingHtml = renderClientPending(
+    '/client/index',
+    <ClientDashboardPage sectionKey="clientDashboard.title" />,
+  )
+  const clientDashboardHeadingAt = clientDashboardPendingHtml.indexOf('<h4')
+  const clientDashboardSkeletonAt = clientDashboardPendingHtml.indexOf('ant-skeleton')
+  check(
+    'the client dashboard keeps its visible heading above the loading skeletons and draws no fake zeros',
+    clientDashboardHeadingAt !== -1 &&
+      clientDashboardSkeletonAt !== -1 &&
+      clientDashboardHeadingAt < clientDashboardSkeletonAt &&
+      clientDashboardPendingHtml.includes('>Home<') &&
+      i18n.getResource('ru', 'translation', 'clientDashboard.title') === 'Главная' &&
+      clientDashboardPendingHtml.includes('ant-card-loading') &&
+      !clientDashboardPendingHtml.includes('ant-statistic-content-value') &&
+      !clientDashboardPendingHtml.includes('Orders'),
+    `heading@${clientDashboardHeadingAt}, skeleton@${clientDashboardSkeletonAt}, bytes ${clientDashboardPendingHtml.length}`,
+  )
+
+  const clientDashboardFailedHtml = renderClientWith(
+    '/client/index',
+    failedClientFor(['client-dashboard'], new Error('Snapshot unavailable')),
+    <ClientDashboardPage sectionKey="clientDashboard.title" />,
+  )
+  const clientDashboardFailedHeadingAt = clientDashboardFailedHtml.indexOf('<h4')
+  const clientDashboardFailedAlertAt = clientDashboardFailedHtml.indexOf('ant-alert')
+  check(
+    'the client dashboard keeps its heading above a failed read, offers Retry and prints no fake zero',
+    clientDashboardFailedHeadingAt !== -1 &&
+      clientDashboardFailedAlertAt !== -1 &&
+      clientDashboardFailedHeadingAt < clientDashboardFailedAlertAt &&
+      clientDashboardFailedHtml.includes('The dashboard could not be read.') &&
+      clientDashboardFailedHtml.includes('Retry') &&
+      !clientDashboardFailedHtml.includes('ant-statistic-content-value') &&
+      !clientDashboardFailedHtml.includes('ant-skeleton'),
+    `heading@${clientDashboardFailedHeadingAt}, alert@${clientDashboardFailedAlertAt}`,
+  )
+
+  const clientSubscriptionId = '11111111-1111-1111-1111-111111111111'
+  const clientFutureExpiry = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString()
+  const clientSnapshot = {
+    generatedAt: new Date().toISOString(),
+    usableSubscriptions: 2,
+    activeConnections: 4,
+    totalSubscriptions: 3,
+    nearestExpiryAt: clientFutureExpiry,
+    subscriptions: [
+      {
+        id: clientSubscriptionId,
+        tariffPlanName: 'Probe Plan',
+        expireAt: clientFutureExpiry,
+        status: 'trial',
+        activeConnectionCount: 1,
+        maxConnections: 2,
+        services: ['playlist', 'mag'],
+      },
+      {
+        id: '22222222-2222-2222-2222-222222222222',
+        tariffPlanName: null,
+        expireAt: null,
+        status: 'active',
+        activeConnectionCount: 0,
+        maxConnections: null,
+        services: ['enigma2'],
+      },
+    ],
+    recentConnections: [
+      {
+        id: 'conn-probe-1',
+        subscriptionId: clientSubscriptionId,
+        streamKind: 'video',
+        streamTitle: 'Probe Stream',
+        startedAt: new Date().toISOString(),
+        endedAt: null,
+      },
+    ],
+  }
+  const clientDashboardReadyHtml = renderClientWith(
+    '/client/index',
+    seededClient([[['client-dashboard'], clientSnapshot]]),
+    <ClientDashboardPage sectionKey="clientDashboard.title" />,
+  )
+  check(
+    'the client dashboard ready state draws the four KPIs and both previews with relative expiry and no raw identifiers',
+    clientDashboardReadyHtml.includes('>Home<') &&
+      clientDashboardReadyHtml.includes(clientLabel('clientDashboard.kpis.usableSubscriptions')) &&
+      clientDashboardReadyHtml.includes(clientLabel('clientDashboard.kpis.activeConnections')) &&
+      clientDashboardReadyHtml.includes(clientLabel('clientDashboard.kpis.nearestExpiry')) &&
+      clientDashboardReadyHtml.includes(clientLabel('clientDashboard.kpis.totalSubscriptions')) &&
+      clientDashboardReadyHtml.includes('Probe Plan') &&
+      clientDashboardReadyHtml.includes(clientLabel('subscriptions.statuses.trial')) &&
+      clientDashboardReadyHtml.includes(clientLabel('subscriptions.services.playlist')) &&
+      clientDashboardReadyHtml.includes(clientLabel('subscriptions.services.mag')) &&
+      clientDashboardReadyHtml.includes(clientLabel('subscriptions.services.enigma2')) &&
+      clientDashboardReadyHtml.includes(clientLabel('subscriptions.noPlan')) &&
+      clientDashboardReadyHtml.includes(clientLabel('subscriptions.unlimited')) &&
+      clientDashboardReadyHtml.includes('in 3 days') &&
+      clientDashboardReadyHtml.includes(clientLabel('clientDashboard.subscriptions.settings')) &&
+      clientDashboardReadyHtml.includes(clientLabel('clientDashboard.subscriptions.logs')) &&
+      clientDashboardReadyHtml.includes('Probe Stream') &&
+      clientDashboardReadyHtml.includes(clientLabel('connectionLogs.live')) &&
+      !clientDashboardReadyHtml.includes(clientSubscriptionId) &&
+      !clientDashboardReadyHtml.includes('conn-probe-1') &&
+      !clientDashboardReadyHtml.includes('Credit balance') &&
+      !clientDashboardReadyHtml.includes('Owner') &&
+      !clientDashboardReadyHtml.includes('Issuer'),
+    `ready dashboard rendered ${clientDashboardReadyHtml.length} bytes`,
+  )
+
+  const clientEmptySnapshot = {
+    generatedAt: new Date().toISOString(),
+    usableSubscriptions: 0,
+    activeConnections: 0,
+    totalSubscriptions: 0,
+    nearestExpiryAt: null,
+    subscriptions: [],
+    recentConnections: [],
+  }
+  const clientDashboardEmptyHtml = renderClientWith(
+    '/client/index',
+    seededClient([[['client-dashboard'], clientEmptySnapshot]]),
+    <ClientDashboardPage sectionKey="clientDashboard.title" />,
+  )
+  check(
+    'the client dashboard empty state names the empty lists, the no-expiry answer and the Support link',
+    clientDashboardEmptyHtml.includes(clientLabel('clientDashboard.subscriptions.empty')) &&
+      clientDashboardEmptyHtml.includes(clientLabel('clientDashboard.recent.empty')) &&
+      clientDashboardEmptyHtml.includes(clientLabel('clientDashboard.supportLink')) &&
+      clientDashboardEmptyHtml.includes(clientLabel('clientDashboard.kpis.noExpiry')),
+    `empty dashboard rendered ${clientDashboardEmptyHtml.length} bytes`,
+  )
+
+  const clientDashboardStaleHtml = renderClientWith(
+    '/client/index',
+    staleClientFor(['client-dashboard'], clientSnapshot, new Error('Refresh failed')),
+    <ClientDashboardPage sectionKey="clientDashboard.title" />,
+  )
+  check(
+    'the client dashboard draws a stale warning over seeded data with Retry',
+    clientDashboardStaleHtml.includes('ant-alert-warning') &&
+      clientDashboardStaleHtml.includes('Showing the values from') &&
+      clientDashboardStaleHtml.includes('Retry') &&
+      clientDashboardStaleHtml.includes('Probe Plan') &&
+      clientDashboardStaleHtml.includes('ant-statistic'),
+    `stale dashboard rendered ${clientDashboardStaleHtml.length} bytes`,
+  )
+
+  // Subscriptions: read-only list, service subrows, settings child.
+  const clientSubscriptionsPageSource = readFileSync('src/pages/client/SubscriptionsPage.tsx', 'utf8')
+  const clientSubscriptionsHtml = renderClientPending(
+    '/client/subscriptions',
+    <ClientSubscriptionsPage sectionKey="clientNav.items.clientSubscriptions" />,
+  )
+  check(
+    'the client subscriptions list draws its visible title and five read-only columns at the 1190 total',
+    clientSubscriptionsHtml.includes('page-card') &&
+      clientSubscriptionsHtml.includes(clientLabel('clientSubscriptions.listTitle')) &&
+      clientSubscriptionsHtml.includes(clientLabel('clientSubscriptions.columns.plan')) &&
+      clientSubscriptionsHtml.includes(clientLabel('clientSubscriptions.columns.expiry')) &&
+      clientSubscriptionsHtml.includes(clientLabel('clientSubscriptions.columns.activeConnections')) &&
+      clientSubscriptionsHtml.includes(clientLabel('clientSubscriptions.columns.connections')) &&
+      clientSubscriptionsHtml.includes(clientLabel('clientSubscriptions.columns.actions')) &&
+      clientSubscriptionsHtml.includes('aria-label="Any status"') &&
+      clientColWidths(clientSubscriptionsHtml).length === 5 &&
+      clientColTotal(clientSubscriptionsHtml) === 1190 &&
+      !clientSubscriptionsHtml.includes('ant-table-selection') &&
+      !clientSubscriptionsHtml.includes('type="checkbox"') &&
+      !clientSubscriptionsHtml.includes('Add subscription') &&
+      !clientSubscriptionsHtml.includes('Bulk') &&
+      !clientSubscriptionsHtml.includes(clientLabel('subscriptions.columns.creator')) &&
+      !clientSubscriptionsHtml.includes('Block the owner') &&
+      !clientSubscriptionsHtml.includes('Credit'),
+    `columns=${clientColWidths(clientSubscriptionsHtml).join('+')}=${clientColTotal(clientSubscriptionsHtml)}`,
+  )
+  check(
+    'the client subscriptions page has read-only service subrows, no owner or plan filters and the client/read hooks only',
+    clientSubscriptionsPageSource.includes('useClientSubscriptions') &&
+      clientSubscriptionsPageSource.includes('getClientSubscriptions') === false &&
+      clientSubscriptionsPageSource.includes('fluxy.client.subscriptions.columnWidths') &&
+      clientSubscriptionsPageSource.includes('ClientServiceStrips') &&
+      clientSubscriptionsPageSource.includes('showExpandColumn: false') &&
+      clientSubscriptionsPageSource.includes('expandedRowRender') &&
+      clientSubscriptionsPageSource.includes('clientLiveConnectionsPath') &&
+      clientSubscriptionsPageSource.includes('clientConnectionLogsPath') &&
+      clientSubscriptionsPageSource.includes('clientSubscriptionPath') &&
+      !/\b(useResellerSubscriptions|useSubscriptions|SubscriptionSubrows|useBulkResellerSubscriptions|rowSelection|PlusOutlined|useBulkSubscriptions)\b/.test(
+        clientSubscriptionsPageSource,
+      ) &&
+      !/\/admin\b|\/reseller\b|hooks\/mutations|useMutation|mutateAsync/.test(
+        stripSourceComments(clientSubscriptionsPageSource),
+      ),
+    'client subscriptions reads, read-only subrows and no owner/bulk/add controls',
+  )
+
+  const clientSubscriptionPendingClient = createQueryClient()
+  const clientSubscriptionPendingHtml = renderClientRouteWith(
+    '/client/subscriptions/abc',
+    '/client/subscriptions/:id',
+    clientSubscriptionPendingClient,
+    <ClientSubscriptionPage sectionKey="clientNav.items.clientSubscriptions" />,
+  )
+  check(
+    'the client settings page keeps its visible title and back link in the loading state',
+    clientSubscriptionPendingHtml.includes('page-card') &&
+      clientSubscriptionPendingHtml.includes(clientLabel('clientSubscriptions.detailTitle')) &&
+      clientSubscriptionPendingHtml.includes('href="/client/subscriptions"') &&
+      clientSubscriptionPendingHtml.includes(clientLabel('clientSubscriptions.backToList')) &&
+      clientSubscriptionPendingHtml.includes('ant-skeleton') &&
+      !clientSubscriptionPendingHtml.includes('Edit') &&
+      !clientSubscriptionPendingHtml.includes('Save') &&
+      !clientSubscriptionPendingHtml.includes('Delete'),
+    `loading settings rendered ${clientSubscriptionPendingHtml.length} bytes`,
+  )
+
+  const clientSubscriptionDetail = {
+    id: clientSubscriptionId,
+    tariffPlanName: 'Probe Plan',
+    expireAt: clientFutureExpiry,
+    status: 'trial',
+    playlistId: 'probe-playlist',
+    magMac: '00:1A:79:AA:BB:CC',
+    enigma2Mac: null,
+    ipWhitelist: ['10.0.0.0/8'],
+    userAgentWhitelist: [],
+    preferredServerId: '66666666-6666-6666-6666-666666666666',
+    preferredServerName: 'Probe Preferred Server',
+    isIspLock: true,
+    identifierEditing: {
+      playlist: { editable: true, reason: 'editable' },
+      mag: { editable: false, reason: 'plan_not_supported' },
+      enigma2: { editable: false, reason: 'service_absent' },
+    },
+  }
+  const clientSubscriptionDetailHtml = renderClientRouteWith(
+    `/client/subscriptions/${clientSubscriptionId}`,
+    '/client/subscriptions/:id',
+    seededClient([[['clientSubscription', clientSubscriptionId], clientSubscriptionDetail]]),
+    <ClientSubscriptionPage sectionKey="clientNav.items.clientSubscriptions" />,
+  )
+  const clientIspLockHints = ['en', 'ru'].map((lng) =>
+    i18n.t('subscriptionsForm.ispLockHint', { lng }),
+  )
+  const clientIspLockHintPrefixes = clientIspLockHints.map((text) => text.split(/['’]/)[0])
+  const clientSettingsChecks = {
+    title: clientSubscriptionDetailHtml.includes(clientLabel('clientSubscriptions.detailTitle')),
+    plan: clientSubscriptionDetailHtml.includes('Probe Plan'),
+    status: clientSubscriptionDetailHtml.includes(clientLabel('subscriptions.statuses.trial')),
+    playlistLabel: clientSubscriptionDetailHtml.includes(clientLabel('subscriptions.services.playlist')),
+    playlistValue: clientSubscriptionDetailHtml.includes('probe-playlist'),
+    magLabel: clientSubscriptionDetailHtml.includes(clientLabel('subscriptions.services.mag')),
+    magValue: clientSubscriptionDetailHtml.includes('00:1A:79:AA:BB:CC'),
+    noEnigma2: !clientSubscriptionDetailHtml.includes(clientLabel('subscriptions.services.enigma2')),
+    edit: clientSubscriptionDetailHtml.includes(clientLabel('clientSubscriptionEdit.edit')),
+    unsupportedReason: clientSubscriptionDetailHtml.includes(
+      clientLabel('clientSubscriptionEdit.reasons.plan_not_supported'),
+    ),
+    noPlanMissing: !clientSubscriptionDetailHtml.includes(
+      clientLabel('clientSubscriptionEdit.reasons.plan_missing'),
+    ),
+    accessTitle: clientSubscriptionDetailHtml.includes(clientLabel('clientSubscriptions.accessTitle')),
+    serverTitle: clientSubscriptionDetailHtml.includes(clientLabel('clientSubscriptions.preferredServerTitle')),
+    serverName: clientSubscriptionDetailHtml.includes('Probe Preferred Server'),
+    lockTitle: clientSubscriptionDetailHtml.includes(clientLabel('clientSubscriptions.providerLockTitle')),
+    lockLabel: clientSubscriptionDetailHtml.includes(clientLabel('subscriptionsForm.ispLockLabel')),
+    noEnforcementHint:
+      clientIspLockHintPrefixes.every(
+        (prefix) => !clientSubscriptionDetailHtml.includes(prefix),
+      ) &&
+      !/may only be watched from the owner(?:&#x27;|')s provider/i.test(
+        clientSubscriptionDetailHtml,
+      ),
+    noCountryLock: !clientSubscriptionDetailHtml.includes(clientLabel('subscriptionsForm.countryLockLabel')),
+    noStbLock: !clientSubscriptionDetailHtml.includes(clientLabel('subscriptionsForm.stbLockLabel')),
+    generate: clientSubscriptionDetailHtml.includes(clientLabel('clientSubscriptionEdit.generatePlaylist')),
+    securityTitle: clientSubscriptionDetailHtml.includes(clientLabel('clientSubscriptions.securityTitle')),
+    ipLabel: clientSubscriptionDetailHtml.includes(clientLabel('clientSubscriptions.securityIpLabel')),
+    ipValue: clientSubscriptionDetailHtml.includes('10.0.0.0/8'),
+    uaLabel: clientSubscriptionDetailHtml.includes(clientLabel('clientSubscriptions.securityUserAgentLabel')),
+    noRestrictions: clientSubscriptionDetailHtml.includes(clientLabel('clientSubscriptions.noRestrictions')),
+    relativeExpiry: clientSubscriptionDetailHtml.includes('in 3 days'),
+    noSelect: !clientSubscriptionDetailHtml.includes('ant-select'),
+    noTextInput: !clientSubscriptionDetailHtml.includes('ant-input'),
+    checkbox: clientSubscriptionDetailHtml.includes('type="checkbox"'),
+    noForbiddenControl: !/\b(Add|Remove|Clear|Regenerate|Delete|Prolong|Block|Bulk|Create)\b/.test(
+      clientSubscriptionDetailHtml,
+    ),
+  }
+  check(
+    'the client settings page draws plan, expiry + relative, status, present service blocks with server capability, preferred server, provider lock, read-only allowlists and edit affordances only where permitted',
+    Object.values(clientSettingsChecks).every(Boolean),
+    `checks=${JSON.stringify(clientSettingsChecks)}`,
+  )
+
+  const clientNoPlanDetail = {
+    ...clientSubscriptionDetail,
+    id: 'no-plan-subscription',
+    tariffPlanName: null,
+    identifierEditing: {
+      playlist: { editable: false, reason: 'plan_missing' },
+      mag: { editable: false, reason: 'plan_missing' },
+      enigma2: { editable: false, reason: 'service_absent' },
+    },
+  }
+  const clientNoPlanHtml = renderClientRouteWith(
+    '/client/subscriptions/no-plan-subscription',
+    '/client/subscriptions/:id',
+    seededClient([[
+      ['clientSubscription', 'no-plan-subscription'],
+      clientNoPlanDetail,
+    ]]),
+    <ClientSubscriptionPage sectionKey="clientNav.items.clientSubscriptions" />,
+  )
+  check(
+    'the client settings page maps a plan-less row to the plan_missing reason with no identifier inputs while allowlists stay editable',
+    clientNoPlanHtml.includes(clientLabel('subscriptions.noPlan')) &&
+      clientNoPlanHtml.includes(clientLabel('clientSubscriptionEdit.reasons.plan_missing')) &&
+      !clientNoPlanHtml.includes(
+        clientLabel('clientSubscriptionEdit.reasons.plan_not_supported'),
+      ) &&
+      clientNoPlanHtml.includes(clientLabel('clientSubscriptionEdit.edit')) &&
+      !clientNoPlanHtml.includes('ant-select') &&
+      !clientNoPlanHtml.includes('ant-input') &&
+      clientNoPlanHtml.includes('type="checkbox"') &&
+      !clientNoPlanHtml.includes(clientLabel('clientSubscriptionEdit.generatePlaylist')) &&
+      !/\b(Add|Remove|Clear|Regenerate|Delete|Generate)\b/.test(clientNoPlanHtml),
+    `plan-less settings rendered ${clientNoPlanHtml.length} bytes`,
+  )
+
+  const clientSubscriptionMissingId = 'missing-subscription'
+  const clientSubscriptionMissingText =
+    clientLabel('messages.api.subscription_not_found') || 'Subscription not found'
+  const clientSubscriptionMissingHtml = renderClientRouteWith(
+    `/client/subscriptions/${clientSubscriptionMissingId}`,
+    '/client/subscriptions/:id',
+    failedClientFor(
+      ['clientSubscription', clientSubscriptionMissingId],
+      new ApiError({
+        code: 'subscription_not_found',
+        message: 'Subscription not found',
+        status: 404,
+      }),
+    ),
+    <ClientSubscriptionPage sectionKey="clientNav.items.clientSubscriptions" />,
+  )
+  check(
+    'the client settings page keeps its visible title and back link on a missing subscription',
+    clientSubscriptionMissingHtml.includes(clientLabel('clientSubscriptions.detailTitle')) &&
+      clientSubscriptionMissingHtml.includes('ant-alert') &&
+      clientSubscriptionMissingHtml.includes(clientSubscriptionMissingText) &&
+      clientSubscriptionMissingHtml.includes('href="/client/subscriptions"') &&
+      !clientSubscriptionMissingHtml.includes('ant-skeleton'),
+    `missing subscription rendered ${clientSubscriptionMissingHtml.length} bytes: ${clientSubscriptionMissingText}`,
+  )
+
+  // Tariff plans: read-only, name-only sort, no cost, no actions.
+  const clientTariffPlansPageSource = readFileSync('src/pages/client/TariffPlansPage.tsx', 'utf8')
+  const clientTariffPlansHtml = renderClientPending(
+    '/client/tariff-plans',
+    <ClientTariffPlansPage sectionKey="clientNav.items.clientTariffPlans" />,
+  )
+  const clientTariffPlanWidths = clientColWidths(clientTariffPlansHtml)
+  check(
+    'the client tariff plans page draws its visible title, five columns at 1190 and no cost/action/add controls',
+    clientTariffPlansHtml.includes('page-card') &&
+      clientTariffPlansHtml.includes(clientLabel('clientTariffPlans.title')) &&
+      clientTariffPlansHtml.includes(clientLabel('tariffPlans.columns.name')) &&
+      clientTariffPlansHtml.includes(clientLabel('tariffPlans.columns.duration')) &&
+      clientTariffPlansHtml.includes(clientLabel('tariffPlans.columns.services')) &&
+      clientTariffPlansHtml.includes(clientLabel('tariffPlans.columns.connections')) &&
+      clientTariffPlansHtml.includes(clientLabel('tariffPlans.columns.bouquets')) &&
+      !clientTariffPlansHtml.includes(clientLabel('tariffPlans.columns.cost')) &&
+      !clientTariffPlansHtml.includes(clientLabel('tariffPlans.columns.actions')) &&
+      !clientTariffPlansHtml.includes('Add plan') &&
+      !clientTariffPlansHtml.includes('ant-table-selection') &&
+      !clientTariffPlansHtml.includes('type="checkbox"') &&
+      clientTariffPlanWidths.length === 5 &&
+      clientColTotal(clientTariffPlansHtml) === 1190,
+    `columns=${clientTariffPlanWidths.join('+')}=${clientColTotal(clientTariffPlansHtml)}`,
+  )
+  check(
+    'the client tariff plans page sorts by name only, reads the client endpoint and omits cost/group fields',
+    clientTariffPlansPageSource.includes("sortFields: ['name']") &&
+      clientTariffPlansPageSource.includes("sortBy: 'name'") &&
+      clientTariffPlansPageSource.includes('useClientTariffPlans') &&
+      clientTariffPlansPageSource.includes('fluxy.client.tariffPlans.columnWidths') &&
+      !/\b(getTariffPlans|getResellerTariffPlans|useTariffPlans|useResellerTariffPlans|rowSelection|PlusOutlined)\b/.test(
+        clientTariffPlansPageSource,
+      ) &&
+      !/dataIndex:\s*['"]cost['"]|\bkey:\s*['"]cost['"]|\bcost\s*:/.test(
+        stripSourceComments(clientTariffPlansPageSource),
+      ) &&
+      !/\/admin\b|\/reseller\b|hooks\/mutations|useMutation|mutateAsync/.test(
+        stripSourceComments(clientTariffPlansPageSource),
+      ),
+    'name-only sort, client read hook and no cost/group/add/action fields',
+  )
+
+  // Connection logs: one module behind two section keys, keyed by mode, no user column.
+  const clientConnectionLogsPageSource = readFileSync(
+    'src/pages/client/ConnectionLogsPage.tsx',
+    'utf8',
+  )
+  const clientLiveLogsHtml = renderClientPending(
+    '/client/live-connections',
+    <ClientConnectionLogsPage sectionKey="clientNav.items.clientLiveConnections" />,
+  )
+  const clientActivityLogsHtml = renderClientPending(
+    '/client/connection-logs',
+    <ClientConnectionLogsPage sectionKey="clientNav.items.clientConnectionLogs" />,
+  )
+  const clientLiveLogWidths = clientColWidths(clientLiveLogsHtml)
+  const clientActivityLogWidths = clientColWidths(clientActivityLogsHtml)
+  const clientLogHeader = (key) => clientLabel(`connectionLogs.columns.${key}`)
+  const clientNoUserColumn = (html) => !new RegExp(`>${clientLogHeader('user')}</`).test(html)
+
+  check(
+    'the client active connections view draws six columns at 1190 with no user or end column, no range picker and no selector',
+    clientLiveLogsHtml.includes('page-card') &&
+      clientLiveLogsHtml.includes(clientLabel('clientConnectionLogs.titles.live')) &&
+      ['subscription', 'stream', 'network', 'agent', 'startedAt', 'actions'].every((key) =>
+        clientLiveLogsHtml.includes(clientLogHeader(key)),
+      ) &&
+      !clientLiveLogsHtml.includes(clientLogHeader('endedAt')) &&
+      clientNoUserColumn(clientLiveLogsHtml) &&
+      clientLiveLogWidths.length === 6 &&
+      clientColTotal(clientLiveLogsHtml) === 1190 &&
+      !clientLiveLogsHtml.includes('ant-picker-range') &&
+      !clientLiveLogsHtml.includes('ant-select') &&
+      !clientLiveLogsHtml.includes('Clear'),
+    `live columns=${clientLiveLogWidths.join('+')}=${clientColTotal(clientLiveLogsHtml)}`,
+  )
+  check(
+    'the client connection logs activity view draws the end column and duration, no actions column, and the range picker on its own row in the card body',
+    clientActivityLogsHtml.includes('page-card') &&
+      clientActivityLogsHtml.includes(clientLabel('clientConnectionLogs.titles.activity')) &&
+      ['subscription', 'stream', 'network', 'agent', 'startedAt', 'endedAt'].every((key) =>
+        clientActivityLogsHtml.includes(clientLogHeader(key)),
+      ) &&
+      !clientActivityLogsHtml.includes(clientLogHeader('actions')) &&
+      clientNoUserColumn(clientActivityLogsHtml) &&
+      clientActivityLogWidths.length === 6 &&
+      clientColTotal(clientActivityLogsHtml) === 1190 &&
+      clientActivityLogsHtml.includes('ant-picker-range') &&
+      clientActivityLogsHtml.indexOf('ant-card-body') <
+        clientActivityLogsHtml.indexOf('ant-picker-range') &&
+      clientActivityLogsHtml.indexOf('ant-picker-range') <
+        clientActivityLogsHtml.indexOf('ant-table') &&
+      !clientActivityLogsHtml.includes('ant-select') &&
+      !clientActivityLogsHtml.includes('Clear'),
+    `activity columns=${clientActivityLogWidths.join('+')}=${clientColTotal(clientActivityLogsHtml)}; picker@${clientActivityLogsHtml.indexOf('ant-picker-range')}`,
+  )
+  check(
+    'the client connection log reads only the client hook, keeps filters in the address, draws a disabled kill stub via hinted RowActions and has no owner/stream/server selector or clear',
+    clientConnectionLogsPageSource.includes('useClientConnectionLogs') &&
+      clientConnectionLogsPageSource.includes('useSearchParams') &&
+      clientConnectionLogsPageSource.includes('withFilter') &&
+      clientConnectionLogsPageSource.includes('startRangeForMode') &&
+      clientConnectionLogsPageSource.includes('subscriptionId') &&
+      clientConnectionLogsPageSource.includes('clientConnectionLogs.killUnavailable') &&
+      clientConnectionLogsPageSource.includes('disabled: true') &&
+      clientConnectionLogsPageSource.includes('RowActions') &&
+      clientConnectionLogsPageSource.includes('CLIENT_COLUMN_WIDTHS_KEYS') &&
+      clientConnectionLogsPageSource.includes("'clientNav.items.clientLiveConnections'") &&
+      clientConnectionLogsPageSource.includes("'clientNav.items.clientConnectionLogs'") &&
+      !/\b(useResellerConnectionLogs|useConnectionLogs|useResellerSubscriptionOwners|ownerId|streamId|serverId|Select|ClearOutlined)\b/.test(
+        stripSourceComments(clientConnectionLogsPageSource),
+      ) &&
+      !/\/admin\b|\/reseller\b|hooks\/mutations|useMutation|mutateAsync|apiFetch/.test(
+        stripSourceComments(clientConnectionLogsPageSource),
+      ),
+    'client connection log hook, address filters, disabled kill stub via hinted RowActions, no selectors/clear',
+  )
+
+  // Content catalogues: five read-only active pages plus the episodes child.
+  const clientContentVideoStreamsPageSource = readFileSync(
+    'src/pages/client/content/VideoStreamsPage.tsx',
+    'utf8',
+  )
+  const clientContentAudioStreamsPageSource = readFileSync(
+    'src/pages/client/content/AudioStreamsPage.tsx',
+    'utf8',
+  )
+  const clientContentVideoOnDemandPageSource = readFileSync(
+    'src/pages/client/content/VideoOnDemandPage.tsx',
+    'utf8',
+  )
+  const clientContentSeriesPageSource = readFileSync(
+    'src/pages/client/content/SeriesPage.tsx',
+    'utf8',
+  )
+  const clientContentBouquetsPageSource = readFileSync(
+    'src/pages/client/content/BouquetsPage.tsx',
+    'utf8',
+  )
+  const clientSeriesEpisodesPageSource = readFileSync(
+    'src/pages/client/SeriesEpisodesPage.tsx',
+    'utf8',
+  )
+
+  const contentForbiddenUiPattern =
+    /\b(Status|Type|Sources|Source|EPG|Transcode|Archive|Release date|Rating|Add|Edit|Delete|Start|Stop|Restart|Import|Play)\b/
+
+  const clientVideoStreamsHtml = renderClientPending(
+    '/client/video-streams',
+    <ClientContentVideoStreamsPage sectionKey="clientNav.items.clientContentVideoStreams" />,
+  )
+  const clientVideoStreamWidths = clientColWidths(clientVideoStreamsHtml)
+  check(
+    'the client video streams page draws the four minimal columns at 110/90/600/390 with no status/type/source/EPG or write controls',
+    clientVideoStreamsHtml.includes('page-card') &&
+      clientVideoStreamsHtml.includes(clientLabel('clientContent.titles.videoStreams')) &&
+      ['id', 'icon', 'name', 'category'].every((key) =>
+        clientVideoStreamsHtml.includes(clientLabel(`videoStreams.columns.${key}`)),
+      ) &&
+      clientVideoStreamWidths.join(',') === '110,90,600,390' &&
+      !contentForbiddenUiPattern.test(clientVideoStreamsHtml) &&
+      !clientVideoStreamsHtml.includes('ant-table-selection') &&
+      !clientVideoStreamsHtml.includes('type="checkbox"') &&
+      !clientVideoStreamsHtml.includes('ant-select'),
+    `columns=${clientVideoStreamWidths.join('+')}=${clientColTotal(clientVideoStreamsHtml)}`,
+  )
+
+  const clientAudioStreamsHtml = renderClientPending(
+    '/client/audio-streams',
+    <ClientContentAudioStreamsPage sectionKey="clientNav.items.clientContentAudioStreams" />,
+  )
+  const clientAudioStreamWidths = clientColWidths(clientAudioStreamsHtml)
+  check(
+    'the client audio streams page draws the four minimal columns at 110/90/600/390 with no status/type/source/EPG or write controls',
+    clientAudioStreamsHtml.includes('page-card') &&
+      clientAudioStreamsHtml.includes(clientLabel('clientContent.titles.audioStreams')) &&
+      ['id', 'icon', 'name', 'category'].every((key) =>
+        clientAudioStreamsHtml.includes(clientLabel(`audioStreams.columns.${key}`)),
+      ) &&
+      clientAudioStreamWidths.join(',') === '110,90,600,390' &&
+      !contentForbiddenUiPattern.test(clientAudioStreamsHtml) &&
+      !clientAudioStreamsHtml.includes('ant-table-selection') &&
+      !clientAudioStreamsHtml.includes('type="checkbox"') &&
+      !clientAudioStreamsHtml.includes('ant-select'),
+    `columns=${clientAudioStreamWidths.join('+')}=${clientColTotal(clientAudioStreamsHtml)}`,
+  )
+
+  const clientVideoOnDemandHtml = renderClientPending(
+    '/client/video-on-demand',
+    <ClientContentVideoOnDemandPage sectionKey="clientNav.items.clientContentVideoOnDemand" />,
+  )
+  const clientVideoOnDemandWidths = clientColWidths(clientVideoOnDemandHtml)
+  check(
+    'the client on-demand page draws the four minimal columns at 110/100/560/420 with no status/rating/release/play or write controls',
+    clientVideoOnDemandHtml.includes('page-card') &&
+      clientVideoOnDemandHtml.includes(clientLabel('clientContent.titles.videoOnDemand')) &&
+      ['id', 'poster', 'name', 'category'].every((key) =>
+        clientVideoOnDemandHtml.includes(clientLabel(`videoOnDemand.columns.${key}`)),
+      ) &&
+      clientVideoOnDemandWidths.join(',') === '110,100,560,420' &&
+      !contentForbiddenUiPattern.test(clientVideoOnDemandHtml) &&
+      !clientVideoOnDemandHtml.includes('ant-table-selection') &&
+      !clientVideoOnDemandHtml.includes('type="checkbox"') &&
+      !clientVideoOnDemandHtml.includes('ant-select'),
+    `columns=${clientVideoOnDemandWidths.join('+')}=${clientColTotal(clientVideoOnDemandHtml)}`,
+  )
+
+  const clientSeriesHtml = renderClientPending(
+    '/client/series',
+    <ClientContentSeriesPage sectionKey="clientNav.items.clientContentSeries" />,
+  )
+  const clientSeriesWidths = clientColWidths(clientSeriesHtml)
+  check(
+    'the client series page draws four minimal columns plus the Episodes action at 110/100/500/380/100, with no status/counts/release/rating controls',
+    clientSeriesHtml.includes('page-card') &&
+      clientSeriesHtml.includes(clientLabel('clientContent.titles.series')) &&
+      ['id', 'poster', 'name', 'category', 'actions'].every((key) =>
+        clientSeriesHtml.includes(clientLabel(`series.columns.${key}`)),
+      ) &&
+      clientSeriesWidths.join(',') === '110,100,500,380,100' &&
+      !contentForbiddenUiPattern.test(clientSeriesHtml) &&
+      !clientSeriesHtml.includes('ant-table-selection') &&
+      !clientSeriesHtml.includes('type="checkbox"') &&
+      !clientSeriesHtml.includes('ant-select'),
+    `columns=${clientSeriesWidths.join('+')}=${clientColTotal(clientSeriesHtml)}`,
+  )
+  check(
+    'the client series row offers only the Episodes navigation action and no write/play/transcode control',
+    clientContentSeriesPageSource.includes('series.actions.episodes') &&
+      clientContentSeriesPageSource.includes('UnorderedListOutlined') &&
+      clientContentSeriesPageSource.includes('clientSeriesEpisodesPath') &&
+      clientContentSeriesPageSource.includes('fluxy.client.content.series.columnWidths') &&
+      !/\b(RowAction\[\])\s*=\s*\[[\s\S]*?key:\s*'(?!episodes)/.test(
+        clientContentSeriesPageSource,
+      ) &&
+      !/\b(EditOutlined|DeleteOutlined|PlusOutlined|PlayCircleOutlined|StopOutlined|RestartOutlined|ImportOutlined|useDeleteSeries|useBulkSeries)\b/.test(
+        clientContentSeriesPageSource,
+      ),
+    'only the Episodes row action is present',
+  )
+
+  const clientBouquetsHtml = renderClientPending(
+    '/client/bouquets',
+    <ClientContentBouquetsPage sectionKey="clientNav.items.clientContentBouquets" />,
+  )
+  const clientBouquetWidths = clientColWidths(clientBouquetsHtml)
+  check(
+    'the client bouquets page draws the name and four active-only count columns at 350/210/210/210/210, unpaged and with no search or actions',
+    clientBouquetsHtml.includes('page-card') &&
+      clientBouquetsHtml.includes(clientLabel('clientContent.titles.bouquets')) &&
+      ['name', 'videoStreams', 'audioStreams', 'videoOnDemand', 'series'].every((key) =>
+        clientBouquetsHtml.includes(clientLabel(`bouquets.columns.${key}`)),
+      ) &&
+      clientBouquetWidths.join(',') === '350,210,210,210,210' &&
+      !clientBouquetsHtml.includes('ant-pagination') &&
+      !clientBouquetsHtml.includes('ant-input') &&
+      !contentForbiddenUiPattern.test(clientBouquetsHtml) &&
+      !clientBouquetsHtml.includes('ant-table-selection') &&
+      !clientBouquetsHtml.includes('type="checkbox"') &&
+      !clientBouquetsHtml.includes('ant-select'),
+    `columns=${clientBouquetWidths.join('+')}=${clientColTotal(clientBouquetsHtml)}`,
+  )
+
+  const clientSeriesId = '33333333-3333-3333-3333-333333333333'
+  const clientEpisodesQueryParams = {
+    page: 1,
+    pageSize: 20,
+    search: '',
+    sortBy: 'season',
+    sortOrder: 'asc',
+  }
+  const clientEpisodesHtml = renderClientRouteWith(
+    `/client/series/${clientSeriesId}/episodes`,
+    '/client/series/:id/episodes',
+    seededClient([
+      [
+        ['clientSeries', 'detail', clientSeriesId],
+        { id: clientSeriesId, name: 'Probe Series', posterUrl: null, categoryName: 'Drama' },
+      ],
+      [
+        ['clientSeries', clientSeriesId, 'episodes', clientEpisodesQueryParams],
+        {
+          items: [{ id: 'ep-1', seasonNumber: 1, episodeNumber: 1, name: 'Pilot' }],
+          total: 1,
+          page: 1,
+          pageSize: 20,
+        },
+      ],
+    ]),
+    <ClientSeriesEpisodesPage sectionKey="clientNav.items.clientContentSeries" />,
+  )
+  const clientEpisodeWidths = clientColWidths(clientEpisodesHtml)
+  const clientEpisodeChecks = {
+    card: clientEpisodesHtml.includes('page-card'),
+    title: clientEpisodesHtml.includes('Episodes of Probe Series'),
+    back: clientEpisodesHtml.includes('href="/client/series"'),
+    backLabel: clientEpisodesHtml.includes(clientLabel('seriesEpisodes.backToSeries')),
+    headers: ['id', 'season', 'episode', 'name'].every((key) =>
+      clientEpisodesHtml.includes(clientLabel(`seriesEpisodes.columns.${key}`)),
+    ),
+    widths: clientEpisodeWidths.join(',') === '110,120,120,840',
+    noStatus: !clientEpisodesHtml.includes(clientLabel('seriesEpisodes.columns.status')),
+    noType: !clientEpisodesHtml.includes(clientLabel('seriesEpisodes.columns.type')),
+    noPicker: !clientEpisodesHtml.includes('ant-picker'),
+    noSelection: !clientEpisodesHtml.includes('ant-table-selection'),
+    noCheckbox: !clientEpisodesHtml.includes('type="checkbox"'),
+    noForbidden: !contentForbiddenUiPattern.test(clientEpisodesHtml),
+    pilot: clientEpisodesHtml.includes('Pilot'),
+  }
+  check(
+    'the client series episodes child draws the title of the parent, back link, four columns at 110/120/120/840 with name-only search and no filters/actions',
+    Object.values(clientEpisodeChecks).every(Boolean),
+    `columns=${clientEpisodeWidths.join('+')}=${clientColTotal(clientEpisodesHtml)}; checks=${JSON.stringify(clientEpisodeChecks)}`,
+  )
+
+  const clientEpisodesPendingHtml = renderClientRouteWith(
+    `/client/series/${clientSeriesId}/episodes`,
+    '/client/series/:id/episodes',
+    createQueryClient(),
+    <ClientSeriesEpisodesPage sectionKey="clientNav.items.clientContentSeries" />,
+  )
+  check(
+    'the client series episodes page keeps its visible title in the loading state',
+    clientEpisodesPendingHtml.includes('page-card') &&
+      clientEpisodesPendingHtml.includes(clientLabel('clientContent.seriesEpisodes.title')) &&
+      clientEpisodesPendingHtml.includes('ant-skeleton') &&
+      clientEpisodesPendingHtml.includes('href="/client/series"'),
+    `loading episodes rendered ${clientEpisodesPendingHtml.length} bytes`,
+  )
+
+  const missingClientSeriesId = '44444444-4444-4444-4444-444444444444'
+  const clientSeriesNotFoundText =
+    clientLabel('messages.api.series_not_found') || 'Series not found'
+  const clientEpisodesFailedHtml = renderClientRouteWith(
+    `/client/series/${missingClientSeriesId}/episodes`,
+    '/client/series/:id/episodes',
+    failedClientFor(
+      ['clientSeries', 'detail', missingClientSeriesId],
+      new ApiError({ code: 'series_not_found', message: 'Series not found', status: 404 }),
+    ),
+    <ClientSeriesEpisodesPage sectionKey="clientNav.items.clientContentSeries" />,
+  )
+  check(
+    'the client series episodes page keeps its visible title on an inactive or missing series and shows the series_not_found alert under it',
+    clientEpisodesFailedHtml.includes('page-card') &&
+      clientEpisodesFailedHtml.includes(clientLabel('clientContent.seriesEpisodes.title')) &&
+      clientEpisodesFailedHtml.includes('ant-alert') &&
+      clientEpisodesFailedHtml.includes(clientSeriesNotFoundText) &&
+      clientEpisodesFailedHtml.includes('href="/client/series"') &&
+      !clientEpisodesFailedHtml.includes('ant-table'),
+    `missing series rendered ${clientEpisodesFailedHtml.length} bytes: ${clientSeriesNotFoundText}`,
+  )
+
+  // Client content source scan and minimal DTO allowlists.
+  const forbiddenContentFieldPattern =
+    /\.(status|type|activeSource|sources|hasEpg|epg\w*|streamStatus|vodStatus|seriesStatus|episodeStatus|releaseDate|rating|seasons?Count|episodes?Count|play\w*Url|subtitle\w*|image\w*|restream\w*|transcoding\w*|archive\w*|server\w*)\b|['"](status|type|activeSource|sources|hasEpg|epg\w*|streamStatus|vodStatus|seriesStatus|episodeStatus|releaseDate|rating|seasons?Count|episodes?Count|play\w*Url|subtitle\w*|image\w*|restream\w*|transcoding\w*|archive\w*|server\w*)['"]/i
+
+  const clientContentPageExpectations = [
+    [
+      'src/pages/client/content/VideoStreamsPage.tsx',
+      clientContentVideoStreamsPageSource,
+      'useClientVideoStreams',
+      'fluxy.client.content.videoStreams.columnWidths',
+    ],
+    [
+      'src/pages/client/content/AudioStreamsPage.tsx',
+      clientContentAudioStreamsPageSource,
+      'useClientAudioStreams',
+      'fluxy.client.content.audioStreams.columnWidths',
+    ],
+    [
+      'src/pages/client/content/VideoOnDemandPage.tsx',
+      clientContentVideoOnDemandPageSource,
+      'useClientVideoOnDemand',
+      'fluxy.client.content.videoOnDemand.columnWidths',
+    ],
+    [
+      'src/pages/client/content/SeriesPage.tsx',
+      clientContentSeriesPageSource,
+      'useClientSeries',
+      'fluxy.client.content.series.columnWidths',
+    ],
+    [
+      'src/pages/client/content/BouquetsPage.tsx',
+      clientContentBouquetsPageSource,
+      'useClientBouquets',
+      'fluxy.client.content.bouquets.columnWidths',
+    ],
+    [
+      'src/pages/client/SeriesEpisodesPage.tsx',
+      clientSeriesEpisodesPageSource,
+      'useClientSeriesDetail',
+      'fluxy.client.content.seriesEpisodes.columnWidths',
+    ],
+  ]
+  const clientContentSourceProblems = []
+  for (const [file, source, hook, storageKey] of clientContentPageExpectations) {
+    const clean = stripSourceComments(source)
+    if (!source.includes(hook)) clientContentSourceProblems.push(`${file}: missing ${hook}`)
+    if (!source.includes(storageKey)) clientContentSourceProblems.push(`${file}: missing ${storageKey}`)
+    if (!/useClient[A-Z]\w+/.test(clean)) clientContentSourceProblems.push(`${file}: no client read hook`)
+    if (/\/admin\b|\/reseller\b|hooks\/mutations|\buseMutation\b|\bmutateAsync\b|\buseWrite\b|\bapiFetch\b|\browSelection\b/.test(clean)) {
+      clientContentSourceProblems.push(`${file}: forbidden admin/reseller/mutation/selection reference`)
+    }
+    if (forbiddenContentFieldPattern.test(clean)) {
+      clientContentSourceProblems.push(`${file}: forbidden content field`)
+    }
+    if (/content-categories|useClientContentCategories|useResellerContentCategories|useContentCategories/.test(clean)) {
+      clientContentSourceProblems.push(`${file}: content categories reference`)
+    }
+    if (/\/client\/content\b|\/client\/bouquets\/[^'"`]*\/content/.test(clean)) {
+      clientContentSourceProblems.push(`${file}: forbidden content child address`)
+    }
+  }
+  const seriesEpisodesClean = stripSourceComments(clientSeriesEpisodesPageSource)
+  if (
+    !seriesEpisodesClean.includes('useClientEpisodes') ||
+    !seriesEpisodesClean.includes('clientContent.seriesEpisodes.searchLabel') ||
+    !seriesEpisodesClean.includes('clientContent.seriesEpisodes.searchPlaceholder') ||
+    seriesEpisodesClean.includes('labelKey="seriesEpisodes.searchLabel"') ||
+    seriesEpisodesClean.includes('placeholderKey="seriesEpisodes.searchPlaceholder"')
+  ) {
+    clientContentSourceProblems.push(
+      'SeriesEpisodesPage: episodes hook and client name-only search keys',
+    )
+  }
+  if (/useServerTable[\s\S]{0,120}sortFields:\s*\[[^\]]*(seasonNumber|status|type)/.test(seriesEpisodesClean)) {
+    clientContentSourceProblems.push('SeriesEpisodesPage: non-client sort/filter fields')
+  }
+  if (
+    /<Select\b|filterAnySeason|filterAnyStatus|filterAnyType/.test(seriesEpisodesClean)
+  ) {
+    clientContentSourceProblems.push('SeriesEpisodesPage: season/status/type filter control')
+  }
+  check(
+    'the client content pages use only client reads, under fluxy.client.* width keys, with no admin/reseller/mutation/category/status/source/EPG fields in source or titles',
+    clientContentSourceProblems.length === 0 &&
+      !/content-categories|\/client\/content\b/.test(
+        stripSourceComments(clientContentVideoStreamsPageSource),
+      ) &&
+      ['videoStreams', 'audioStreams', 'videoOnDemand', 'series', 'bouquets'].every((key) => {
+        const title = clientLabel(`clientContent.titles.${key}`)
+        return typeof title === 'string' && !contentForbiddenUiPattern.test(title)
+      }) &&
+      !contentForbiddenUiPattern.test(clientLabel('clientContent.seriesEpisodes.title')) &&
+      !contentForbiddenUiPattern.test(clientLabel('clientContent.seriesEpisodes.titleWithName')),
+    clientContentSourceProblems.join('; ') ||
+      'all client content pages use client hooks, client width keys and minimal fields',
+  )
+  check(
+    'the client bouquets page is unpaged with no search, no actions, no content child and no server paging hook',
+    clientContentBouquetsPageSource.includes('useClientBouquets') &&
+      clientContentBouquetsPageSource.includes('pagination={false}') &&
+      clientContentBouquetsPageSource.includes('fluxy.client.content.bouquets.columnWidths') &&
+      !/\b(useServerTable|TableSearch|useSearchParams|RowActions|useResellerBouquets|useBouquets)\b/.test(
+        stripSourceComments(clientContentBouquetsPageSource),
+      ),
+    'bouquets stay unpaged with no search/actions/content child',
+  )
+
+  const clientDtoAllowlistProblems = []
+  const interfaceFieldsOf = (source) => {
+    const clean = stripSourceComments(source)
+    const match = /export interface \w+\s*\{([\s\S]*?)\}/.exec(clean)
+    if (!match) return []
+    return [...match[1].matchAll(/^\s*([A-Za-z_$][\w$]*)\??\s*:/gm)].map((field) => field[1])
+  }
+  const pinClientDto = (file, expected) => {
+    const actual = interfaceFieldsOf(readFileSync(file, 'utf8'))
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      clientDtoAllowlistProblems.push(`${file}: ${actual.join(', ') || 'no fields'}`)
+    }
+  }
+  pinClientDto('src/features/client-dashboard/types/ClientDashboardSnapshot.ts', [
+    'generatedAt',
+    'usableSubscriptions',
+    'activeConnections',
+    'totalSubscriptions',
+    'nearestExpiryAt',
+    'subscriptions',
+    'recentConnections',
+  ])
+  pinClientDto('src/features/client-dashboard/types/ClientDashboardSubscription.ts', [
+    'id',
+    'tariffPlanName',
+    'expireAt',
+    'status',
+    'activeConnectionCount',
+    'maxConnections',
+    'services',
+  ])
+  pinClientDto('src/features/client-dashboard/types/ClientDashboardRecentConnection.ts', [
+    'id',
+    'subscriptionId',
+    'streamKind',
+    'streamTitle',
+    'startedAt',
+    'endedAt',
+  ])
+  pinClientDto('src/features/subscriptions/types/ClientSubscription.ts', [
+    'id',
+    'tariffPlanName',
+    'expireAt',
+    'status',
+    'maxConnections',
+    'activeConnectionCount',
+    'playlistId',
+    'magMac',
+    'enigma2Mac',
+  ])
+  pinClientDto('src/features/subscriptions/types/ClientSubscriptionList.ts', [
+    'items',
+    'total',
+    'page',
+    'pageSize',
+  ])
+  pinClientDto('src/features/subscriptions/types/ClientSubscriptionDetail.ts', [
+    'id',
+    'tariffPlanName',
+    'expireAt',
+    'status',
+    'playlistId',
+    'magMac',
+    'enigma2Mac',
+    'ipWhitelist',
+    'userAgentWhitelist',
+    'preferredServerId',
+    'preferredServerName',
+    'isIspLock',
+    'identifierEditing',
+  ])
+  pinClientDto('src/features/subscriptions/types/ClientSubscriptionUpdate.ts', [
+    'playlistId',
+    'magMac',
+    'enigma2Mac',
+    'ipWhitelist',
+    'userAgentWhitelist',
+    'preferredServerId',
+    'clearPreferredServer',
+    'isIspLock',
+  ])
+  pinClientDto('src/features/servers/types/ClientServerOption.ts', ['id', 'name'])
+  pinClientDto('src/features/subscriptions/types/ClientIdentifierEditCapability.ts', [
+    'editable',
+    'reason',
+  ])
+  pinClientDto('src/features/subscriptions/types/ClientIdentifierEditing.ts', [
+    'playlist',
+    'mag',
+    'enigma2',
+  ])
+  const clientIdentifierReasonSource = stripSourceComments(
+    readFileSync('src/features/subscriptions/types/ClientIdentifierEditReason.ts', 'utf8'),
+  )
+  if (
+    !["'editable'", "'service_absent'", "'plan_missing'", "'plan_not_supported'"].every((reason) =>
+      clientIdentifierReasonSource.includes(reason),
+    )
+  ) {
+    clientDtoAllowlistProblems.push('ClientIdentifierEditReason: missing a server reason')
+  }
+  pinClientDto('src/features/tariff-plans/types/ClientTariffPlan.ts', [
+    'id',
+    'name',
+    'isTrial',
+    'durationValue',
+    'durationUnit',
+    'supportsM3u',
+    'supportsMag',
+    'supportsEnigma2',
+    'outputMpegTs',
+    'outputHls',
+    'maxConnections',
+    'bouquetNames',
+  ])
+  pinClientDto('src/features/tariff-plans/types/ClientTariffPlanList.ts', [
+    'items',
+    'total',
+    'page',
+    'pageSize',
+  ])
+  pinClientDto('src/features/connection-logs/types/ClientConnectionLog.ts', [
+    'id',
+    'subscriptionId',
+    'streamKind',
+    'streamTitle',
+    'serverName',
+    'ip',
+    'userAgent',
+    'countryCode',
+    'isp',
+    'startedAt',
+    'endedAt',
+  ])
+  pinClientDto('src/features/connection-logs/types/ClientConnectionLogList.ts', [
+    'items',
+    'total',
+    'page',
+    'pageSize',
+  ])
+  pinClientDto('src/features/video-streams/types/ClientVideoStream.ts', [
+    'id',
+    'name',
+    'logoUrl',
+    'categoryName',
+  ])
+  pinClientDto('src/features/video-streams/types/ClientVideoStreamList.ts', [
+    'items',
+    'total',
+    'page',
+    'pageSize',
+  ])
+  pinClientDto('src/features/audio-streams/types/ClientAudioStream.ts', [
+    'id',
+    'name',
+    'logoUrl',
+    'categoryName',
+  ])
+  pinClientDto('src/features/audio-streams/types/ClientAudioStreamList.ts', [
+    'items',
+    'total',
+    'page',
+    'pageSize',
+  ])
+  pinClientDto('src/features/video-on-demand/types/ClientVideoOnDemand.ts', [
+    'id',
+    'name',
+    'posterUrl',
+    'categoryName',
+  ])
+  pinClientDto('src/features/video-on-demand/types/ClientVideoOnDemandList.ts', [
+    'items',
+    'total',
+    'page',
+    'pageSize',
+  ])
+  pinClientDto('src/features/series/types/ClientSeries.ts', [
+    'id',
+    'name',
+    'posterUrl',
+    'categoryName',
+  ])
+  pinClientDto('src/features/series/types/ClientSeriesList.ts', [
+    'items',
+    'total',
+    'page',
+    'pageSize',
+  ])
+  pinClientDto('src/features/series/types/ClientEpisode.ts', [
+    'id',
+    'seasonNumber',
+    'episodeNumber',
+    'name',
+  ])
+  pinClientDto('src/features/series/types/ClientEpisodeList.ts', [
+    'items',
+    'total',
+    'page',
+    'pageSize',
+  ])
+  pinClientDto('src/features/bouquets/types/ClientBouquet.ts', [
+    'id',
+    'name',
+    'videoStreamCount',
+    'audioStreamCount',
+    'videoOnDemandCount',
+    'seriesCount',
+  ])
+  pinClientDto('src/features/bouquets/types/ClientBouquetList.ts', ['items'])
+  check(
+    'every client response DTO carries the exact allowlist and none of the forbidden owner/issuer/cost/status/source/EPG fields',
+    clientDtoAllowlistProblems.length === 0,
+    clientDtoAllowlistProblems.join('; ') || 'all client DTO allowlists match',
+  )
+
+  // Client API/hook source scans: client paths only, reads only, no admin/reseller endpoints or mutations.
+  const tailFrom = (source, marker) => {
+    const index = source.indexOf(marker)
+    return index === -1 ? '' : source.slice(index)
+  }
+  const clientApiExpectations = [
+    {
+      file: 'src/features/client-dashboard/api.ts',
+      marker: 'export const getClientDashboard',
+      needles: ["'/client/dashboard'"],
+    },
+    {
+      file: 'src/features/subscriptions/api.ts',
+      marker: 'export const getClientSubscriptions',
+      stopMarker: 'export const generateClientPlaylistId',
+      needles: ['/client/subscriptions?', '/client/subscriptions/${encodeURIComponent(id)}'],
+    },
+    {
+      file: 'src/features/servers/api.ts',
+      marker: 'export const getClientServerOptions',
+      stopMarker: 'export const createServer',
+      needles: ["'/client/servers/options'"],
+      forbid: /\b(timeshiftOnly|latency|hostname|vpnIp|countryCodes|ip|port|status)\b/,
+    },
+    {
+      file: 'src/features/tariff-plans/api.ts',
+      marker: 'export const getClientTariffPlans',
+      needles: ['/client/tariff-plans?'],
+      forbid: /\bcost\b|createdAt|groupId|price/i,
+    },
+    {
+      file: 'src/features/connection-logs/api.ts',
+      marker: 'export const getClientConnectionLogs',
+      needles: ['/client/connection-logs?'],
+      forbid: /\b(ownerId|streamId|serverId)\b/,
+    },
+    {
+      file: 'src/features/video-streams/api.ts',
+      marker: 'export const getClientVideoStreams',
+      needles: ['/client/video-streams?'],
+    },
+    {
+      file: 'src/features/audio-streams/api.ts',
+      marker: 'export const getClientAudioStreams',
+      needles: ['/client/audio-streams?'],
+    },
+    {
+      file: 'src/features/video-on-demand/api.ts',
+      marker: 'export const getClientVideoOnDemand',
+      needles: ['/client/video-on-demand?'],
+    },
+    {
+      file: 'src/features/series/api.ts',
+      marker: 'export const getClientSeries',
+      needles: [
+        '/client/series?',
+        '/client/series/${encodeURIComponent(id)}',
+        '/client/series/${encodeURIComponent(seriesId)}/episodes?',
+      ],
+    },
+    {
+      file: 'src/features/bouquets/api.ts',
+      marker: 'export const getClientBouquets',
+      needles: ["'/client/bouquets'"],
+    },
+  ]
+  const clientApiProblems = []
+  for (const expectation of clientApiExpectations) {
+    let tail = stripSourceComments(tailFrom(readFileSync(expectation.file, 'utf8'), expectation.marker))
+    if (expectation.stopMarker) {
+      const stopAt = tail.indexOf(expectation.stopMarker)
+      if (stopAt === -1) clientApiProblems.push(`${expectation.file}: stop marker missing`)
+      else tail = tail.slice(0, stopAt)
+    }
+    if (tail.length === 0) clientApiProblems.push(`${expectation.file}: marker missing`)
+    for (const needle of expectation.needles) {
+      if (!tail.includes(needle)) clientApiProblems.push(`${expectation.file}: missing ${needle}`)
+    }
+    if (/\/admin\b|\/reseller\b/.test(tail)) clientApiProblems.push(`${expectation.file}: admin/reseller path`)
+    if (/\bapiFetch\b|\bcsrfToken\b|\buseMutation\b|\bmutateAsync\b|\bPATCH\b/.test(tail)) {
+      clientApiProblems.push(`${expectation.file}: mutation surface`)
+    }
+    if (expectation.forbid && expectation.forbid.test(tail)) {
+      clientApiProblems.push(`${expectation.file}: forbidden filter/field`)
+    }
+  }
+
+  const clientSubscriptionApiSource = stripSourceComments(
+    readFileSync('src/features/subscriptions/api.ts', 'utf8'),
+  )
+  const clientMintTailAll = tailFrom(
+    clientSubscriptionApiSource,
+    'export const generateClientPlaylistId',
+  )
+  const clientMintStop = clientMintTailAll.indexOf('export const updateClientSubscription')
+  const clientMintTail = clientMintStop === -1 ? '' : clientMintTailAll.slice(0, clientMintStop)
+  if (clientMintTail.length === 0) {
+    clientApiProblems.push('subscriptions/api.ts: generateClientPlaylistId missing')
+  } else {
+    if (!clientMintTail.includes('/client/subscriptions/playlist-id')) {
+      clientApiProblems.push('subscriptions/api.ts: client mint path missing')
+    }
+    if (!clientMintTail.includes("method: 'POST'")) {
+      clientApiProblems.push('subscriptions/api.ts: client mint is not POST')
+    }
+    if (!clientMintTail.includes('csrfToken') || !clientMintTail.includes('body: {}')) {
+      clientApiProblems.push('subscriptions/api.ts: client mint lacks token/body')
+    }
+    if ((clientMintTail.match(/apiFetch\(/g) ?? []).length !== 1) {
+      clientApiProblems.push('subscriptions/api.ts: expected exactly one client mint apiFetch')
+    }
+    if (/\/admin\b|\/reseller\b/.test(clientMintTail)) {
+      clientApiProblems.push('subscriptions/api.ts: client mint reaches admin/reseller')
+    }
+    if (/\b(PUT|PATCH|DELETE)\b|method:\s*['"](?!POST)/.test(clientMintTail)) {
+      clientApiProblems.push('subscriptions/api.ts: extra client mint method')
+    }
+    if (/\b(useMutation|useWrite|mutateAsync)\b/.test(clientMintTail)) {
+      clientApiProblems.push('subscriptions/api.ts: mint hook in api module')
+    }
+  }
+  const clientWriteTail = tailFrom(clientSubscriptionApiSource, 'export const updateClientSubscription')
+  if (clientWriteTail.length === 0) {
+    clientApiProblems.push('subscriptions/api.ts: updateClientSubscription missing')
+  }
+  if (!clientWriteTail.includes('/client/subscriptions/${encodeURIComponent(id)}')) {
+    clientApiProblems.push('subscriptions/api.ts: client PATCH path missing')
+  }
+  if (!clientWriteTail.includes("method: 'PATCH'")) {
+    clientApiProblems.push('subscriptions/api.ts: client write is not PATCH')
+  }
+  if (!clientWriteTail.includes('csrfToken') || !clientWriteTail.includes('body: patch')) {
+    clientApiProblems.push('subscriptions/api.ts: client PATCH lacks token/body')
+  }
+  if ((clientWriteTail.match(/apiFetch\(/g) ?? []).length !== 1) {
+    clientApiProblems.push('subscriptions/api.ts: expected exactly one client apiFetch')
+  }
+  if (/\/admin\b|\/reseller\b/.test(clientWriteTail)) {
+    clientApiProblems.push('subscriptions/api.ts: client write reaches admin/reseller')
+  }
+  if (/\b(POST|PUT|DELETE)\b|method:\s*['"](?!PATCH)/.test(clientWriteTail)) {
+    clientApiProblems.push('subscriptions/api.ts: extra client write method')
+  }
+  if (/\b(useMutation|useWrite|mutateAsync)\b/.test(clientWriteTail)) {
+    clientApiProblems.push('subscriptions/api.ts: write hook in api module')
+  }
+  const clientHookExpectations = [
+    ['src/features/client-dashboard/hooks/queries.ts', 'export const useClientDashboard', 'useQuery'],
+    ['src/features/subscriptions/hooks/queries.ts', 'export const useClientSubscriptions', 'useQuery'],
+    ['src/features/subscriptions/hooks/queries.ts', 'export const useClientSubscription', 'useQuery'],
+    ['src/features/servers/hooks/queries.ts', 'export const useClientServerOptions', 'useQuery'],
+    ['src/features/tariff-plans/hooks/queries.ts', 'export const useClientTariffPlans', 'useQuery'],
+    ['src/features/connection-logs/hooks/queries.ts', 'export const useClientConnectionLogs', 'useQuery'],
+    ['src/features/video-streams/hooks/queries.ts', 'export const useClientVideoStreams', 'useQuery'],
+    ['src/features/audio-streams/hooks/queries.ts', 'export const useClientAudioStreams', 'useQuery'],
+    ['src/features/video-on-demand/hooks/queries.ts', 'export const useClientVideoOnDemand', 'useQuery'],
+    ['src/features/series/hooks/queries.ts', 'export const useClientSeries', 'useQuery'],
+    ['src/features/series/hooks/queries.ts', 'export const useClientSeriesDetail', 'useQuery'],
+    ['src/features/series/hooks/queries.ts', 'export const useClientEpisodes', 'useQuery'],
+    ['src/features/bouquets/hooks/queries.ts', 'export const useClientBouquets', 'useQuery'],
+  ]
+  for (const [file, marker, needle] of clientHookExpectations) {
+    const tail = stripSourceComments(tailFrom(readFileSync(file, 'utf8'), marker))
+    if (tail.length === 0) clientApiProblems.push(`${file}: hook ${marker} missing`)
+    else if (!tail.includes(needle)) clientApiProblems.push(`${file}: ${marker} is not a query`)
+    if (/\/admin\b|\/reseller\b|\buseMutation\b|\bmutateAsync\b/.test(tail)) {
+      clientApiProblems.push(`${file}: ${marker} reaches admin/reseller or mutation`)
+    }
+  }
+
+  const clientSubscriptionMutationsSource = stripSourceComments(
+    readFileSync('src/features/subscriptions/hooks/mutations.ts', 'utf8'),
+  )
+  const clientMutationExports = [
+    ...clientSubscriptionMutationsSource.matchAll(/export const (use\w*Client\w*) =/g),
+  ].map((match) => match[1])
+  if (clientMutationExports.join(',') !== 'useGenerateClientPlaylistId,useUpdateClientSubscription') {
+    clientApiProblems.push(
+      `subscriptions/hooks/mutations.ts: client mutation hooks = ${clientMutationExports.join(', ') || 'none'}`,
+    )
+  }
+  const clientMintHookTailAll = tailFrom(
+    clientSubscriptionMutationsSource,
+    'export const useGenerateClientPlaylistId',
+  )
+  const clientMintHookStop = clientMintHookTailAll.indexOf('export const useUpdateClientSubscription')
+  const clientMintHookTail =
+    clientMintHookStop === -1 ? '' : clientMintHookTailAll.slice(0, clientMintHookStop)
+  if (
+    !clientMintHookTail.includes('useWrite(generateClientPlaylistId)') ||
+    (clientMintHookTail.match(/useWrite\(/g) ?? []).length !== 1 ||
+    /\/admin\b|\/reseller\b|\buseMutation\b|\bmutateAsync\b/.test(clientMintHookTail)
+  ) {
+    clientApiProblems.push('subscriptions/hooks/mutations.ts: client mint hook is not one useWrite')
+  }
+  const clientMutationTail = tailFrom(
+    clientSubscriptionMutationsSource,
+    'export const useUpdateClientSubscription',
+  )
+  if (
+    !clientMutationTail.includes('useWrite(updateClientSubscription)') ||
+    (clientMutationTail.match(/useWrite\(/g) ?? []).length !== 1 ||
+    /\/admin\b|\/reseller\b|\buseMutation\b|\bmutateAsync\b/.test(clientMutationTail)
+  ) {
+    clientApiProblems.push('subscriptions/hooks/mutations.ts: client mutation hook is not one useWrite')
+  }
+  check(
+    'every client read targets /client, only the client PATCH and playlist mint POST plus their two mutation hooks are client writes, every client query hook is useQuery, and no admin/reseller endpoint or extra mutation exists',
+    clientApiProblems.length === 0,
+    clientApiProblems.join('; ') ||
+      `${clientApiExpectations.length} client API reads, 1 client PATCH + 1 client mint POST and ${clientHookExpectations.length} client query hooks verified`,
+  )
+
+  const clientUiFiles = [
+    'src/pages/client/DashboardPage.tsx',
+    'src/pages/client/SubscriptionsPage.tsx',
+    'src/pages/client/TariffPlansPage.tsx',
+    'src/pages/client/ConnectionLogsPage.tsx',
+    'src/pages/client/SeriesEpisodesPage.tsx',
+    'src/pages/client/content/VideoStreamsPage.tsx',
+    'src/pages/client/content/AudioStreamsPage.tsx',
+    'src/pages/client/content/VideoOnDemandPage.tsx',
+    'src/pages/client/content/SeriesPage.tsx',
+    'src/pages/client/content/BouquetsPage.tsx',
+    'src/features/client-dashboard/api.ts',
+    'src/features/client-dashboard/hooks/queries.ts',
+    'src/features/client-dashboard/expiry.ts',
+    'src/features/client-dashboard/usable.ts',
+    'src/features/client-dashboard/links.ts',
+    'src/features/client-dashboard/separators.ts',
+    'src/features/subscriptions/clientSubscriptionEdit.ts',
+    'src/features/subscriptions/components/ClientServiceStrips.tsx',
+    'src/features/servers/types/ClientServerOption.ts',
+  ]
+  const clientUiProblems = []
+  for (const file of clientUiFiles) {
+    const clean = stripSourceComments(readFileSync(file, 'utf8'))
+    if (/\/admin\b|\/reseller\b|pages\/admin|pages\/reseller|features\/dashboard|reseller-dashboard/.test(clean)) {
+      clientUiProblems.push(`${file}: admin/reseller reference`)
+    }
+    if (/hooks\/mutations|\buseMutation\b|\bmutateAsync\b|\buseWrite\b|\bapiFetch\b|\bcsrfToken\b/.test(clean)) {
+      clientUiProblems.push(`${file}: mutation surface`)
+    }
+    if (/\b(isCountryLock|isStbLock)\b/.test(clean)) {
+      clientUiProblems.push(`${file}: forbidden country/STB lock field`)
+    }
+  }
+  const clientSubscriptionPageSourceRaw = readFileSync(
+    'src/pages/client/SubscriptionPage.tsx',
+    'utf8',
+  )
+  const clientSubscriptionPageSource = stripSourceComments(clientSubscriptionPageSourceRaw)
+  const expectedSubscriptionPageMutations = [
+    'useGenerateClientPlaylistId',
+    'useUpdateClientSubscription',
+  ]
+  const subscriptionPageMutationImport =
+    /(?:^|\n)import \{([^}]*)\} from '\.\.\/\.\.\/features\/subscriptions\/hooks\/mutations'/.exec(
+      clientSubscriptionPageSource,
+    )
+  const importedSubscriptionPageMutations = subscriptionPageMutationImport
+    ? subscriptionPageMutationImport[1]
+        .split(',')
+        .map((name) => name.trim())
+        .filter(Boolean)
+        .sort()
+    : []
+  const subscriptionPageMutationNames = [
+    ...new Set(
+      [
+        ...clientSubscriptionPageSource.matchAll(
+          /\b(use(?:Create|Delete|Patch|Bulk|Prolong|Generate|Update)\w*)/g,
+        ),
+      ]
+        .map((match) => match[1])
+        .sort(),
+    ),
+  ]
+  if (
+    importedSubscriptionPageMutations.join(',') !== expectedSubscriptionPageMutations.join(',') ||
+    (clientSubscriptionPageSource.match(/hooks\/mutations/g) ?? []).length !== 1 ||
+    subscriptionPageMutationNames.join(',') !== expectedSubscriptionPageMutations.join(',') ||
+    (clientSubscriptionPageSource.match(/\.mutateAsync\(/g) ?? []).length !== 2
+  ) {
+    clientUiProblems.push(
+      `SubscriptionPage.tsx: client mutations = ${subscriptionPageMutationNames.join(', ') || 'none'}`,
+    )
+  }
+  if (
+    /\/admin\b|\/reseller\b|pages\/admin|pages\/reseller|features\/dashboard|reseller-dashboard/.test(
+      clientSubscriptionPageSource,
+    ) ||
+    /\b(useMutation|useWrite|apiFetch|csrfToken)\b/.test(clientSubscriptionPageSource) ||
+    /\b(Add|Remove|Clear|Regenerate|Delete|Prolong|Block|Bulk|Create)\b/.test(
+      clientSubscriptionPageSource,
+    ) ||
+    /\b(isCountryLock|isStbLock)\b/.test(clientSubscriptionPageSource) ||
+    /name="playlistId"/.test(clientSubscriptionPageSource) ||
+    clientSubscriptionPageSource.includes('playlistPlaceholder') ||
+    clientSubscriptionPageSource.includes('PLAYLIST_ID_LENGTH') ||
+    !clientSubscriptionPageSource.includes('useClientServerOptions') ||
+    !clientSubscriptionPageSource.includes('clientSubscriptionEdit.generatePlaylist')
+  ) {
+    clientUiProblems.push('SubscriptionPage.tsx: forbidden admin/reseller/control/mutation surface')
+  }
+  check(
+    'the client pages and client-dashboard feature import no admin/reseller modules or API paths, the settings page uses only the client PATCH + playlist mint hooks, no manual playlist input and no country/STB locks, and every other client UI file stays read-only',
+    clientUiProblems.length === 0,
+    clientUiProblems.join('; ') ||
+      `${clientUiFiles.length} read-only client UI/feature files plus the settings PATCH + mint page clean`,
   )
 
   console.log(

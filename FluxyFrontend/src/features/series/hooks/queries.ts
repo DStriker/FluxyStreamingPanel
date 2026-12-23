@@ -1,6 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import {
   ALL_SERIES_PAGE_SIZE,
+  getClientEpisodes,
+  getClientSeries,
+  getClientSeriesDetail,
   getEpisodeDetail,
   getEpisodeTranscodeFormats,
   getEpisodes,
@@ -11,6 +14,8 @@ import {
   getSeriesDetail,
 } from '../api'
 import type {
+  ClientEpisodeSortField,
+  ClientSeriesSortField,
   EpisodeSortField,
   EpisodeSortOrder,
   SeriesSortField,
@@ -146,4 +151,44 @@ export const useResellerEpisodes = (
     queryFn: ({ signal }) =>
       getResellerEpisodes({ seriesId: detailId(seriesId), ...params, signal }),
     enabled: seriesId !== undefined,
+  })
+
+/** One page of the active series catalogue for the client, under its own key. */
+export const useClientSeries = (params: {
+  page: number
+  pageSize: number
+  search?: string
+  sortBy: ClientSeriesSortField
+  sortOrder: SeriesSortOrder
+}) =>
+  useQuery({
+    queryKey: ['clientSeries', params],
+    queryFn: ({ signal }) => getClientSeries({ ...params, signal }),
+  })
+
+/** One active series for the client detail / episodes heading. */
+export const useClientSeriesDetail = (id: string | undefined) =>
+  useQuery({
+    queryKey: ['clientSeries', 'detail', id],
+    queryFn: ({ signal }) => getClientSeriesDetail(detailId(id), signal),
+    enabled: id !== undefined,
+  })
+
+/** One page of active episodes of one active series for the client. */
+export const useClientEpisodes = (
+  seriesId: string | undefined,
+  params: {
+    page: number
+    pageSize: number
+    search?: string
+    sortBy: ClientEpisodeSortField
+    sortOrder: EpisodeSortOrder
+  },
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: ['clientSeries', seriesId, 'episodes', params],
+    queryFn: ({ signal }) =>
+      getClientEpisodes({ seriesId: detailId(seriesId), ...params, signal }),
+    enabled: seriesId !== undefined && enabled,
   })

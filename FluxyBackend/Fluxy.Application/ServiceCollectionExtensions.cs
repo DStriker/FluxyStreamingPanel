@@ -214,6 +214,17 @@ namespace Fluxy.Application
             // whole rather than about any single subscription row.
             services.AddScoped<IResellerDashboardService, ResellerDashboardService>();
 
+            // The client cabinet's reads: the account's own dashboard, subscriptions, sellable
+            // plans, logs and the active catalogue. Each is scoped because it reads through the
+            // request's repositories, and each narrows its own read to the token subject or to
+            // the active side of the catalogue so no caller can widen it.
+            services.AddScoped<IClientDashboardService, ClientDashboardService>();
+            services.AddScoped<IClientSubscriptionService, ClientSubscriptionService>();
+            services.AddScoped<IClientTariffPlanService, ClientTariffPlanService>();
+            services.AddScoped<IClientSeriesService, ClientSeriesService>();
+            services.AddScoped<IClientEpisodeService, ClientEpisodeService>();
+            services.AddScoped<IClientBouquetService, ClientBouquetService>();
+
             // The audit trail of reseller credit: read, plus the one whole-table clear. Entries
             // are written by the account service in the same save as the balance they explain, so
             // this service has no write path at all - only a reader and the wipe.

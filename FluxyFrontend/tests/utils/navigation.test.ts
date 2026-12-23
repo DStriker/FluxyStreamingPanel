@@ -13,7 +13,7 @@ import { groupKeyForPath, menuItemPath, menuPath } from '../../src/utils/navigat
 describe('menuPath', () => {
   it('builds a section address under the role area', () => {
     expect(menuPath('Admin', 'users')).toBe('/admin/users')
-    expect(menuPath('Client', 'orders')).toBe('/client/orders')
+    expect(menuPath('Client', 'subscriptions')).toBe('/client/subscriptions')
     expect(menuPath('Reseller', 'sessions/active')).toBe('/reseller/sessions/active')
   })
 
@@ -35,6 +35,19 @@ describe('menuItemPath', () => {
     expect(menuItemPath('Reseller', 'contentVideoOnDemand')).toBe('/reseller/video-on-demand')
     expect(menuItemPath('Reseller', 'contentSeries')).toBe('/reseller/series')
     expect(menuItemPath('Reseller', 'contentBouquets')).toBe('/reseller/bouquets')
+  })
+
+  it('opens each of the client pages at its own address', () => {
+    expect(menuItemPath('Client', 'clientSubscriptions')).toBe('/client/subscriptions')
+    expect(menuItemPath('Client', 'clientTariffPlans')).toBe('/client/tariff-plans')
+    expect(menuItemPath('Client', 'clientLiveConnections')).toBe('/client/live-connections')
+    expect(menuItemPath('Client', 'clientConnectionLogs')).toBe('/client/connection-logs')
+    expect(menuItemPath('Client', 'clientContentVideoStreams')).toBe('/client/video-streams')
+    expect(menuItemPath('Client', 'clientContentAudioStreams')).toBe('/client/audio-streams')
+    expect(menuItemPath('Client', 'clientContentVideoOnDemand')).toBe('/client/video-on-demand')
+    expect(menuItemPath('Client', 'clientContentSeries')).toBe('/client/series')
+    expect(menuItemPath('Client', 'clientContentBouquets')).toBe('/client/bouquets')
+    expect(menuItemPath('Client', 'orders')).toBeNull()
   })
 
   it('answers null when the role has no such item', () => {
@@ -84,6 +97,23 @@ describe('groupKeyForPath', () => {
 
   it('answers null for a path no category covers', () => {
     expect(groupKeyForPath('Admin', '/admin/unknown')).toBeNull()
+  })
+
+  it('files the client subscriptions, content and child routes under their groups', () => {
+    expect(groupKeyForPath('Client', '/client/index')).toBe('overview')
+    expect(groupKeyForPath('Client', '/client/subscriptions')).toBe('subscriptions')
+    expect(groupKeyForPath('Client', '/client/subscriptions/8f3c1e2a')).toBe('subscriptions')
+    expect(groupKeyForPath('Client', '/client/tariff-plans')).toBe('subscriptions')
+    expect(groupKeyForPath('Client', '/client/live-connections')).toBe('subscriptions')
+    expect(groupKeyForPath('Client', '/client/connection-logs')).toBe('subscriptions')
+    expect(groupKeyForPath('Client', '/client/video-streams')).toBe('content')
+    expect(groupKeyForPath('Client', '/client/audio-streams')).toBe('content')
+    expect(groupKeyForPath('Client', '/client/video-on-demand')).toBe('content')
+    expect(groupKeyForPath('Client', '/client/series')).toBe('content')
+    expect(groupKeyForPath('Client', '/client/series/8f3c1e2a/episodes')).toBe('content')
+    expect(groupKeyForPath('Client', '/client/bouquets')).toBe('content')
+    expect(groupKeyForPath('Client', '/client/content')).toBeNull()
+    expect(groupKeyForPath('Client', '/client/orders')).toBeNull()
   })
 
   it('files the five reseller content pages and their child routes under content', () => {

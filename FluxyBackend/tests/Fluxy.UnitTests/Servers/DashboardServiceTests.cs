@@ -425,6 +425,18 @@ namespace Fluxy.UnitTests.Servers
 
             public Task<int> CountAsync(CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
+
+            public Task<int> CountLiveForOwnerAsync(
+                Guid ownerId,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<IReadOnlyList<Fluxy.Core.Subscriptions.ReadModels.ClientRecentConnectionItem>>
+                ReadRecentForOwnerAsync(
+                    Guid ownerId,
+                    int limit,
+                    CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
         }
 
         private sealed class FakeSubscriptions : ISubscriptionRepository

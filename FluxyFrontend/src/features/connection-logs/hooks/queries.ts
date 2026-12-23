@@ -1,6 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { getConnectionLogs, getResellerConnectionLogs } from '../api'
-import type { ConnectionLogQuery } from '../api'
+import {
+  getClientConnectionLogs,
+  getConnectionLogs,
+  getResellerConnectionLogs,
+} from '../api'
+import type { ClientConnectionLogQuery, ConnectionLogQuery } from '../api'
 
 /**
  * The connection log's two reads: the admin's page of it, and the reseller's own.
@@ -27,4 +31,11 @@ export const useResellerConnectionLogs = (params: ConnectionLogQuery) =>
   useQuery({
     queryKey: ['resellerConnectionLogs', params],
     queryFn: ({ signal }) => getResellerConnectionLogs({ ...params, signal }),
+  })
+
+/** One page of the caller's own connections as a client, under its own key. */
+export const useClientConnectionLogs = (params: ClientConnectionLogQuery) =>
+  useQuery({
+    queryKey: ['clientConnectionLogs', params],
+    queryFn: ({ signal }) => getClientConnectionLogs({ ...params, signal }),
   })

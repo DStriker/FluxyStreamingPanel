@@ -3,6 +3,9 @@ using Fluxy.Core.Content.Enums;
 using Fluxy.Core.Content.Models;
 using Fluxy.Core.Content.ReadModels;
 using Fluxy.Core.Content.Repositories;
+using Fluxy.Core.Series.Enums;
+using Fluxy.Core.Streams.Enums;
+using Fluxy.Core.Vod.Enums;
 using Fluxy.DataAccess.Context;
 using Fluxy.DataAccess.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -72,6 +75,87 @@ namespace Fluxy.DataAccess.Repositories
                     Id = bouquet.Id,
                     Name = bouquet.Name,
                     SortOrder = bouquet.SortOrder,
+                    VideoStreamCount = videoCounts.GetValueOrDefault(bouquet.Id),
+                    AudioStreamCount = audioCounts.GetValueOrDefault(bouquet.Id),
+                    VideoOnDemandCount = vodCounts.GetValueOrDefault(bouquet.Id),
+                    SeriesCount = seriesCounts.GetValueOrDefault(bouquet.Id)
+                })
+                .ToList();
+        }
+
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<ClientBouquetItem>> GetActiveAllAsync(
+            CancellationToken cancellationToken = default)
+        {
+            var bouquets = await _context.Bouquets
+                .AsNoTracking()
+                .OrderBy(entry => entry.SortOrder)
+                .ThenBy(entry => entry.CreatedAt)
+                .ThenBy(entry => entry.Id)
+                .Select(entry => new { entry.Id, entry.Name })
+                .ToListAsync(cancellationToken);
+
+            if (bouquets.Count == 0)
+            {
+                return [];
+            }
+
+            // One grouped read per kind, each joined to its content table filtered to the active
+            // state: an inactive member row is still in the bouquet, but it is not offered to a
+            // client and is not counted in the package's size.
+            var videoCounts = await _context.BouquetVideoStreams
+                .AsNoTracking()
+                .Join(
+                    _context.VideoStreams.AsNoTracking()
+                        .Where(stream => stream.Status == VideoStreamStatus.Running),
+                    row => row.VideoStreamId,
+                    content => content.Id,
+                    (row, _) => row.BouquetId)
+                .GroupBy(bouquetId => bouquetId)
+                .Select(group => new { BouquetId = group.Key, Count = group.Count() })
+                .ToDictionaryAsync(entry => entry.BouquetId, entry => entry.Count, cancellationToken);
+
+            var audioCounts = await _context.BouquetAudioStreams
+                .AsNoTracking()
+                .Join(
+                    _context.AudioStreams.AsNoTracking()
+                        .Where(stream => stream.Status == AudioStreamStatus.Running),
+                    row => row.AudioStreamId,
+                    content => content.Id,
+                    (row, _) => row.BouquetId)
+                .GroupBy(bouquetId => bouquetId)
+                .Select(group => new { BouquetId = group.Key, Count = group.Count() })
+                .ToDictionaryAsync(entry => entry.BouquetId, entry => entry.Count, cancellationToken);
+
+            var vodCounts = await _context.BouquetVodItems
+                .AsNoTracking()
+                .Join(
+                    _context.VodItems.AsNoTracking()
+                        .Where(item => item.Status == VodStatus.Active),
+                    row => row.VodItemId,
+                    content => content.Id,
+                    (row, _) => row.BouquetId)
+                .GroupBy(bouquetId => bouquetId)
+                .Select(group => new { BouquetId = group.Key, Count = group.Count() })
+                .ToDictionaryAsync(entry => entry.BouquetId, entry => entry.Count, cancellationToken);
+
+            var seriesCounts = await _context.BouquetSeries
+                .AsNoTracking()
+                .Join(
+                    _context.Series.AsNoTracking()
+                        .Where(series => series.Status == SeriesStatus.Active),
+                    row => row.SeriesId,
+                    content => content.Id,
+                    (row, _) => row.BouquetId)
+                .GroupBy(bouquetId => bouquetId)
+                .Select(group => new { BouquetId = group.Key, Count = group.Count() })
+                .ToDictionaryAsync(entry => entry.BouquetId, entry => entry.Count, cancellationToken);
+
+            return bouquets
+                .Select(bouquet => new ClientBouquetItem
+                {
+                    Id = bouquet.Id,
+                    Name = bouquet.Name,
                     VideoStreamCount = videoCounts.GetValueOrDefault(bouquet.Id),
                     AudioStreamCount = audioCounts.GetValueOrDefault(bouquet.Id),
                     VideoOnDemandCount = vodCounts.GetValueOrDefault(bouquet.Id),

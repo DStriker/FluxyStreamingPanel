@@ -30,6 +30,19 @@ namespace Fluxy.Core.Series.Repositories
         Task<SeriesDetail?> GetAsync(Guid id, CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Reads one active series as the client catalogue's safe detail view.
+        /// </summary>
+        /// <param name="id">Identifier of the series.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>
+        /// The safe view for an active series, or null for a missing row and for an inactive
+        /// one - the two are deliberately indistinguishable.
+        /// </returns>
+        Task<ClientSeriesItem?> GetActiveAsync(
+            Guid id,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Finds one series for a change, with the row left tracked. There are no child lists
         /// to load: the cast and the genres are columns on the row.
         /// </summary>

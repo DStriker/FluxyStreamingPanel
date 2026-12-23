@@ -356,6 +356,10 @@ namespace Fluxy.UnitTests.Streams
                 CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
 
+            public Task<IReadOnlyList<Fluxy.Core.Content.ReadModels.ClientBouquetItem>> GetActiveAllAsync(
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
             public Task<IReadOnlyList<Bouquet>> GetTrackedAsync(
                 CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();

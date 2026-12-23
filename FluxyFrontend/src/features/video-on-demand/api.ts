@@ -2,6 +2,7 @@ import { apiFetch, apiGet } from '../../utils/http'
 import { apiUrl } from '../../utils/url'
 import type { BulkOperationResponse, MessageResponse } from '../../types'
 import type {
+  ClientVideoOnDemandList,
   VideoOnDemandDetail,
   VideoOnDemandImportResponse,
   VideoOnDemandList,
@@ -408,4 +409,39 @@ export const getResellerVideoOnDemand = ({
     `/reseller/video-on-demand?${query.toString()}`,
     signal,
   )
+}
+
+/*
+ * The client catalogue's read of the active on-demand items: `GET /client/video-on-demand`.
+ * Read-only, active rows only, name-or-category sort only.
+ */
+
+export type ClientVideoOnDemandSortField = 'name' | 'category'
+
+/** One page of the active on-demand catalogue: `GET /client/video-on-demand`. */
+export const getClientVideoOnDemand = ({
+  page,
+  pageSize,
+  search,
+  sortBy,
+  sortOrder,
+  signal,
+}: {
+  page: number
+  pageSize: number
+  search?: string
+  sortBy: ClientVideoOnDemandSortField
+  sortOrder: VideoOnDemandSortOrder
+  signal?: AbortSignal
+}): Promise<ClientVideoOnDemandList> => {
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+
+  return apiGet<ClientVideoOnDemandList>(`/client/video-on-demand?${query.toString()}`, signal)
 }

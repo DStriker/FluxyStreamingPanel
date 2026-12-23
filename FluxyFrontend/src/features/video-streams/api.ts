@@ -1,6 +1,7 @@
 import { apiFetch, apiGet } from '../../utils/http'
 import type { BulkOperationResponse, MessageResponse } from '../../types'
 import type {
+  ClientVideoStreamList,
   ResellerVideoStreamList,
   VideoStreamDetail,
   VideoStreamImportResponse,
@@ -582,4 +583,39 @@ export const getResellerVideoStreams = ({
     `/reseller/video-streams?${query.toString()}`,
     signal,
   )
+}
+
+/*
+ * The client catalogue's read of the active video streams: `GET /client/video-streams`.
+ * Read-only, active rows only, name-or-category sort only.
+ */
+
+export type ClientVideoStreamSortField = 'name' | 'category'
+
+/** One page of the active video streams catalogue: `GET /client/video-streams`. */
+export const getClientVideoStreams = ({
+  page,
+  pageSize,
+  search,
+  sortBy,
+  sortOrder,
+  signal,
+}: {
+  page: number
+  pageSize: number
+  search?: string
+  sortBy: ClientVideoStreamSortField
+  sortOrder: VideoStreamSortOrder
+  signal?: AbortSignal
+}): Promise<ClientVideoStreamList> => {
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+
+  return apiGet<ClientVideoStreamList>(`/client/video-streams?${query.toString()}`, signal)
 }

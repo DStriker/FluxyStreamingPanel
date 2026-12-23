@@ -1,5 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { getBouquetContent, getBouquets, getResellerBouquetContent, getResellerBouquets } from '../api'
+import {
+  getBouquetContent,
+  getBouquets,
+  getClientBouquets,
+  getResellerBouquetContent,
+  getResellerBouquets,
+} from '../api'
 import type { ContentTypeParam } from '../api'
 
 /**
@@ -52,4 +58,11 @@ export const useResellerBouquetContent = (
     queryKey: ['resellerBouquetContent', id, type],
     queryFn: ({ signal }) => getResellerBouquetContent({ id, type, signal }),
     enabled: enabled && id.length > 0,
+  })
+
+/** Every bouquet with active-only counts for the client catalogue, under its own key. */
+export const useClientBouquets = () =>
+  useQuery({
+    queryKey: ['clientBouquets'],
+    queryFn: ({ signal }) => getClientBouquets({ signal }),
   })

@@ -5,6 +5,8 @@
  */
 export type { ResellerVideoStream } from './ResellerVideoStream'
 export type { ResellerVideoStreamList } from './ResellerVideoStreamList'
+export type { ClientVideoStream } from './ClientVideoStream'
+export type { ClientVideoStreamList } from './ClientVideoStreamList'
 export type { VideoStream } from './VideoStream'
 export type { VideoStreamDetail } from './VideoStreamDetail'
 export type { VideoStreamImportProblem } from './VideoStreamImportProblem'

@@ -1,4 +1,128 @@
 const en = {
+  clientNav: {
+    items: {
+      clientSubscriptions: 'Subscriptions',
+      clientTariffPlans: 'Tariff plans',
+      clientLiveConnections: 'Active connections',
+      clientConnectionLogs: 'Connection logs',
+      clientContentVideoStreams: 'Video streams',
+      clientContentAudioStreams: 'Audio streams',
+      clientContentVideoOnDemand: 'On demand',
+      clientContentSeries: 'Series',
+      clientContentBouquets: 'Bouquets',
+    },
+  },
+  clientDashboard: {
+    title: 'Home',
+    updatedAt: 'Updated at {{time}}',
+    pauseRefresh: 'Pause auto refresh',
+    resumeRefresh: 'Resume auto refresh',
+    autoRefreshHint: 'Refreshes every {{seconds}} seconds',
+    kpis: {
+      usableSubscriptions: 'Usable subscriptions',
+      activeConnections: 'Active connections',
+      nearestExpiry: 'Nearest expiry',
+      noExpiry: 'No upcoming expiry',
+      totalSubscriptions: 'Total subscriptions',
+    },
+    subscriptions: {
+      title: 'Usable subscriptions',
+      empty: 'No usable subscriptions yet.',
+      settings: 'Settings',
+      logs: 'Logs',
+    },
+    recent: {
+      title: 'Recent connections',
+      empty: 'No connections yet.',
+    },
+    readFailed: 'The dashboard could not be read.',
+    retry: 'Retry',
+    stale: 'Showing the values from {{time}}: the latest refresh failed.',
+    supportLink: 'Contact support',
+  },
+  clientSubscriptions: {
+    listTitle: 'Subscriptions',
+    detailTitle: 'Subscription',
+    detailUnavailable: 'The subscription could not be read.',
+    backToList: 'Back to subscriptions',
+    searchLabel: 'Search by playlist id, MAG MAC or Enigma2 MAC',
+    searchPlaceholder: 'Playlist id, MAG MAC or Enigma2 MAC',
+    filterAnyStatus: 'Any status',
+    planLabel: 'Tariff plan',
+    empty: 'No subscriptions yet.',
+    noMatches: 'No subscription matches this filter.',
+    range: '{{from}}-{{to}} of {{total}}',
+    resizeColumn: 'Resize the {{column}} column',
+    resetWidths: 'Reset widths',
+    fields: { status: 'Status' },
+    columns: {
+      plan: 'Subscription',
+      expiry: 'Expires',
+      activeConnections: 'Active connections',
+      connections: 'Max connections',
+      actions: 'Actions',
+    },
+    actions: { settings: 'Settings', logs: 'Logs' },
+    servicesTitle: 'Services',
+    securityTitle: 'Security',
+    securityIpLabel: 'IP/CIDR allowlist',
+    securityUserAgentLabel: 'User-agent allowlist',
+    noRestrictions: 'No restrictions',
+    accessTitle: 'Access',
+    preferredServerTitle: 'Preferred server',
+    preferredServerNone: 'Any server',
+    providerLockTitle: 'Provider lock',
+  },
+  clientSubscriptionEdit: {
+    edit: 'Edit',
+    save: 'Save',
+    cancel: 'Cancel',
+    required: 'Enter a value.',
+    playlistInvalid: 'Use 32 lowercase hexadecimal characters.',
+    macInvalid: 'Use six pairs of hexadecimal digits separated by colons or hyphens.',
+    macPlaceholder: 'AA:BB:CC:DD:EE:FF',
+    generatePlaylist: 'Generate',
+    playlistReplaceTitle: 'Replace the playlist identifier?',
+    playlistReplaceBody:
+      'The old id "{{oldPlaylistId}}" will stop working for every configured device. The new id is "{{newPlaylistId}}".',
+    playlistReplaceOk: 'Replace',
+    ipPlaceholder: '203.0.113.0/24',
+    userAgentPlaceholder: 'Mozilla/5.0',
+    ipInvalid: 'Every entry must be an IP address or a CIDR range.',
+    ipTooMany: 'List at most {{max}} addresses.',
+    userAgentInvalid: 'Every entry must be between 1 and {{maxLength}} characters.',
+    userAgentTooMany: 'List at most {{max}} user agents.',
+    reasons: {
+      editable: 'Editable',
+      service_absent: 'This service is not attached to the subscription.',
+      plan_missing: 'A tariff plan is required before this identifier can be changed.',
+      plan_not_supported: 'The attached tariff plan does not support this service.',
+    },
+  },
+  clientTariffPlans: { title: 'Tariff plans' },
+  clientConnectionLogs: {
+    titles: { live: 'Active connections', activity: 'Connection logs' },
+    killUnavailable: 'Kill active connections (not available yet)',
+  },
+  clientContent: {
+    titles: {
+      videoStreams: 'Video streams',
+      audioStreams: 'Audio streams',
+      videoOnDemand: 'On demand',
+      series: 'Series',
+      bouquets: 'Bouquets',
+    },
+    bouquets: {
+      resizeColumn: 'Resize the {{column}} column',
+      resetWidths: 'Reset widths',
+    },
+    seriesEpisodes: {
+      title: 'Series episodes',
+      titleWithName: 'Episodes of {{name}}',
+      searchLabel: 'Search by name',
+      searchPlaceholder: 'Search by name',
+    },
+  },
   fields: {
     username: 'Username',
     email: 'Email',
@@ -169,7 +293,6 @@ const en = {
       // Named for what it holds rather than for the verb, because "Backups" answers "which page
       // is this" and the card below it repeats the word as its own heading.
       backups: 'Backups',
-      orders: 'Orders',
       // The servers section's two entries, the same add/manage pair every section carries: a
       // server has a form and a table and nothing else.
       serversAdd: 'Add server',
@@ -318,14 +441,8 @@ const en = {
     creditBalance: 'Credit balance',
   },
   dashboard: {
-    greeting: 'Welcome back, {{name}}.',
-    stats: {
-      today: 'Today',
-      week: 'This week',
-      month: 'This month',
-    },
-    // The admin dashboard only. The client and reseller still render `greeting` and `stats`
-    // above from `pages/account/DashboardPage`; nothing here replaces those.
+    // The admin dashboard only. The client and reseller dashboards own their own copy under
+    // `clientDashboard` and `resellerDashboard`; nothing here is shared with them.
     admin: {
       updatedAt: 'Updated at {{time}}',
       pauseRefresh: 'Pause auto refresh',
@@ -465,7 +582,7 @@ const en = {
     // the same card has just disproved.
     noMatches: 'No visits match this search.',
     // The pager's own sentence, which antd would otherwise write in its default locale.
-    range: '{{from}}вЂ“{{to}} of {{total}}',
+    range: '{{from}}–{{to}} of {{total}}',
     current: 'This session',
     searchPlaceholder: 'Search by IP address or user agent',
     // For the screen reader: a placeholder is not a label, and it disappears the moment
@@ -573,7 +690,7 @@ const en = {
     // the table has just disproved.
     noMatches: 'No accounts match this search.',
     // The pager's own sentence, which antd would otherwise write in its default locale.
-    range: '{{from}}вЂ“{{to}} of {{total}}',
+    range: '{{from}}–{{to}} of {{total}}',
     // The handle at the right edge of every column header, which the visitor drags to change
     // the width. `{{column}}` is that column's own name - a separator a screen reader cannot
     // name is a separator it can only find by tabbing into it blindly.
@@ -804,7 +921,7 @@ const en = {
     // filter panel right above the table.
     noMatches: 'No groups match this search.',
     // The pager's own row, which antd would otherwise write in its default language.
-    range: '{{from}}вЂ“{{to}} of {{total}}',
+    range: '{{from}}–{{to}} of {{total}}',
     // The handle at the right edge of each header: it is dragged to change the width.
     // `{{column}}` is the column's own name - a separator a screen reader cannot name is one
     // it can only find by tabbing blindly through six headers.
@@ -924,7 +1041,7 @@ const en = {
     // by the filters right above the table.
     noMatches: 'No visits match this search.',
     // The pager's own sentence, which antd would otherwise write in its default locale.
-    range: '{{from}}вЂ“{{to}} of {{total}}',
+    range: '{{from}}–{{to}} of {{total}}',
     current: 'This session',
     // The row whose session has already been ended or has quietly expired. It stays in the
     // list rather than being dropped: a history is a record of what happened, and a row that
@@ -1161,7 +1278,7 @@ const en = {
     autoRefreshHint: 're-reads the table every {{seconds}} seconds',
     empty: 'No videos yet.',
     noMatches: 'No videos match these filters.',
-    range: '{{from}}вЂ“{{to}} of {{total}}',
+    range: '{{from}}–{{to}} of {{total}}',
     resizeColumn: 'Resize the {{column}} column',
     resetWidths: 'Reset widths',
     // The one action on the table that asks first, because it cannot be undone.
@@ -1270,7 +1387,7 @@ const en = {
     filterAnyStatus: 'Any status',
     empty: 'No series yet.',
     noMatches: 'No series match these filters.',
-    range: '{{from}}вЂ“{{to}} of {{total}}',
+    range: '{{from}}–{{to}} of {{total}}',
     resizeColumn: 'Resize the {{column}} column',
     resetWidths: 'Reset widths',
     deleteConfirmTitle: 'Delete this series?',
@@ -1358,7 +1475,7 @@ const en = {
     searchPlaceholder: 'Search by name or address',
     empty: 'No guide sources yet.',
     noMatches: 'No guide source matches this search.',
-    range: '{{from}}вЂ“{{to}} of {{total}}',
+    range: '{{from}}–{{to}} of {{total}}',
     resizeColumn: 'Resize the {{column}} column',
     resetWidths: 'Reset widths',
     deleteConfirmTitle: 'Delete this guide source?',
@@ -1399,7 +1516,7 @@ const en = {
     searchPlaceholder: 'Search by stream or channel key',
     empty: 'No stream reads its guide from this source.',
     noMatches: 'No channel matches this search.',
-    range: '{{from}}вЂ“{{to}} of {{total}}',
+    range: '{{from}}–{{to}} of {{total}}',
     resizeColumn: 'Resize the {{column}} column',
     resetWidths: 'Reset widths',
   },
@@ -1937,7 +2054,7 @@ const en = {
     seasonOption: 'Season {{season}}',
     empty: 'No episodes yet.',
     noMatches: 'No episodes match these filters.',
-    range: '{{from}}вЂ“{{to}} of {{total}}',
+    range: '{{from}}–{{to}} of {{total}}',
     resizeColumn: 'Resize the {{column}} column',
     resetWidths: 'Reset widths',
     deleteConfirmTitle: 'Delete this episode?',
@@ -2100,7 +2217,7 @@ const en = {
     // reader: the column's own label lives in `columns`, and the handle says what it is
     // resizing rather than what the column is called.
     resizeColumn: 'Resize the {{column}} column',
-    range: '{{from}}вЂ“{{to}} of {{total}}',
+    range: '{{from}}–{{to}} of {{total}}',
     empty: 'No streams yet.',
     noMatches: 'No streams match these filters.',
     // Why the bulk toolbar is greyed for an operator whose group holds no `editStreams`
@@ -2460,7 +2577,7 @@ const en = {
     // reader: the column's own label lives in `columns`, and the handle says what it is
     // resizing rather than what the column is called.
     resizeColumn: 'Resize the {{column}} column',
-    range: '{{from}}вЂ“{{to}} of {{total}}',
+    range: '{{from}}–{{to}} of {{total}}',
     empty: 'No audio streams yet.',
     noMatches: 'No audio streams match these filters.',
     // Why the bulk toolbar is greyed for an operator whose group holds no

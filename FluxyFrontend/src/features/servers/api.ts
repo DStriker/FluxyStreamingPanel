@@ -1,6 +1,6 @@
 import { apiFetch, apiGet } from '../../utils/http'
 import type { MessageResponse } from '../../types'
-import type { Server, ServerList, ServerOption, ServerStatus } from './types'
+import type { ClientServerOption, Server, ServerList, ServerOption, ServerStatus } from './types'
 import { mbpsToKbps } from './serverFields'
 
 /**
@@ -187,6 +187,18 @@ export const getServerOptions = (signal?: AbortSignal): Promise<ServerOption[]> 
  */
 export const getResellerServerOptions = (signal?: AbortSignal): Promise<ServerOption[]> =>
   apiGet<ServerOption[]>('/reseller/servers/options', signal)
+
+/**
+ * Every server as a picker entry for the **client** subscription settings:
+ * `GET /client/servers/options`.
+ *
+ * The client contract is deliberately narrower than the admin/reseller picker - only `{id, name}`,
+ * no timeshift-only, latency, address, port, status or internal flag. Reading a name to choose a
+ * preferred server is part of editing the caller's own subscription, behind the Client role alone.
+ * Read-only by route absence.
+ */
+export const getClientServerOptions = (signal?: AbortSignal): Promise<ClientServerOption[]> =>
+  apiGet<ClientServerOption[]>('/client/servers/options', signal)
 
 /**
  * Creates a server: `POST /admin/servers`, answered with `201` and a `Location`.

@@ -269,6 +269,49 @@ namespace Fluxy.IntegrationTests.Infrastructure
         }
 
         /// <summary>
+        /// Creates a tariff plan through the Core repository with explicit service-support flags,
+        /// so client capability and edit tests can plant supported, unsupported and trial plans.
+        /// </summary>
+        public static async Task<Guid> CreateTariffPlanAsync(
+            IServiceProvider services,
+            string name,
+            bool supportsM3u = true,
+            bool supportsMag = true,
+            bool supportsEnigma2 = true,
+            bool isTrial = false,
+            CancellationToken cancellationToken = default)
+        {
+            var plans = services.GetRequiredService<ITariffPlanRepository>();
+            var unitOfWork = services.GetRequiredService<IUnitOfWork>();
+
+            var id = await plans.AddAsync(
+                new NewTariffPlan
+                {
+                    Name = name,
+                    IsTrial = isTrial,
+                    Cost = 0,
+                    DurationValue = 1,
+                    DurationUnit = TariffPlanDurationUnit.Months,
+                    SupportsM3u = supportsM3u,
+                    SupportsMag = supportsMag,
+                    SupportsEnigma2 = supportsEnigma2,
+                    OutputMpegTs = true,
+                    OutputHls = true,
+                    StrictStbDeviceId = false,
+                    AllowRestream = false,
+                    MaxConnections = 2,
+                    AllowMultipleCountries = true
+                },
+                [BaseUserGroups.Clients],
+                [],
+                cancellationToken);
+
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+
+            return id;
+        }
+
+        /// <summary>
         /// Creates a subscription owned by <paramref name="ownerId"/> and issued by
         /// <paramref name="issuerId"/>, carrying a playlist and no bouquets.
         /// </summary>
@@ -306,7 +349,18 @@ namespace Fluxy.IntegrationTests.Infrastructure
             Guid? preferredServerId = null,
             DateTimeOffset? expireAt = null,
             bool isTrial = false,
-            int? maxConnections = null)
+            int? maxConnections = null,
+            string? enigma2Mac = null,
+            IReadOnlyList<string>? ipWhitelist = null,
+            IReadOnlyList<string>? userAgentWhitelist = null,
+            bool isRestreamer = false,
+            SubscriptionOutputFormat outputFormats = SubscriptionOutputFormat.MpegTs,
+            bool isIspLock = false,
+            bool isCountryLock = false,
+            bool isStbLock = false,
+            Guid? tariffPlanId = null,
+            string? playlistId = null,
+            bool includePlaylist = true)
         {
             var subscriptions = services.GetRequiredService<ISubscriptionRepository>();
             var unitOfWork = services.GetRequiredService<IUnitOfWork>();
@@ -316,12 +370,23 @@ namespace Fluxy.IntegrationTests.Infrastructure
                 {
                     UserId = ownerId,
                     ResellerId = issuerId,
-                    PlaylistId = Convert.ToHexStringLower(Guid.NewGuid().ToByteArray()),
+                    PlaylistId = includePlaylist
+                        ? (playlistId ?? Convert.ToHexStringLower(Guid.NewGuid().ToByteArray()))
+                        : null,
                     ExpireAt = expireAt,
+                    TariffPlanId = tariffPlanId,
                     MaxConnections = maxConnections,
                     IsTrial = isTrial,
                     MagMac = magMac,
+                    Enigma2Mac = enigma2Mac,
                     PreferredServerId = preferredServerId,
+                    IpWhitelist = ipWhitelist ?? [],
+                    UserAgentWhitelist = userAgentWhitelist ?? [],
+                    IsRestreamer = isRestreamer,
+                    OutputFormats = outputFormats,
+                    IsIspLock = isIspLock,
+                    IsCountryLock = isCountryLock,
+                    IsStbLock = isStbLock,
                     BouquetIds = []
                 },
                 [],

@@ -1,6 +1,9 @@
 import { apiFetch, apiGet } from '../../utils/http'
 import type { BulkOperationResponse, MessageResponse } from '../../types'
 import type {
+  ClientEpisodeList,
+  ClientSeries,
+  ClientSeriesList,
   EpisodeDetail,
   EpisodeList,
   EpisodeStatus,
@@ -567,6 +570,82 @@ export const getResellerEpisodes = ({
 
   return apiGet<ResellerEpisodeList>(
     `/reseller/series/${encodeURIComponent(seriesId)}/episodes?${query.toString()}`,
+    signal,
+  )
+}
+
+/*
+ * The client catalogue's reads of the active series and their active episodes. Read-only,
+ * name-or-category series sort, name-only episode search.
+ */
+
+export type ClientSeriesSortField = 'name' | 'category'
+export type ClientEpisodeSortField = 'season' | 'episode' | 'name'
+
+/** One page of the active series catalogue: `GET /client/series`. */
+export const getClientSeries = ({
+  page,
+  pageSize,
+  search,
+  sortBy,
+  sortOrder,
+  signal,
+}: {
+  page: number
+  pageSize: number
+  search?: string
+  sortBy: ClientSeriesSortField
+  sortOrder: SeriesSortOrder
+  signal?: AbortSignal
+}): Promise<ClientSeriesList> => {
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+
+  return apiGet<ClientSeriesList>(`/client/series?${query.toString()}`, signal)
+}
+
+/** One active series as the client catalogue detail reads it: `GET /client/series/{id}`. */
+export const getClientSeriesDetail = (
+  id: string,
+  signal?: AbortSignal,
+): Promise<ClientSeries> =>
+  apiGet<ClientSeries>(`/client/series/${encodeURIComponent(id)}`, signal)
+
+/** One page of active episodes of one active series: `GET /client/series/{seriesId}/episodes`. */
+export const getClientEpisodes = ({
+  seriesId,
+  page,
+  pageSize,
+  search,
+  sortBy,
+  sortOrder,
+  signal,
+}: {
+  seriesId: string
+  page: number
+  pageSize: number
+  search?: string
+  sortBy: ClientEpisodeSortField
+  sortOrder: EpisodeSortOrder
+  signal?: AbortSignal
+}): Promise<ClientEpisodeList> => {
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+
+  return apiGet<ClientEpisodeList>(
+    `/client/series/${encodeURIComponent(seriesId)}/episodes?${query.toString()}`,
     signal,
   )
 }

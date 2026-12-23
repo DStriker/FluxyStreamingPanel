@@ -1,6 +1,7 @@
 import { apiFetch, apiGet } from '../../utils/http'
 import type { BulkOperationResponse, MessageResponse } from '../../types'
 import type {
+  ClientAudioStreamList,
   ResellerAudioStreamList,
   AudioStreamDetail,
   AudioStreamImportResponse,
@@ -496,4 +497,39 @@ export const getResellerAudioStreams = ({
     `/reseller/audio-streams?${query.toString()}`,
     signal,
   )
+}
+
+/*
+ * The client catalogue's read of the active audio streams: `GET /client/audio-streams`.
+ * Read-only, active rows only, name-or-category sort only.
+ */
+
+export type ClientAudioStreamSortField = 'name' | 'category'
+
+/** One page of the active audio streams catalogue: `GET /client/audio-streams`. */
+export const getClientAudioStreams = ({
+  page,
+  pageSize,
+  search,
+  sortBy,
+  sortOrder,
+  signal,
+}: {
+  page: number
+  pageSize: number
+  search?: string
+  sortBy: ClientAudioStreamSortField
+  sortOrder: AudioStreamSortOrder
+  signal?: AbortSignal
+}): Promise<ClientAudioStreamList> => {
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+
+  return apiGet<ClientAudioStreamList>(`/client/audio-streams?${query.toString()}`, signal)
 }

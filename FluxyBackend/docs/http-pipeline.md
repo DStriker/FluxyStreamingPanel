@@ -88,14 +88,14 @@ Verified both branches against a running instance: with `CORS_ENABLED` set in `.
 
 The two halves of the switch have to agree, which is why they are one method each rather than a call in `Program.cs`: `UseCors` for a policy that was never registered **throws at startup**. `AddFrontendCors` skips registering and `UseFrontendCors` skips asking, both reading the same key.
 
-### A production reverse proxy must hold two SPA/API prefixes, both split on `Accept`
+### A production reverse proxy must hold three SPA/API prefixes, all split on `Accept`
 
-Two top-level route prefixes now name something on **both** sides of one origin: `/admin` (the admin API and the SPA's `/admin/dashboard`, `/admin/users*`, …) and `/reseller` (the reseller API — `GET /reseller/dashboard` — and the SPA's `/reseller/dashboard`). A proxy routes by prefix, so a deployment that serves the page and the API from one origin has to route **both** prefixes by the same rule the Vite dev proxy uses:
+Three top-level route prefixes now name something on **both** sides of one origin: `/admin` (the admin API and the SPA's `/admin/dashboard`, `/admin/users*`, …), `/reseller` (the reseller API — `GET /reseller/dashboard` — and the SPA's `/reseller/dashboard`) and `/client` (the read-only client cabinet API — `GET /client/dashboard`, `/client/subscriptions`, … — and the SPA's `/client/index`, `/client/subscriptions`, `/client/video-streams`, …). A proxy routes by prefix, so a deployment that serves the page and the API from one origin has to route **all three** prefixes by the same rule the Vite dev proxy uses:
 
 - `Accept: text/html` → the SPA document (a browser navigation);
 - anything else (`*/*`, `application/json`, no `Accept`) → this API.
 
-The dev configuration in `FluxyFrontend/vite.config.js` builds its `/admin` and `/reseller` proxy entries from one `backendPaths` list and one `bypass` that makes exactly that split; it is the reference a production proxy reproduces, not a development-only convenience. Get it wrong in either direction and the failure is silent: forward everything to the API and the SPA's area stops loading; answer everything with the SPA shell and `GET /admin/dashboard` / `GET /reseller/dashboard` return HTML with a `200` that the client parses as an empty answer. `/auth` stays a plain pass-through — it has no SPA area under it. The reseller endpoint's own reasoning is in [reseller-dashboard.md](reseller-dashboard.md) (D9); the frontend half is in [`../../FluxyFrontend/docs/api-same-origin.md`](../../FluxyFrontend/docs/api-same-origin.md).
+The dev configuration in `FluxyFrontend/vite.config.js` builds its `/admin`, `/reseller` and `/client` proxy entries from one `backendPaths` list and one `bypass` that makes exactly that split; it is the reference a production proxy reproduces, not a development-only convenience. Get it wrong in either direction and the failure is silent: forward everything to the API and the SPA's area stops loading; answer everything with the SPA shell and `GET /admin/dashboard` / `GET /reseller/dashboard` / `GET /client/dashboard` return HTML with a `200` that the client parses as an empty answer. `/auth` stays a plain pass-through — it has no SPA area under it. The client cabinet's own reasoning is in [client-cabinet.md](client-cabinet.md); the reseller endpoint's is in [reseller-dashboard.md](reseller-dashboard.md) (D9); the frontend half is in [`../../FluxyFrontend/docs/api-same-origin.md`](../../FluxyFrontend/docs/api-same-origin.md).
 
 ### The custom `InvalidModelStateResponseFactory`
 

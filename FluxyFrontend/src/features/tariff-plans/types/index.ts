@@ -12,3 +12,5 @@ export { TARIFF_PLAN_DURATION_UNITS, TRIAL_DURATION_UNITS } from './TariffPlanDu
 export type { ResellerTariffPlan } from './ResellerTariffPlan'
 export type { ResellerTariffPlanList } from './ResellerTariffPlanList'
 export type { ResellerTariffPlanDetail } from './ResellerTariffPlanDetail'
+export type { ClientTariffPlan } from './ClientTariffPlan'
+export type { ClientTariffPlanList } from './ClientTariffPlanList'

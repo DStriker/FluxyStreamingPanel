@@ -5,4 +5,5 @@
 export type { Server } from './Server'
 export type { ServerList } from './ServerList'
 export type { ServerOption } from './ServerOption'
+export type { ClientServerOption } from './ClientServerOption'
 export type { ServerStatus } from './ServerStatus'

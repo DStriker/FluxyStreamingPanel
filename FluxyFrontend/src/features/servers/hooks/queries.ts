@@ -1,5 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { getResellerServerOptions, getServer, getServerOptions, getServers } from '../api'
+import {
+  getClientServerOptions,
+  getResellerServerOptions,
+  getServer,
+  getServerOptions,
+  getServers,
+} from '../api'
 import type { ServerSortField, ServerSortOrder } from '../api'
 import { detailId } from '../../../utils/detailId'
 
@@ -63,4 +69,17 @@ export const useResellerServerOptions = () =>
   useQuery({
     queryKey: ['servers', 'resellerOptions'],
     queryFn: ({ signal }) => getResellerServerOptions(signal),
+  })
+
+/**
+ * Every server as a picker entry, read through the **client** route for the subscription
+ * settings page's preferred-server select.
+ *
+ * Its own endpoint, key and minimal `{id, name}` shape: the admin and reseller options endpoints
+ * refuse a client session, and the client contract exposes no admin-only server fields.
+ */
+export const useClientServerOptions = () =>
+  useQuery({
+    queryKey: ['servers', 'clientOptions'],
+    queryFn: ({ signal }) => getClientServerOptions(signal),
   })

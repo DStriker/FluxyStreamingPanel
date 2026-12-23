@@ -47,10 +47,10 @@ const linkProps = (navigate: (path: string) => void, path: string) => ({
  * installation's totals, one card per server, and the deep links into the screens those
  * numbers describe.
  *
- * This is the **admin** dashboard only. `src/pages/account/DashboardPage.tsx` still serves
- * the client as its placeholder, the reseller has its own `pages/reseller/DashboardPage`, and
- * the pages are deliberately separate: the account placeholder says the area is not built,
- * while this one is a real screen behind the dashboard's three-grant gate.
+ * This is the **admin** dashboard only. The client has `pages/client/DashboardPage`, the
+ * reseller has `pages/reseller/DashboardPage`, and the three pages are deliberately
+ * separate: each reads its own role's endpoint and imports only its own feature, behind its
+ * own gate.
  *
  * ## The six states, none of them conflated
  *

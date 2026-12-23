@@ -21,7 +21,6 @@ import {
   PlaySquareOutlined,
   PlusOutlined,
   SettingOutlined,
-  ShoppingCartOutlined,
   StopOutlined,
   SwapOutlined,
   TableOutlined,
@@ -297,11 +296,11 @@ const contentGroups = (): NavGroup[] =>
  * which is one page inside the prefix rather than the prefix itself.
  *
  * An item without a `page` renders `SectionPage`, the placeholder with its own heading;
- * the dashboard is a real page for each role now - `pages/admin/DashboardPage` for the
- * administrator, `pages/reseller/DashboardPage` for the reseller, and
- * `pages/account/DashboardPage` for the client, which is still the placeholder. That
- * keeps the placeholder honest (it says which section is unfinished) without writing one
- * near-identical file per menu entry.
+ * every dashboard is a real page now - `pages/client/DashboardPage` for the client,
+ * `pages/reseller/DashboardPage` for the reseller, and `pages/admin/DashboardPage` for the
+ * administrator. That keeps the placeholder honest (it says which section is unfinished)
+ * without writing one near-identical file per menu entry. The three dashboards remain
+ * separate files: each reads its own role's endpoint and imports only its own feature.
  *
  * Keyed by the role name exactly as the backend reports it in `me`, so this and
  * `homeForRole` read the same strings.
@@ -318,13 +317,89 @@ export const NAVIGATION: Record<Role, NavGroup[]> = {
           path: '',
           labelKey: 'nav.items.dashboard',
           icon: DashboardOutlined,
-          page: () => import('../pages/account/DashboardPage'),
+          page: () => import('../pages/client/DashboardPage'),
+        },
+      ],
+    },
+    {
+      // The client's own subscriptions area: own rows, the plans available to the account's
+      // group and the two own connection views. It sits immediately after Overview and before
+      // Content, with no add/bulk/owner or issuer entry.
+      key: 'subscriptions',
+      labelKey: 'nav.groups.subscriptions',
+      icon: CreditCardOutlined,
+      items: [
+        {
+          key: 'clientSubscriptions',
+          path: 'subscriptions',
+          labelKey: 'clientNav.items.clientSubscriptions',
+          icon: TableOutlined,
+          page: () => import('../pages/client/SubscriptionsPage'),
         },
         {
-          key: 'orders',
-          path: 'orders',
-          labelKey: 'nav.items.orders',
-          icon: ShoppingCartOutlined,
+          key: 'clientTariffPlans',
+          path: 'tariff-plans',
+          labelKey: 'clientNav.items.clientTariffPlans',
+          icon: TagsOutlined,
+          page: () => import('../pages/client/TariffPlansPage'),
+        },
+        {
+          key: 'clientLiveConnections',
+          path: 'live-connections',
+          labelKey: 'clientNav.items.clientLiveConnections',
+          icon: GlobalOutlined,
+          page: () => import('../pages/client/ConnectionLogsPage'),
+        },
+        {
+          key: 'clientConnectionLogs',
+          path: 'connection-logs',
+          labelKey: 'clientNav.items.clientConnectionLogs',
+          icon: HistoryOutlined,
+          page: () => import('../pages/client/ConnectionLogsPage'),
+        },
+      ],
+    },
+    {
+      // The client's read-only active content catalogue: five pages directly under /client,
+      // no /content/ prefix, and only the series episodes child has no menu item.
+      key: 'content',
+      labelKey: 'nav.groups.content',
+      icon: VideoCameraOutlined,
+      items: [
+        {
+          key: 'clientContentVideoStreams',
+          path: 'video-streams',
+          labelKey: 'clientNav.items.clientContentVideoStreams',
+          icon: VideoCameraOutlined,
+          page: () => import('../pages/client/content/VideoStreamsPage'),
+        },
+        {
+          key: 'clientContentAudioStreams',
+          path: 'audio-streams',
+          labelKey: 'clientNav.items.clientContentAudioStreams',
+          icon: CustomerServiceOutlined,
+          page: () => import('../pages/client/content/AudioStreamsPage'),
+        },
+        {
+          key: 'clientContentVideoOnDemand',
+          path: 'video-on-demand',
+          labelKey: 'clientNav.items.clientContentVideoOnDemand',
+          icon: PlaySquareOutlined,
+          page: () => import('../pages/client/content/VideoOnDemandPage'),
+        },
+        {
+          key: 'clientContentSeries',
+          path: 'series',
+          labelKey: 'clientNav.items.clientContentSeries',
+          icon: UnorderedListOutlined,
+          page: () => import('../pages/client/content/SeriesPage'),
+        },
+        {
+          key: 'clientContentBouquets',
+          path: 'bouquets',
+          labelKey: 'clientNav.items.clientContentBouquets',
+          icon: InboxOutlined,
+          page: () => import('../pages/client/content/BouquetsPage'),
         },
       ],
     },
@@ -585,10 +660,9 @@ export const NAVIGATION: Record<Role, NavGroup[]> = {
           path: '',
           labelKey: 'nav.items.dashboard',
           icon: DashboardOutlined,
-          // The administrator's dashboard is a real screen of its own, unlike the client's
-          // placeholder: it reads `GET /admin/dashboard` and is drawn from
-          // `pages/admin/DashboardPage`. The reseller reaches its own page too, so
-          // `pages/account/DashboardPage` is the Client entry's alone.
+          // The administrator's dashboard is its own screen: it reads `GET /admin/dashboard`
+          // and is drawn from `pages/admin/DashboardPage`. The client and reseller reach
+          // their own pages under `pages/client` and `pages/reseller` respectively.
           page: () => import('../pages/admin/DashboardPage'),
         },
         {

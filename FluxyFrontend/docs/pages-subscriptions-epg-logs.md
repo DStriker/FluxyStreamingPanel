@@ -46,3 +46,80 @@ plan delivers none) — with the same search, paging, sorting (`name`/`cost`/`cr
 ### The absent affordances
 
 Nothing in this area offers what the server refuses: there is **no block-owner**, **no subscription delete**, **no clear-logs**, **no plan or owner change**, and **no MAG-events** action or entry. Each absence matches a route the server does not declare (`405`) or a field its patch contract refuses by name — the screens do not paint a control the request could not honour.
+
+### The client subscriptions, tariff plans and connection logs
+
+`src/pages/client/SubscriptionsPage.tsx` is the client's own subscriptions list. Its rail entry is
+the first item of the `subscriptions` group; it reads `GET /client/subscriptions` through
+`useClientSubscriptions`, shows the plan name (or "no tariff plan") with the status tag, relative
+expiry (absolute timestamp in the tooltip), active connections linking to
+`${area}/live-connections?subscriptionId=...` and the max-connections ceiling, and two row actions:
+Settings (`/client/subscriptions/:id`) and Logs (`${area}/connection-logs?subscriptionId=...`). The
+five columns sum to 1190 under `fluxy.client.subscriptions.columnWidths`; search is playlist/MAC,
+the status filter is any/active/trial/blocked/expired, expiry is the only sortable column and paging
+is server-side. The forced-open subrows reuse `ClientServiceStrips` and draw only the services the
+row carries, read-only — no add, bulk, selection, owner filter, copy, clear, regenerate or delete.
+The wide plan column is ellipsis-squeezable so `ServerTable`'s fit keeps the Actions column visible
+at 1440 with the sidebar open while the stored widths still total 1190.
+
+`src/pages/client/SubscriptionPage.tsx` is the bounded self-service settings child
+(`/client/subscriptions/:id`). Read-only facts remain the plan name (or "no plan"), expiry with
+relative text, status tag, and present service blocks; the title and back link stay visible while
+loading and on missing/failed reads. Each present service block uses the server-authoritative
+`identifierEditing.<service>` capability. The playlist block has no free-form input: it shows the
+current id read-only and, only when editable, a "Сгенерировать"/"Generate" button that calls the
+client mint endpoint (`POST /client/subscriptions/playlist-id`, `useGenerateClientPlaylistId`),
+then opens a confirmation modal naming the old and generated ids and warning the old id stops
+working; confirming PATCHes the generated id and invalidates the detail/list, cancelling leaves
+everything unchanged, and a failed mint or save keeps the old id visible with the error. Disabled
+playlist shows its localized `plan_missing`/`plan_not_supported`/`service_absent` reason with no
+button. MAG/Enigma2 keep an Edit affordance and single-field Save/Cancel form only when editable,
+validating `XX:XX:XX:XX:XX:XX` (colon or hyphen, any case); a disabled one shows its current value
+plus the localized reason and no input. The IP/CIDR and user-agent allowlists are two editable
+tag-select blocks with their own Save/Cancel; an empty array clears, invalid input or server field
+errors stay visible with the values kept, and "No restrictions" is the empty read-only state.
+
+A separate **Access** section holds the preferred-server block and the stored provider-lock block.
+The preferred-server block shows the current `preferredServerName` (or "Any server") read-only and
+an Edit form with a Select filled from `GET /client/servers/options` through
+`useClientServerOptions` (client role, `{id, name}` only - no admin/reseller fetch); clearing the
+Select sends `clearPreferredServer`, choosing another sends `preferredServerId`, and a failed
+options read disables the picker with the server's sentence; Save/Cancel, server field errors and
+detail/list refresh follow the same pattern. The provider-lock block uses the
+admin checkbox wording ("Привязать к одному провайдеру") bound to the stored `isIspLock` flag,
+editable on any own subscription regardless of plan, with explicit Save/Cancel and strict boolean
+PATCH; its read-only branch shows only that checkbox/label - never the admin enforcement hint -
+because it is the admin-parity stored flag, without new runtime enforcement. Country/STB locks
+are not exposed.
+
+Every save uses `useUpdateClientSubscription` (the eight-field client PATCH, built on `useWrite`)
+with a body produced by `clientSubscriptionEdit.ts` containing only changed fields among
+`playlistId`, `magMac`, `enigma2Mac`, `ipWhitelist`, `userAgentWhitelist`, `preferredServerId`,
+`clearPreferredServer` and `isIspLock`; forbidden/unknown properties are never copied, and the
+builder never emits set and clear together. Success shows `successTextFor` and invalidates the
+detail (`['clientSubscription', id]`) and `['clientSubscriptions']`; failure keeps the form open
+with field errors mapped under the field. There is no manual playlist entry, no add/remove/clear
+of identifiers, no plan/expiry/owner/max/format/bouquet edits, no bulk/prolong/delete/create, and
+no country/STB controls. The client home page heading is "Главная"/"Home" (`clientDashboard.title`); the client
+navigation group "Обзор"/"Overview", the shared menu label and the admin/reseller dashboard
+headings are unchanged.
+
+`src/pages/client/TariffPlansPage.tsx` reads `GET /client/tariff-plans` through
+`useClientTariffPlans`: five columns (name with trial tag, duration, services/formats, max
+connections, bouquet names) summing to 1190 under `fluxy.client.tariffPlans.columnWidths`, with
+search, name-only sort, server paging, visible title and empty/no-match states, and no cost,
+actions, add button or selection. The name and bouquet columns are ellipsis-squeezable with
+tooltips, so the fit keeps the last column visible at 1440 without changing the 1190 defaults.
+
+`src/pages/client/ConnectionLogsPage.tsx` is **one module behind two section keys**, keyed by
+mode: `clientNav.items.clientLiveConnections` opens the live view and
+`clientNav.items.clientConnectionLogs` the activity view. The live view draws six columns without
+a user column and without an end column; its only action is a disabled kill stub carrying the
+reason in its tooltip through `RowActions`/`hinted`, and it has no kill write. The activity view
+draws the end column with duration and no actions column; its start-time `RangePicker` sits on its
+own row in the card body. Both use `ConnectionNetworkCell`/`UserAgentCell`, read
+`useClientConnectionLogs`, keep search/kind/subscriptionId/ip/country/isp/userAgent/started range
+in the address, auto-refresh at 30 s, and have no owner/stream/server selector and no clear-all;
+live ignores the range. The client layout is `features/connection-logs/clientLayout.ts` (no user
+key, both modes summing to 1190, storage keys
+`fluxy.client.connectionLogs.live.columnWidths` / `fluxy.client.connectionLogs.activity.columnWidths`).

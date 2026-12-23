@@ -33,15 +33,17 @@ export default defineConfig(({ mode }) => {
   // and a **200**, so `res.ok` is true, the JSON parse yields null and the call reads as a
   // successful empty answer rather than as a miss. Nothing reports it. When a controller
   // lands outside `/auth`, add its prefix here in the same commit.
-  const backendPaths = ['/auth', '/admin', '/reseller']
+  const backendPaths = ['/auth', '/admin', '/reseller', '/client']
 
-  // `/admin` and `/reseller` are the two prefixes that each name something on both sides:
-  // the backend's admin/reseller API (`/admin/users`, `/reseller/dashboard`, ...) and this
-  // SPA's own areas - `/admin/dashboard`, `/admin/profile`, `/admin/users*`, and
-  // `/reseller/dashboard`. A proxy routes by prefix, so without a rule either the SPA area
-  // stops loading (everything forwarded) or the API answers with the SPA shell (nothing
-  // forwarded), and in production the same ambiguity would need an order-dependent special
-  // case forever - now for two prefixes rather than one.
+  // `/admin`, `/reseller` and `/client` are the three prefixes that each name something on
+  // both sides: the backend's API (`/admin/users`, `/reseller/dashboard`, `/client/subscriptions`,
+  // ...) and this SPA's own areas - `/admin/dashboard`, `/admin/profile`, `/admin/users*`,
+  // `/reseller/dashboard` and `/client/*`. A proxy routes by prefix, so without a rule either
+  // the SPA area stops loading (everything forwarded) or the API answers with the SPA shell
+  // (nothing forwarded), and in production the same ambiguity would need an order-dependent
+  // special case forever - now for three prefixes rather than one. Any reverse proxy serving
+  // the SPA and the API from one origin has to reproduce the `Accept` split below for all
+  // three prefixes (`/client` included).
   //
   // The `Accept` header separates the two kinds of client exactly. A browser navigation
   // always asks for `text/html`; `apiFetch` and `csrf.ts` send no `Accept` at all, which

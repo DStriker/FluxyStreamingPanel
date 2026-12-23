@@ -10,10 +10,11 @@ one it was copied from, and a screenshot is what proves them. The verification r
 
 Every routed page draws a `Card` (or `AuthCard` for the five guest screens) and that card's
 `title` is the page's heading — with **one** deliberate exception, the card-less heading row,
-which the owner ordered for **both** dashboards: the admin dashboard (`pages/admin/DashboardPage`)
-and the reseller dashboard (`pages/reseller/DashboardPage`), see below. The loading state, the
-failed-read alert and the empty state keep the same title, because the address still names the
-page even when its data does not arrive — `UserFormPage` is the reference: its edit address keeps
+which the owner ordered for **all three** dashboards: the admin dashboard
+(`pages/admin/DashboardPage`), the reseller dashboard (`pages/reseller/DashboardPage`) and the
+client dashboard (`pages/client/DashboardPage`), see below. The loading state, the failed-read
+alert and the empty state keep the same title, because the address still names the page even
+when its data does not arrive — `UserFormPage` is the reference: its edit address keeps
 `users.editTitle` above an alert that says the account is not there.
 
 - The title is **never** replaced by a breadcrumb or by the menu item, and never omitted
@@ -35,14 +36,12 @@ page even when its data does not arrive — `UserFormPage` is the reference: its
 (`profile.currentTitle`, `profile.timezoneTitle`, `profile.guardTitle`,
 `profile.changeTitle`) with no page-level card at all. It is the shape already in the tree,
 not a precedent: a new page starts from a titled page card, and it is brought in line if and
-when it is reworked. The account `DashboardPage` draws its heading as a body-level
-`Typography.Title` in a title-less card, and that placeholder is still the client page. The
-**admin** and **reseller** dashboards are a deliberate second shape, ordered by the owner: each
-draws a `Typography.Title level={4}` heading with the toolbar beside it and no outer page card, and
-keeps that title above the state switch so it stays visible in loading, failed and empty states too
-(see [pages-admin-dashboard.md](pages-admin-dashboard.md); the reseller page reuses the same frame
-over its own feature). Anything else found without a page title is a defect — add the title rather
-than another exception here.
+when it is reworked. The **client**, **reseller** and **admin** dashboards are a deliberate second
+shape, ordered by the owner: each draws a `Typography.Title level={4}` heading with the toolbar
+beside it and no outer page card, and keeps that title above the state switch so it stays visible
+in loading, failed and empty states too (see [pages-admin-dashboard.md](pages-admin-dashboard.md);
+the client and reseller pages reuse the same frame over their own features). Anything else found
+without a page title is a defect — add the title rather than another exception here.
 
 ### 2. A long filter control gets its own row above the table, outside the card head
 

@@ -70,3 +70,35 @@ The reseller reads sit at the bottom of the existing content features' `api.ts` 
 | `content-categories` | `getResellerContentCategories` | `useResellerContentCategories` |
 
 The feature `types/` folders carry the safe reseller contracts (`ResellerVideoStream*`, `ResellerAudioStream*`, `ResellerEpisode*`, `ResellerBouquetContent`) beside their admin shapes. `probe:render` renders all five content pages and both child screens, asserts the rail order `overview, subscriptions, content, support, account`, each content group item's key/path/label and page module, each page's own title, expected read-only headers, 1190 column total, own storage key, absence of main-section tabs/selection/write/source controls, the legacy `/reseller/content` `?tab=` redirect targets and `/reseller/content/<page>` wildcard redirects, that the old `/reseller/content/...` addresses resolve only to the legacy redirect (never a page route), the group ownership of all seven new addresses, and scans the reseller UI files, reseller API tails and reseller hooks for admin paths, mutation imports, pickers, DnD/bulk/row-action runners and forbidden fields.
+
+### The client active content catalogue (read-only)
+
+`src/pages/client/content/` holds the client's five read-only active pages — `VideoStreamsPage`,
+`AudioStreamsPage`, `VideoOnDemandPage`, `SeriesPage` and `BouquetsPage` — and
+`src/pages/client/SeriesEpisodesPage.tsx` holds the `/client/series/:id/episodes` child. The rail
+lists them in the `content` group directly under `/client` (Video streams, Audio streams, On
+demand, Series, Bouquets — no `/content/` prefix); there is no `/client/content`, no
+bouquet-content child, no content-categories endpoint or category filter, and search is name-only.
+
+The pages use the client read hooks added beside the existing content APIs
+(`getClientVideoStreams`/`useClientVideoStreams`, the audio, on-demand, series and bouquet pairs,
+`getClientSeriesDetail`, `getClientEpisodes`). The client DTO allowlists are minimal: video/audio
+carry id, logoUrl, name and category name; on-demand and series carry id, posterUrl, name and
+category name; episodes carry id, seasonNumber, episodeNumber and name; bouquets carry name and
+active-only video/audio/on-demand/series counts. No status, type, active source, sources,
+EPG/hasEpg, server/transcoding/archive reference, release date, rating, season/episode count,
+playback/image address beyond the allowed logo/poster, or write control is drawn or carried.
+
+The column widths are 110/90/600/390 for video and audio, 110/100/560/420 for on-demand,
+110/100/500/380/100 for series (the last 100 is the single Episodes action), 110/120/120/840 for
+episodes, and 350/210/210/210/210 for bouquets — every paged table sums to 1190 and stores widths
+under `fluxy.client.content.*`; bouquets is unpaged with no search or actions. The bouquets plain
+table ellipsizes its name column and measures its card box to fit the four fixed count columns
+(the same floor rule `ServerTable` uses), so the last count stays visible at 1440 while narrower
+screens keep the horizontal scroll; the default widths still total 1190. The series episodes
+page fetches the parent series detail for its title, keeps the title visible while loading and on an
+inactive/missing series shows the `series_not_found` alert under the title, with a back link to
+`${area}/series` and no season/status/type filter or actions. `probe:render` asserts these titles,
+columns, widths, unpaged bouquets, the episodes child and its `series_not_found` alert, exact client
+DTO allowlists, and source scans over the client content pages and client API tails for forbidden
+admin/reseller paths, mutations, categories and status/source/EPG fields.

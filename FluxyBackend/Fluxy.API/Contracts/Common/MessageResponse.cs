@@ -24,6 +24,8 @@ namespace Fluxy.API.Contracts.Common
         /// Rejected fields and why they were rejected, keyed by the camelCase name of the
         /// property. Null whenever nothing was rejected, so a client can test it as a boolean.
         /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore(
+            Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyDictionary<string, string[]>? Errors { get; init; }
 
         /// <summary>
@@ -42,6 +44,8 @@ namespace Fluxy.API.Contracts.Common
         /// serves the frontend, and building an absolute URL from a guess is how an open redirect
         /// gets introduced.
         /// </remarks>
+        [System.Text.Json.Serialization.JsonIgnore(
+            Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public string? Redirect { get; init; }
     }
 }

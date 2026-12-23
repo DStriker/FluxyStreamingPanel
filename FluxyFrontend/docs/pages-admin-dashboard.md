@@ -3,25 +3,27 @@
 ## The admin dashboard
 
 > `src/pages/admin/DashboardPage.tsx`, behind the Admin rail's `dashboard` item, reading
-> `GET /admin/dashboard`. The client area still opens
-> `src/pages/account/DashboardPage.tsx`, the greeting-plus-placeholders page; the reseller opens
-> its own `src/pages/reseller/DashboardPage.tsx` (reading `GET /reseller/dashboard`).
+> `GET /admin/dashboard`. The client opens its own `src/pages/client/DashboardPage.tsx` (reading
+> `GET /client/dashboard`); the reseller opens its own `src/pages/reseller/DashboardPage.tsx`
+> (reading `GET /reseller/dashboard`).
 
-### Why there are three dashboards now, and the split is asymmetric
+### Three dashboards, each reading its own role's endpoint
 
-The three screens answer different questions and only two of them have data behind them. The
-account page greets the signed-in visitor and draws three "under construction" statistic slots; the
-admin page reads the installation's snapshot behind the endpoint's gate — the Admin role plus
-`viewSubscriptions` **and** `viewStreams` **and** `viewServers`; the reseller page reads one
-reseller's own snapshot behind `GET /reseller/dashboard`, gated by the role alone.
+The three screens answer different questions and each has its own data behind it. The client
+dashboard reads the caller's own snapshot — usable/total subscriptions, active connections, nearest
+expiry, up to eight usable subscription previews and five recent connections — behind
+`GET /client/dashboard`, gated by the Client role alone; the admin page reads the installation's
+snapshot behind the endpoint's gate — the Admin role plus `viewSubscriptions` **and**
+`viewStreams` **and** `viewServers`; the reseller page reads one reseller's own snapshot behind
+`GET /reseller/dashboard`, gated by the role alone.
 
-The Admin and Reseller `dashboard` item loaders in `src/utils/navigation.ts` point at their own
-pages, and only the **Client** entry still points at `../pages/account/DashboardPage`. So the split
-is **asymmetric**: two roles open real dashboards and one opens the placeholder. `ADMIN_HOME_ROUTE`
-/ `CLIENT_HOME_ROUTE` / `RESELLER_HOME_ROUTE` are untouched, so each `/…/dashboard` is still the
-landing path the server names in `redirect`. `probe:render` resolves all three loaders and asserts
-exactly that split (client → account, reseller → reseller page, admin → admin page); a lazy loader
-swapped by accident compiles and the rail looks identical, which is why the check exists.
+The three `dashboard` item loaders in `src/utils/navigation.ts` point at their own pages under
+`pages/client`, `pages/reseller` and `pages/admin`. `ADMIN_HOME_ROUTE` / `CLIENT_HOME_ROUTE` /
+`RESELLER_HOME_ROUTE` are untouched, so each area's landing path (`client/index`,
+`reseller/dashboard`, `admin/dashboard`) is still the path the server names in `redirect`.
+`probe:render` resolves all three loaders and asserts that mapping (client → client page, reseller
+→ reseller page, admin → admin page); a lazy loader swapped by accident compiles and the rail
+looks identical, which is why the check exists.
 
 ### The frame
 
@@ -52,7 +54,12 @@ The toolbar keeps, in order:
    opacity while a re-read is in flight.
 
 The heading reuses `nav.items.dashboard`; no locale key was added for it. The greeting card is
-deliberately absent: the signed-in shell's header already names the account.
+deliberately absent: the signed-in shell's header already names the account. The client and
+reseller dashboards keep the same card-less heading-row frame over their own features, with their
+own titles (`clientDashboard.title` is "Home"/"Главная" - the client home heading only;
+`resellerDashboard.title` stays "Dashboard"); all three keep the title above the state switch and
+draw no fake zeros, a stale warning over data with Retry, an error with Retry on a failed first
+read, and an empty state with the support link where the page offers one.
 
 ### The KPI row
 

@@ -1,6 +1,6 @@
 import { apiFetch, apiGet } from '../../utils/http'
 import type { MessageResponse } from '../../types'
-import type { BouquetContentLists, BouquetList, ResellerBouquetContent } from './types'
+import type { BouquetContentLists, BouquetList, ClientBouquetList, ResellerBouquetContent } from './types'
 
 /**
  * The bouquets - the named packages of content - and the content each one holds.
@@ -202,3 +202,14 @@ export const getResellerBouquetContent = ({
     `/reseller/bouquets/${encodeURIComponent(id)}/content?${new URLSearchParams({ contentType: type }).toString()}`,
     signal,
   )
+
+/*
+ * The client catalogue's read of the bouquets with active-only counts: `GET /client/bouquets`.
+ * Read-only, unpaged, no content child and no search.
+ */
+
+/** Every bouquet, in the server's order, for the client catalogue: `GET /client/bouquets`. */
+export const getClientBouquets = ({
+  signal,
+}: { signal?: AbortSignal } = {}): Promise<ClientBouquetList> =>
+  apiGet<ClientBouquetList>('/client/bouquets', signal)

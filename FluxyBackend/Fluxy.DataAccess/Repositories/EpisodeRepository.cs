@@ -173,6 +173,59 @@ namespace Fluxy.DataAccess.Repositories
         }
 
         /// <inheritdoc />
+        public async Task<ClientEpisodePage> GetClientPageAsync(
+            Guid seriesId,
+            int page,
+            int pageSize,
+            string? search,
+            EpisodeSortField sortBy,
+            EpisodeSortOrder sortOrder,
+            CancellationToken cancellationToken = default)
+        {
+            // Both halves of the active rule are in the predicate: the episode is published and
+            // its parent series is published. The controller checks the parent before validating
+            // the query so a missing or inactive parent answers 404; this keeps the page honest
+            // even if the parent is disabled between that check and this read.
+            var query = _context.Episodes
+                .AsNoTracking()
+                .Where(entry => entry.SeriesId == seriesId
+                    && entry.Status == EpisodeStatus.Active
+                    && _context.Series.Any(series =>
+                        series.Id == seriesId && series.Status == SeriesStatus.Active));
+
+            var needle = search?.Trim().ToLowerInvariant() ?? string.Empty;
+            if (needle.Length > 0)
+            {
+                query = query.Where(entry =>
+                    entry.Name != null && entry.Name.ToLower().Contains(needle));
+            }
+
+            var total = await query.CountAsync(cancellationToken);
+
+            query = Order(query, sortBy, sortOrder);
+
+            var rows = await query
+                .Select(entry => new ClientEpisodeListItem
+                {
+                    Id = entry.Id,
+                    SeasonNumber = entry.SeasonNumber,
+                    EpisodeNumber = entry.EpisodeNumber,
+                    Name = entry.Name
+                })
+                .Skip((int)Math.Min((long)(page - 1) * pageSize, int.MaxValue))
+                .Take(pageSize)
+                .ToListAsync(cancellationToken);
+
+            return new ClientEpisodePage
+            {
+                Items = rows,
+                Total = total,
+                Page = page,
+                PageSize = pageSize
+            };
+        }
+
+        /// <inheritdoc />
         public async Task<Episode?> GetAsync(
             Guid seriesId,
             Guid episodeId,

@@ -209,5 +209,43 @@ namespace Fluxy.Core.Subscriptions.Repositories
         /// connections by a real account.
         /// </remarks>
         Task<int> CountLiveUsersAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Counts the live connections made under one account's own subscriptions, across both
+        /// media.
+        /// </summary>
+        /// <param name="ownerId">Owner whose subscriptions the connections are read under.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>The number of rows whose <c>ended_at</c> is null.</returns>
+        /// <remarks>
+        /// <b>Scoped by <c>subscriptions.user_id</c>, never by issuer.</b> This is the client
+        /// dashboard's figure: the connections are the caller's own subscriptions' connections,
+        /// with no medium filter and no dependency on who issued the row. One count query, so
+        /// the answer is bounded by the caller's rows rather than by an N+1 over them.
+        /// </remarks>
+        Task<int> CountLiveForOwnerAsync(
+            Guid ownerId,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Reads the newest connections made under one account's own subscriptions, across both
+        /// media, with the stream titles resolved.
+        /// </summary>
+        /// <param name="ownerId">Owner whose subscriptions the connections are read under.</param>
+        /// <param name="limit">Most rows to answer.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>
+        /// Up to <paramref name="limit"/> rows, newest start first, with a null title where the
+        /// stream row no longer exists. An empty list when the account has no connections.
+        /// </returns>
+        /// <remarks>
+        /// One page query over both media plus one keyed title read per medium the page names,
+        /// never one lookup per row. The owner predicate is an existence check on the
+        /// subscription, the same shape the owner filter of the paged log read uses.
+        /// </remarks>
+        Task<IReadOnlyList<ClientRecentConnectionItem>> ReadRecentForOwnerAsync(
+            Guid ownerId,
+            int limit,
+            CancellationToken cancellationToken = default);
     }
 }

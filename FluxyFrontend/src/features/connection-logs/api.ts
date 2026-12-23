@@ -1,6 +1,6 @@
 import { apiFetch, apiGet } from '../../utils/http'
 import type { MessageResponse } from '../../types'
-import type { ConnectionLogList, ConnectionStreamKind } from './types'
+import type { ClientConnectionLogList, ConnectionLogList, ConnectionStreamKind } from './types'
 
 /**
  * The connection log: one page of it, and the whole-table clear.
@@ -219,4 +219,68 @@ export const getResellerConnectionLogs = ({
   if (startedTo) query.set('startedTo', startedTo)
 
   return apiGet<ConnectionLogList>(`/reseller/connection-logs?${query.toString()}`, signal)
+}
+
+/**
+ * The client cabinet's connection log filters: the same row vocabulary minus every owner,
+ * stream and server selector. The server forces the caller's own subscriptions.
+ */
+export interface ClientConnectionLogFilters {
+  subscriptionId?: string | null
+  ip?: string | null
+  country?: string | null
+  isp?: string | null
+  userAgent?: string | null
+  startedFrom?: string | null
+  startedTo?: string | null
+}
+
+/** Everything one client connection-log page request carries. */
+export interface ClientConnectionLogQuery extends ClientConnectionLogFilters {
+  kind: ConnectionStreamKind
+  state: ConnectionLogState
+  page: number
+  pageSize: number
+  search?: string
+  sortBy: ConnectionLogSortField
+  sortOrder: ConnectionLogSortOrder
+}
+
+/** One page of the caller's own connections: `GET /client/connection-logs`. */
+export const getClientConnectionLogs = ({
+  kind,
+  state,
+  page,
+  pageSize,
+  search,
+  subscriptionId,
+  ip,
+  country,
+  isp,
+  userAgent,
+  startedFrom,
+  startedTo,
+  sortBy,
+  sortOrder,
+  signal,
+}: ClientConnectionLogQuery & { signal?: AbortSignal }): Promise<ClientConnectionLogList> => {
+  const query = new URLSearchParams({
+    kind,
+    state,
+    page: String(page),
+    pageSize: String(pageSize),
+    sortBy,
+    sortOrder,
+  })
+
+  if (search) query.set('search', search)
+  if (subscriptionId) query.set('subscriptionId', subscriptionId)
+  if (ip) query.set('ip', ip)
+  if (country) query.set('country', country)
+  if (isp) query.set('isp', isp)
+  if (userAgent) query.set('userAgent', userAgent)
+  if (startedFrom) query.set('startedFrom', startedFrom)
+  if (startedTo) query.set('startedTo', startedTo)
+
+  return apiGet<ClientConnectionLogList>(`/client/connection-logs?${query.toString()}`, signal)
 }

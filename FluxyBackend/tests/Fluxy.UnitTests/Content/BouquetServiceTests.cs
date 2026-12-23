@@ -335,6 +335,10 @@ namespace Fluxy.UnitTests.Content
             public Task<IReadOnlyList<BouquetListItem>> GetAllAsync(CancellationToken cancellationToken = default)
                 => Task.FromResult<IReadOnlyList<BouquetListItem>>([]);
 
+            public Task<IReadOnlyList<ClientBouquetItem>> GetActiveAllAsync(
+                CancellationToken cancellationToken = default)
+                => Task.FromResult<IReadOnlyList<ClientBouquetItem>>([]);
+
             public Task<IReadOnlyList<Bouquet>> GetTrackedAsync(CancellationToken cancellationToken = default)
                 => Task.FromResult(Stored);
 
