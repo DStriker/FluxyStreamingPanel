@@ -114,18 +114,14 @@ namespace Fluxy.IntegrationTests.Infrastructure
             Recaptcha.Outcome = Fluxy.Core.Security.Enums.RecaptchaValidationOutcome.Passed;
             Factory.StatsProbe.Reset();
 
-            // Move the shared clock up to the wall clock when it has fallen behind. Tests advance
-            // it deliberately, and without this the process-wide provider drifts behind real time
-            // for the rest of the run - which a fixture that compares it against PostgreSQL's
-            // `now()` (the expired-registration-code fixture does) eventually notices as a code
-            // that was supposed to have expired but has not yet. Moving forward only, because the
-            // fake provider refuses to go back and no test needs the clock to rewind.
-            var behind = DateTimeOffset.UtcNow - Clock.GetUtcNow();
-
-            if (behind > TimeSpan.Zero)
-            {
-                Clock.Advance(behind);
-            }
+            // Every test starts at wall clock. Access tokens are minted from the injected fake
+            // TimeProvider, while JwtBearer validates their lifetime against real time with
+            // AuthenticationOptions.ClockSkew (30 seconds). Leaving this clock ahead after a
+            // test that advanced it makes a later freshly minted token carry an nbf in the
+            // real future, so JwtBearer rejects it as not yet valid and unrelated sign-ins
+            // cascade into 401s. Adjust instead of advance: FakeTimeProvider.SetUtcNow refuses
+            // to move backward, while AdjustTime sets the instant without firing timers.
+            Clock.AdjustTime(DateTimeOffset.UtcNow);
 
             await using (var connection = new NpgsqlConnection(PostgresConnectionString))
             {
