@@ -79,8 +79,20 @@ namespace Fluxy.UnitTests.Backups
         {
             var directory = Path.Combine(Path.GetTempPath(), "fluxy-backups-rules");
 
-            Assert.False(BackupFileNameRules.IsInsideDirectory(directory, "..\\escape.dump"));
-            Assert.False(BackupFileNameRules.IsInsideDirectory(directory, "../escape.dump"));
+            // Traversal uses the running platform's separators: Windows exercises both '\' and
+            // '/', while Unix has only '/'. The cross-platform IsValid matrix above still
+            // refuses both traversal spellings on every OS.
+            var traversalSeparators = new[]
+            {
+                Path.DirectorySeparatorChar,
+                Path.AltDirectorySeparatorChar
+            }.Distinct();
+
+            foreach (var separator in traversalSeparators)
+            {
+                Assert.False(
+                    BackupFileNameRules.IsInsideDirectory(directory, $"..{separator}escape.dump"));
+            }
         }
 
         [Fact]
