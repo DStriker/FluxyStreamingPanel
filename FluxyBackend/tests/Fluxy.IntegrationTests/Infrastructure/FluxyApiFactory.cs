@@ -3,6 +3,7 @@ using Fluxy.Application.Servers.Services;
 using Fluxy.Application.Servers.Utils;
 using Fluxy.Application.Users.Utils;
 using Fluxy.Core.Email.Interfaces;
+using Fluxy.Core.Epg.Interfaces;
 using Fluxy.Core.GeoIp.Interfaces;
 using Fluxy.Core.Persistence.Interfaces;
 using Fluxy.Core.Security.Interfaces;
@@ -158,6 +159,13 @@ namespace Fluxy.IntegrationTests.Infrastructure
                 // same on every machine, which is what lets the wire test assert them.
                 services.RemoveAll<IServerIdentityProvider>();
                 services.AddSingleton<IServerIdentityProvider, FakeServerIdentityProvider>();
+
+                // Every guide source is answered by declared bytes: the production fetcher
+                // refuses loopback and private addresses by design, and no test may reach the
+                // network. The fake is exposed as a property so a test declares outcomes and
+                // observes which URLs were requested.
+                services.RemoveAll<IEpgSourceFetcher>();
+                services.AddSingleton<IEpgSourceFetcher>(EpgFetcher);
             });
         }
 
@@ -255,6 +263,9 @@ namespace Fluxy.IntegrationTests.Infrastructure
 
         /// <summary>The statistics probe every dashboard test observes.</summary>
         public FakeServerStatsProbe StatsProbe => _statsProbe;
+
+        /// <summary>The guide source fetcher every EPG test observes.</summary>
+        public FakeEpgSourceFetcher EpgFetcher { get; } = new();
 
         /// <summary>
         /// One deterministic reading of "this process", for a factory built with

@@ -9,10 +9,12 @@ namespace Fluxy.Core.Epg.Interfaces
     /// Reads the programme guide sources and changes them on an administrator's behalf.
     /// </summary>
     /// <remarks>
-    /// The guide updater is not part of this interface: nothing here writes a raw guide or a
-    /// programme row, because that machinery arrives with the update logic. What is here is the
-    /// operator's side of the domain - the sources, their retention and the streams that use
-    /// them.
+    /// The guide refresher is not part of this interface: nothing here writes the legacy raw
+    /// guide or a programme row. That machinery belongs to the refresher - the scheduled sweep
+    /// and the manual reload seam, <see cref="IEpgRefreshService"/> - and what is here is the
+    /// operator's side of the domain: the sources, their retention and the streams that use
+    /// them. The refresher stores only programmes for configured service channels and no longer
+    /// writes raw guide data.
     /// </remarks>
     public interface IEpgSourceService
     {
@@ -31,7 +33,7 @@ namespace Fluxy.Core.Epg.Interfaces
             EpgSourceSortOrder sortOrder,
             CancellationToken cancellationToken = default);
 
-        /// <summary>Reads one source as the API answers with it, without its raw guide.</summary>
+        /// <summary>Reads one source as the API answers with it, without the legacy raw guide.</summary>
         /// <param name="id">Identifier of the source.</param>
         /// <param name="cancellationToken">Token to cancel the operation.</param>
         /// <returns>The source, or null when there is no such one.</returns>

@@ -2694,9 +2694,25 @@ async function main() {
   //
   // The section the owner asked for: two menu entries under one heading, a table with no
   // selection column, a form of three fields and a read-only channels page reached only from
-  // a row. The "Reload EPG" button is a deliberate stub, so what is asserted is that it is
-  // drawn *and disabled* rather than missing - a button that vanished would look like the
-  // feature had been dropped.
+  // a row. The "Reload EPG" button is now wired to the manual reload: while the profile is
+  // still pending it is plainly disabled with no accusation; a seeded grant of
+  // `editEpgSources` enables it; a seeded view-only profile keeps it disabled with the hinted
+  // reason wrapper. The checks isolate that one button rather than any `disabled` on the page,
+  // because other controls (width reset, row actions) are disabled for their own reasons.
+  // Static render cannot click, so the failure modal is covered by the browser smoke, not here.
+  const reloadButtonOf = (html) => {
+    const labelAt = html.indexOf('>Reload EPG</span>')
+    if (labelAt === -1) return null
+    const start = html.lastIndexOf('<button', labelAt)
+    if (start === -1) return null
+    const openEnd = html.indexOf('>', start)
+
+    return {
+      openingTag: html.slice(start, openEnd + 1),
+      wrappedByHinted: /display:\s*inline-flex;?">$/.test(html.slice(0, start)),
+    }
+  }
+
   const epgSourcesHtml = renderToStaticMarkup(
     withRouter('/admin/epg-sources', withQuery(
       <AntApp>
@@ -2712,20 +2728,66 @@ async function main() {
     `rendered ${epgSourcesHtml.length} bytes with the sources still being fetched`,
   )
 
+  const pendingReload = reloadButtonOf(epgSourcesHtml)
   check(
-    'the guide source table offers its columns, the search and the disabled reload stub',
+    'the guide source table offers its columns and search, and draws Reload EPG disabled without accusing a pending profile',
     epgSourcesHtml.includes('>Days to keep<') &&
       epgSourcesHtml.includes('>Last refreshed<') &&
       epgSourcesHtml.includes('Search by name or address') &&
-      epgSourcesHtml.includes('Reload EPG') &&
-      epgSourcesHtml.includes('disabled'),
-    `rendered ${epgSourcesHtml.length} bytes`,
+      pendingReload !== null &&
+      pendingReload.openingTag.includes('disabled') &&
+      !pendingReload.wrappedByHinted,
+    `rendered ${epgSourcesHtml.length} bytes, reload button pending: ${
+      pendingReload ? pendingReload.openingTag : 'missing'
+    }`,
   )
 
   check(
     'the guide source table carries no selection column, because it has no bulk actions',
     !epgSourcesHtml.includes('ant-table-selection-column'),
     `rendered ${epgSourcesHtml.length} bytes`,
+  )
+
+  const renderEpgSourcesSeeded = (permissions) => {
+    const client = createQueryClient()
+    client.setQueryData(['profile'], probeProfile(permissions))
+
+    return renderToStaticMarkup(
+      withRouter(
+        '/admin/epg-sources',
+        <QueryClientProvider client={client}>
+          <AntApp>
+            <EpgSourcesPage sectionKey="nav.items.epgManage" />
+          </AntApp>
+        </QueryClientProvider>,
+      ),
+    )
+  }
+
+  const allowedReloadHtml = renderEpgSourcesSeeded(['viewEpgSources', 'editEpgSources'])
+  const viewOnlyReloadHtml = renderEpgSourcesSeeded(['viewEpgSources'])
+
+  const allowedReload = reloadButtonOf(allowedReloadHtml)
+  const viewOnlyReload = reloadButtonOf(viewOnlyReloadHtml)
+
+  check(
+    'Reload EPG is enabled with editEpgSources and carries no refusal wrapper',
+    allowedReload !== null &&
+      !allowedReload.openingTag.includes('disabled') &&
+      !allowedReload.wrappedByHinted,
+    `reload button granted: ${allowedReload ? allowedReload.openingTag : 'missing'}`,
+  )
+
+  check(
+    'Reload EPG is disabled with the hinted reason wrapper for a seeded view-only profile',
+    viewOnlyReload !== null &&
+      viewOnlyReload.openingTag.includes('disabled') &&
+      viewOnlyReload.wrappedByHinted,
+    `reload button view-only: ${
+      viewOnlyReload
+        ? `${viewOnlyReload.openingTag} (wrapped: ${viewOnlyReload.wrappedByHinted})`
+        : 'missing'
+    }`,
   )
 
   const epgSourceFormHtml = renderToStaticMarkup(

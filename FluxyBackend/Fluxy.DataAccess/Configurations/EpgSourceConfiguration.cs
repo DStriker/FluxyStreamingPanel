@@ -42,8 +42,9 @@ namespace Fluxy.DataAccess.Configurations
             builder.Property(source => source.LastEpgUpdatedAt)
                 .HasColumnName("last_epg_updated_at");
 
-            // The raw guide is a text column rather than anything shaped: it is whatever the
-            // source serves, it is written by the updater, and nothing else reads it.
+            // Legacy nullable column from when the full guide was stored. The refresher no
+            // longer writes it: successful replacement sets null and sweep cleanup clears old
+            // values, so the schema stays unchanged while stored data drains.
             builder.Property(source => source.RawData)
                 .HasColumnName("raw_data")
                 .HasColumnType("text");

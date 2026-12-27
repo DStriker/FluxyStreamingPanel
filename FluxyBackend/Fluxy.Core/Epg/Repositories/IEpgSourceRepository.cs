@@ -33,7 +33,7 @@ namespace Fluxy.Core.Epg.Repositories
             EpgSourceSortOrder sortOrder,
             CancellationToken cancellationToken = default);
 
-        /// <summary>Reads one source in full, raw guide excluded.</summary>
+        /// <summary>Reads one source in full, without the legacy raw guide.</summary>
         /// <param name="id">Identifier of the source.</param>
         /// <param name="cancellationToken">Token to cancel the operation.</param>
         Task<EpgSource?> GetAsync(Guid id, CancellationToken cancellationToken = default);
@@ -83,8 +83,8 @@ namespace Fluxy.Core.Epg.Repositories
         Task<Guid> AddAsync(EpgSourceWrite source, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Stages a change to the operator-owned fields. The raw guide and the moment of the
-        /// last refresh are left exactly as they are.
+        /// Stages a change to the operator-owned fields. The refresh moment and the legacy raw
+        /// guide column are left exactly as they are.
         /// </summary>
         /// <param name="id">Identifier of the source.</param>
         /// <param name="source">Values the row must carry after the change.</param>

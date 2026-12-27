@@ -1,14 +1,16 @@
 import { apiFetch, apiGet } from '../../utils/http'
 import type { MessageResponse } from '../../types'
-import type { EpgSource, EpgSourceChannelList, EpgSourceList } from './types'
+import type { EpgReloadResult, EpgSource, EpgSourceChannelList, EpgSourceList } from './types'
 
 /**
- * The programme guide sources: the table, one source in full, the channels that use one, and
- * the form's two writes plus the delete.
+ * The programme guide sources: the table, one source in full, the channels that use one, the
+ * form's two writes, the delete, and the manual reload that forces the guide refresher to
+ * re-fetch every source.
  *
- * The raw guide and the programmes parsed out of it have no endpoint here: they are written
- * and deleted by the updater, which does not exist yet. What this module covers is the
- * operator's side of the domain - where a schedule comes from and how much of it is kept.
+ * The guide itself is fetched, parsed and stored by the scheduled refresher and the manual
+ * reload; the raw guide and the programmes parsed out of it still have no admin read endpoint.
+ * What this module covers is the operator's side of the domain - where a schedule comes from,
+ * how much of it is kept, and when to re-fetch it.
  */
 
 /**
@@ -185,5 +187,24 @@ export const deleteEpgSource = ({
 }): Promise<MessageResponse> =>
   apiFetch(`/admin/epg-sources/${encodeURIComponent(id)}`, {
     method: 'DELETE',
+    csrfToken,
+  })
+
+/**
+ * Forces a whole-installation refresh of every guide source:
+ * `POST /admin/epg-sources/reload`.
+ *
+ * The request carries no body. A completed sweep answers `200 epg_reload_completed` with the
+ * aggregate counts and the safe `failedSources` list even when some sources failed; a sweep
+ * already in flight answers `409 epg_reload_in_progress`, which arrives here as an `ApiError`
+ * code.
+ */
+export const reloadEpg = ({
+  csrfToken,
+}: {
+  csrfToken: string | null
+}): Promise<EpgReloadResult> =>
+  apiFetch<EpgReloadResult>('/admin/epg-sources/reload', {
+    method: 'POST',
     csrfToken,
   })

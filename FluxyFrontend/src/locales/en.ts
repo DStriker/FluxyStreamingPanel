@@ -1442,8 +1442,8 @@ const en = {
   // The admin's programme guide sources: where a schedule is fetched from and how much of it
   // is kept. Its own block rather than more keys under `series`, because a guide is a
   // separate resource behind its own permission pair. The table reads and the form writes;
-  // the raw guide and the programmes parsed out of it belong to the updater, which does not
-  // exist yet - which is why "Reload EPG" is drawn disabled.
+  // the toolbar's manual reload forces the guide refresher to re-fetch every source, and a
+  // partial reload keeps its warning toast while a modal names the failed sources.
   epgSources: {
     listTitle: 'Guide sources',
     addTitle: 'Add source',
@@ -1466,11 +1466,15 @@ const en = {
       edit: 'Edit',
       delete: 'Delete',
     },
-    // A stub on purpose: the updater is a later pass, so the button is drawn with its reason
-    // attached rather than wired to an endpoint that would do nothing.
+    // The manual whole-installation reload. Enabled only once the profile has answered and
+    // grants editEpgSources; an answered profile without the grant sees it disabled with
+    // `noPermission` attached, while an unanswered profile merely draws it disabled.
     reload: 'Reload EPG',
-    reloadUnavailable: 'The guide updater is not built yet, so no guide is fetched.',
     noPermission: 'Your group does not allow this.',
+    // The failure modal a partial reload opens alongside the warning toast: the list renders
+    // each failed source's name and localized failure code as plain text.
+    reloadFailedTitle: 'Guide refresh finished with errors',
+    reloadFailedKept: 'Failed sources kept their previous guide data.',
     searchLabel: 'Search by name or address',
     searchPlaceholder: 'Search by name or address',
     empty: 'No guide sources yet.',
@@ -4118,6 +4122,46 @@ const en = {
       epg_source_already_exists: 'That guide source name is already taken.',
       epg_source_in_use:
         'Streams still read their guide from this source. Clear the programme guide on those streams first.',
+      // The manual reload: one success carrying aggregate counts and the failed-source list,
+      // plus the 409 refusal while another sweep (scheduled or manual) still runs. Placeholders
+      // match the counts the page passes to successTextFor.
+      epg_reload_completed:
+        'Guide refresh finished: {{refreshed}} of {{considered}} source(s) refreshed, {{failed}} failed, {{stored}} programme(s) stored.',
+      epg_reload_in_progress:
+        'Another guide refresh is already running. Try again in a moment.',
+      // The stable per-source failure codes the reload's failedSources entries carry. The page
+      // translates each code dynamically, so probe:i18n cannot see these keys; the Vitest locale
+      // test pins all fifteen in both bundles. Wording stays generic - no URL, IP or exception.
+      epg_refresh_invalid_url:
+        'The guide source address is not a valid absolute http(s) URL.',
+      epg_refresh_blocked_target:
+        'The guide source points to a network location this server refuses to fetch from.',
+      epg_refresh_unresolvable_target:
+        'The guide source host name could not be resolved.',
+      epg_refresh_http_failure:
+        'The guide server answered with an error status.',
+      epg_refresh_network_failure:
+        'The guide could not be downloaded because the network request failed.',
+      epg_refresh_timeout:
+        'The guide download timed out before it finished.',
+      epg_refresh_unsupported_content_encoding:
+        'The guide server used an unsupported content encoding.',
+      epg_refresh_download_too_large:
+        'The downloaded guide file is too large.',
+      epg_refresh_empty_payload:
+        'The guide source returned an empty file.',
+      epg_refresh_invalid_archive:
+        'The guide archive could not be unpacked.',
+      epg_refresh_decompressed_too_large:
+        'The unpacked guide file is too large.',
+      epg_refresh_invalid_xml:
+        'The guide file is not valid XMLTV.',
+      epg_refresh_too_many_programmes:
+        'The guide file contains too many programmes.',
+      epg_refresh_persistence_failed:
+        'The guide was parsed but could not be saved, so the previous data was kept.',
+      epg_refresh_unexpected:
+        'The guide source could not be refreshed because of an unexpected server error.',
       // The blacklist resource: three shapes like the catalogues above, plus the refusal only a
       // duplicate value inside one list can produce. The code says "value" rather than
       // "entry" because the refusal is about a value, and the client branching on it knows it

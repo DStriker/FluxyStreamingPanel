@@ -1,3 +1,4 @@
+using System.Net;
 using Fluxy.Application.Authentication.Services;
 using Fluxy.Application.Authentication.Utils;
 using Fluxy.Application.Backups.Services;
@@ -5,6 +6,7 @@ using Fluxy.Application.Blacklists.Services;
 using Fluxy.Application.Content.Services;
 using Fluxy.Application.Email.Options;
 using Fluxy.Application.Epg.Services;
+using Fluxy.Application.Epg.Utils;
 using Fluxy.Application.Email.Services;
 using Fluxy.Application.Requests.Services;
 using Fluxy.Application.Security.Options;
@@ -28,6 +30,7 @@ using Fluxy.Core.Blacklists.Interfaces;
 using Fluxy.Core.Content.Interfaces;
 using Fluxy.Core.Email.Interfaces;
 using Fluxy.Core.Epg.Interfaces;
+using Fluxy.Core.Epg.Options;
 using Fluxy.Core.Requests.Interfaces;
 using Fluxy.Core.Security.Interfaces;
 using Fluxy.Core.Series.Interfaces;
@@ -162,10 +165,39 @@ namespace Fluxy.Application
             services.AddSingleton<IEpisodeTranscodeService, EpisodeTranscodeService>();
 
             // The guide sources are the operator's side of the programme guide: where a
-            // schedule is fetched from and how much of it is kept. Neither the raw guide nor
-            // the programme rows are written here - that machinery arrives with the updater -
-            // so this service is scoped only because it reads and writes through the context.
+            // schedule is fetched from and how much of it is kept. The programme rows are written
+            // by the guide refresher below; raw guide data is not stored and the legacy column is
+            // cleared by the refresher's sweep cleanup. This service stays scoped only because
+            // it reads and writes through the context.
             services.AddScoped<IEpgSourceService, EpgSourceService>();
+
+            // The public guide is a scoped read: it composes the playlist's access facts against
+            // the request clock and asks the cache, whose Redis implementation is the singleton.
+            services.AddScoped<IEpgGuideService, EpgGuideService>();
+
+            // The guide fetcher leaves the process, so it is a singleton with a named client
+            // whose primary handler is configured here: redirects and cookies are off and the
+            // handler performs no automatic decompression (the archive reader decides by magic
+            // bytes). The client timeout is infinite because the per-request deadline lives in
+            // the fetcher, scheduled against the injected clock.
+            services.AddHttpClient(
+                    nameof(HttpEpgSourceFetcher),
+                    client => client.Timeout = Timeout.InfiniteTimeSpan)
+                .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+                {
+                    AllowAutoRedirect = false,
+                    UseCookies = false,
+                    AutomaticDecompression = DecompressionMethods.None
+                });
+            services.AddSingleton<IEpgSourceFetcher, HttpEpgSourceFetcher>();
+
+            // The sweep gate and the scope factory are shared by every tick and every manual
+            // reload, so the service is a singleton; it holds no DbContext and opens a scope per
+            // sweep. The Core interface forwards to this same instance rather than registering a
+            // second one: two instances would mean two gates and two sweeps could interleave.
+            services.AddSingleton<EpgRefreshService>();
+            services.AddSingleton<IEpgRefreshService>(
+                provider => provider.GetRequiredService<EpgRefreshService>());
 
             // The tariff plans are the pricing side of a subscription: a price with a length and
             // a delivery shape, plus the two relations it only points at - the groups it may be
@@ -421,6 +453,17 @@ namespace Fluxy.Application
                     configuration.GetSection(AuthenticationOptions.SectionName));
                 services.Configure<ServerStatsOptions>(
                     configuration.GetSection(ServerStatsOptions.SectionName));
+
+                // The guide schedule and caps are deployment configuration rather than a
+                // database setting. Every rule in EpgOptionsRules names the setting it is about,
+                // and ValidateOnStart makes a bad value fail the boot rather than the first
+                // tick an hour later.
+                services.AddOptions<EpgOptions>()
+                    .Bind(configuration.GetSection(EpgOptions.SectionName))
+                    .ValidateOnStart();
+                services.AddSingleton<
+                    Microsoft.Extensions.Options.IValidateOptions<EpgOptions>,
+                    EpgOptionsRules>();
             }
 
             return services;

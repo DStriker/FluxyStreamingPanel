@@ -2,9 +2,9 @@
  * One programme guide source, as `GET /admin/epg-sources` answers with it.
  *
  * The raw guide and everything parsed out of it are deliberately absent: both belong to the
- * updater, and neither is anything a screen draws. `lastEpgUpdatedAt` is present because the
- * table does draw it - "when was this guide refreshed last" - and it is null until the
- * updater has run once.
+ * guide refresher, and neither is anything a screen draws. `lastEpgUpdatedAt` is present
+ * because the table does draw it - "when was this guide refreshed last" - and it is null until
+ * the refresher has run once.
  */
 export interface EpgSource {
   /** Identifier of the source, as text. The table shows it shortened. */

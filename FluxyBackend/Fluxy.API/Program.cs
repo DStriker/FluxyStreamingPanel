@@ -3,6 +3,7 @@ using Fluxy.API.Extensions;
 using Fluxy.API.Options;
 using Fluxy.Application;
 using Fluxy.Application.Backups.Services;
+using Fluxy.Application.Epg.Services;
 using Fluxy.Core.Backups.Options;
 using Fluxy.DataAccess;
 using Microsoft.AspNetCore.HttpLogging;
@@ -63,6 +64,10 @@ namespace Fluxy.API
             // deliberately does not register it, because a hosted service belongs to the host's
             // lifetime rather than to the application layer's DI surface.
             builder.Services.AddHostedService<BackupScheduler>();
+
+            // The programme guide refresh scheduler is the same kind of hosted service: it
+            // belongs to the host's lifetime rather than to the application layer's DI surface.
+            builder.Services.AddHostedService<EpgScheduler>();
 
             builder.Services.AddControllers();
             builder.Services.AddFluxyApiBehavior();

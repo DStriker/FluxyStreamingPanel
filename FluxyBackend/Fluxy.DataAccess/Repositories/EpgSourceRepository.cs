@@ -14,10 +14,11 @@ namespace Fluxy.DataAccess.Repositories
     /// EF Core implementation of <see cref="IEpgSourceRepository"/>.
     /// </summary>
     /// <remarks>
-    /// Every read projects the columns it returns and leaves the raw guide in the table: a
-    /// page of twenty sources, and even the edit form of one, has no use for a file that can be
-    /// megabytes. The channels read queries the streams table, the same way the category
-    /// repository counts content - the question is asked by this resource about its own rows.
+    /// Every read projects the columns it returns and never loads the legacy raw guide column: a
+    /// page of twenty sources, and even the edit form of one, has no use for a legacy file that
+    /// is no longer written. The channels read queries the streams table, the same way the
+    /// category repository counts content - the question is asked by this resource about its own
+    /// rows.
     /// </remarks>
     internal sealed class EpgSourceRepository : IEpgSourceRepository
     {
@@ -92,10 +93,10 @@ namespace Fluxy.DataAccess.Repositories
                     DaysKeep = source.DaysKeep,
                     LastEpgUpdatedAt = source.LastEpgUpdatedAt,
 
-                    // Deliberately not selected. The raw guide is what the updater parses, and
-                    // no endpoint in this pass reads it - loading a file of megabytes to answer
-                    // an edit form would be the one place this repository costs more than the
-                    // row it describes.
+                    // Deliberately not selected. Raw guide data is no longer written and no
+                    // endpoint reads the legacy column - loading a legacy file of megabytes to
+                    // answer an edit form would be the one place this repository costs more than
+                    // the row it describes.
                     RawData = null
                 })
                 .FirstOrDefaultAsync(cancellationToken);
@@ -206,8 +207,8 @@ namespace Fluxy.DataAccess.Repositories
                 return false;
             }
 
-            // The raw guide and the moment of the last refresh are left alone on purpose: they
-            // are the updater's columns, and a name change is not a refresh.
+            // The refresh moment and the legacy raw guide column are left alone on purpose: they
+            // are the updater's columns, and a name change is not a refresh or cleanup.
             entity.Name = source.Name;
             entity.Url = source.Url;
             entity.DaysKeep = source.DaysKeep;

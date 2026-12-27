@@ -2,6 +2,8 @@ using Fluxy.Application.Users.Utils;
 using Fluxy.Core.Content.Commands;
 using Fluxy.Core.Content.Enums;
 using Fluxy.Core.Content.Repositories;
+using Fluxy.Core.Epg.Commands;
+using Fluxy.Core.Epg.Repositories;
 using Fluxy.Core.Persistence.Interfaces;
 using Fluxy.Core.Requests.Commands;
 using Fluxy.Core.Requests.Repositories;
@@ -471,6 +473,97 @@ namespace Fluxy.IntegrationTests.Infrastructure
                     Status = AudioStreamStatus.Running,
                     CategoryId = categoryId,
                     Sources = ["http://example.test/audio"]
+                },
+                cancellationToken);
+
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+
+            return id;
+        }
+
+        /// <summary>
+        /// Creates a guide source through the Core repository, so a guide test has a real row
+        /// without walking the admin source surface first.
+        /// </summary>
+        /// <param name="services">Provider of one request scope.</param>
+        /// <param name="name">Display name, unique across the installation.</param>
+        /// <param name="url">Absolute http(s) address the guide is fetched from.</param>
+        /// <param name="daysKeep">How many days of programmes the source keeps.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>Identifier the row carries.</returns>
+        public static async Task<Guid> CreateEpgSourceAsync(
+            IServiceProvider services,
+            string name,
+            string url = "https://example.test/guide.xml",
+            int daysKeep = 7,
+            CancellationToken cancellationToken = default)
+        {
+            var sources = services.GetRequiredService<IEpgSourceRepository>();
+            var unitOfWork = services.GetRequiredService<IUnitOfWork>();
+
+            var id = await sources.AddAsync(
+                new EpgSourceWrite
+                {
+                    Name = name,
+                    Url = url,
+                    DaysKeep = daysKeep
+                },
+                cancellationToken);
+
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+
+            return id;
+        }
+
+        /// <summary>
+        /// Creates a video stream carrying the guide source and channel key a guide test needs,
+        /// under a category of the kind.
+        /// </summary>
+        /// <param name="services">Provider of one request scope.</param>
+        /// <param name="name">Display name of the stream.</param>
+        /// <param name="epgSourceId">Guide source the stream reads, or null for none.</param>
+        /// <param name="epgChannelKey">Channel key inside that guide, or null for none.</param>
+        /// <param name="status">Whether the stream is running or stopped.</param>
+        /// <param name="logoUrl">Address of the stream's icon, or null for none.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>Identifier the stream carries.</returns>
+        public static async Task<Guid> CreateVideoStreamWithEpgAsync(
+            IServiceProvider services,
+            string name,
+            Guid? epgSourceId,
+            string? epgChannelKey,
+            VideoStreamStatus status = VideoStreamStatus.Running,
+            string? logoUrl = null,
+            CancellationToken cancellationToken = default)
+        {
+            var categories = services.GetRequiredService<IContentCategoryRepository>();
+            var streams = services.GetRequiredService<IVideoStreamRepository>();
+            var unitOfWork = services.GetRequiredService<IUnitOfWork>();
+
+            var categoryId = await categories.AddAsync(
+                new NewContentCategory
+                {
+                    Name = $"Video {Guid.NewGuid():N}",
+                    Type = ContentType.VideoStream
+                },
+                1,
+                cancellationToken);
+
+            var id = await streams.AddAsync(
+                new VideoStreamWrite
+                {
+                    Name = name,
+                    Type = VideoStreamType.Permanent,
+                    Status = status,
+                    CategoryId = categoryId,
+                    LogoUrl = logoUrl,
+                    DelayMinutes = 0,
+                    ArchiveDays = 0,
+                    EpgSourceId = epgSourceId,
+                    EpgChannelKey = epgChannelKey,
+                    VodItems = [],
+                    Sources = ["http://example.test/stream"],
+                    Files = []
                 },
                 cancellationToken);
 
@@ -1514,6 +1607,179 @@ namespace Fluxy.IntegrationTests.Infrastructure
         {
             await using var command = new NpgsqlCommand(
                 $"drop trigger if exists {triggerName} on credit_logs; " +
+                $"drop function if exists {triggerName}_fn();",
+                connection);
+
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        /// <summary>
+        /// Reads the refresh-owned columns of one guide source directly.
+        /// </summary>
+        /// <param name="connection">Open connection to the test database.</param>
+        /// <param name="sourceId">Source whose columns are read.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>
+        /// The legacy raw guide column, the last refresh moment and both audit stamps. The admin
+        /// read deliberately projects the raw guide away and no Core read returns the raw column,
+        /// so a test that asserts what the cleanup cleared reads the table directly.
+        /// </returns>
+        /// <remarks>
+        /// <b>A deliberate SQL fixture, read-only.</b> The statement names the table and its
+        /// columns, never an entity or a context, which is the rule every fixture in this class
+        /// follows.
+        /// </remarks>
+        public static async Task<(string? RawData, DateTimeOffset? LastEpgUpdatedAt, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)> ReadEpgSourceRefreshColumnsAsync(
+            NpgsqlConnection connection,
+            Guid sourceId,
+            CancellationToken cancellationToken = default)
+        {
+            await using var command = new NpgsqlCommand(
+                "select raw_data, last_epg_updated_at, created_at, updated_at " +
+                "from epg_sources where id = @id",
+                connection);
+
+            command.Parameters.AddWithValue("id", sourceId);
+
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+
+            Assert.True(await reader.ReadAsync(cancellationToken), "No guide source with that id.");
+
+            return (
+                reader.IsDBNull(0) ? null : reader.GetString(0),
+                reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1),
+                reader.GetFieldValue<DateTimeOffset>(2),
+                reader.GetFieldValue<DateTimeOffset>(3));
+        }
+
+        /// <summary>
+        /// Seeds or clears the legacy raw guide column on one source directly.
+        /// </summary>
+        /// <param name="connection">Open connection to the test database.</param>
+        /// <param name="sourceId">Source whose legacy column is written.</param>
+        /// <param name="rawData">Legacy value, or null to leave the column empty.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <remarks>
+        /// <b>A deliberate SQL fixture.</b> The refresher no longer writes <c>raw_data</c>, so a
+        /// test that proves successful replacement or sweep cleanup clears an old legacy value
+        /// has to plant that value directly first. Only the legacy column is touched, never an
+        /// audit stamp or timestamp.
+        /// </remarks>
+        public static async Task SetEpgSourceRawDataAsync(
+            NpgsqlConnection connection,
+            Guid sourceId,
+            string? rawData,
+            CancellationToken cancellationToken = default)
+        {
+            await using var command = new NpgsqlCommand(
+                "update epg_sources set raw_data = @raw_data where id = @id",
+                connection);
+
+            command.Parameters.AddWithValue("raw_data", (object?)rawData ?? DBNull.Value);
+            command.Parameters.AddWithValue("id", sourceId);
+
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        /// <summary>
+        /// Moves a guide source's audit stamps into the past, so a replacement has something to
+        /// move them forward from.
+        /// </summary>
+        /// <param name="connection">Open connection to the test database.</param>
+        /// <param name="sourceId">Source whose audit stamps are aged.</param>
+        /// <param name="stamp">Instant both audit columns are set to.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <remarks>
+        /// <b>A deliberate SQL fixture.</b> The audit columns are stamped by the context and are
+        /// not writable through any service; a test that wants to prove a refresh moved
+        /// <c>updated_at</c> without moving <c>created_at</c> has to place the row in the past
+        /// first.
+        /// </remarks>
+        public static async Task AgeEpgSourceAsync(
+            NpgsqlConnection connection,
+            Guid sourceId,
+            DateTimeOffset stamp,
+            CancellationToken cancellationToken = default)
+        {
+            await using var command = new NpgsqlCommand(
+                "update epg_sources set created_at = @stamp, updated_at = @stamp where id = @id",
+                connection);
+
+            command.Parameters.AddWithValue("stamp", stamp);
+            command.Parameters.AddWithValue("id", sourceId);
+
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        /// <summary>
+        /// Counts the programme rows filed under one guide source.
+        /// </summary>
+        /// <param name="connection">Open connection to the test database.</param>
+        /// <param name="sourceId">Source whose rows are counted.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        public static async Task<int> CountEpgDataAsync(
+            NpgsqlConnection connection,
+            Guid sourceId,
+            CancellationToken cancellationToken = default)
+        {
+            await using var command = new NpgsqlCommand(
+                "select count(*) from epg_data where source_id = @source_id",
+                connection);
+
+            command.Parameters.AddWithValue("source_id", sourceId);
+
+            return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
+        }
+
+        /// <summary>
+        /// Installs a trigger that refuses an <c>epg_data</c> insert carrying the sentinel title,
+        /// so a test can force a snapshot replacement to fail midway and prove the rollback.
+        /// </summary>
+        /// <param name="connection">Open connection to the test database.</param>
+        /// <param name="triggerName">Name of the trigger, so it can be dropped afterwards.</param>
+        /// <param name="sentinelTitle">Title that triggers the refusal.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <remarks>
+        /// <b>The only way to prove the atomic replace from outside.</b> The delete of the old
+        /// rows, the inserts and the source update share one transaction, so the interesting
+        /// failure is one the database raises on an insert. A trigger is that failure, and it is
+        /// installed under a name the test controls so it can be dropped in a <c>finally</c>.
+        /// </remarks>
+        public static async Task InstallEpgDataFailureTriggerAsync(
+            NpgsqlConnection connection,
+            string triggerName,
+            string sentinelTitle,
+            CancellationToken cancellationToken = default)
+        {
+            var escaped = sentinelTitle.Replace("'", "''", StringComparison.Ordinal);
+
+            await using var command = new NpgsqlCommand(
+                $"create or replace function {triggerName}_fn() returns trigger as $$ " +
+                "begin " +
+                $"if NEW.title = '{escaped}' then " +
+                "raise exception 'forced epg data failure'; " +
+                "end if; " +
+                "return NEW; " +
+                "end; $$ language plpgsql; " +
+                $"drop trigger if exists {triggerName} on epg_data; " +
+                $"create trigger {triggerName} before insert on epg_data " +
+                $"for each row execute function {triggerName}_fn();",
+                connection);
+
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        /// <summary>Removes a trigger installed by <see cref="InstallEpgDataFailureTriggerAsync"/>.</summary>
+        /// <param name="connection">Open connection to the test database.</param>
+        /// <param name="triggerName">Name the trigger was installed under.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        public static async Task DropEpgDataFailureTriggerAsync(
+            NpgsqlConnection connection,
+            string triggerName,
+            CancellationToken cancellationToken = default)
+        {
+            await using var command = new NpgsqlCommand(
+                $"drop trigger if exists {triggerName} on epg_data; " +
                 $"drop function if exists {triggerName}_fn();",
                 connection);
 

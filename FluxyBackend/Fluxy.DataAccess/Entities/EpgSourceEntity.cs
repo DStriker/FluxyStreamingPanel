@@ -8,9 +8,11 @@ namespace Fluxy.DataAccess.Entities
     /// beyond mapping to <see cref="EpgSource"/>, and knows nothing about HTTP.
     /// </summary>
     /// <remarks>
-    /// Two of the columns are owned by the updater rather than by an operator: the moment of
-    /// the last refresh and the raw guide itself. Nothing in this pass writes either, and the
-    /// raw guide is deliberately absent from every read the API performs.
+    /// One of the columns is owned by the guide refresher rather than by an operator: the moment
+    /// of the last refresh. The scheduled refresher writes it atomically with the source's
+    /// used-channel programme snapshot; the legacy raw guide column is no longer written and is
+    /// cleared by sweep cleanup. No endpoint writes either, and the raw guide is deliberately
+    /// absent from every read the API performs.
     /// </remarks>
     public sealed class EpgSourceEntity : AuditableEntity
     {
@@ -35,7 +37,7 @@ namespace Fluxy.DataAccess.Entities
         /// <summary>When the guide was last refreshed, or null when it never has been.</summary>
         public DateTimeOffset? LastEpgUpdatedAt { get; set; }
 
-        /// <summary>The guide exactly as the last update received it, or null.</summary>
+        /// <summary>Legacy raw guide column, or null; no longer written and cleared by sweep cleanup.</summary>
         public string? RawData { get; set; }
 
         /// <summary>Builds the business model out of this row.</summary>

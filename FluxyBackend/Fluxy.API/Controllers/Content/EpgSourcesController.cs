@@ -17,8 +17,8 @@ namespace Fluxy.API.Controllers.Content
 {
     /// <summary>
     /// Managing the programme guide sources: one page of the table, one source in full, the
-    /// writes that create, change and delete them, and the read that answers which streams use
-    /// a source.
+    /// writes that create, change and delete them, the forced sweep that refreshes them all, and
+    /// the read that answers which streams use a source.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -59,20 +59,24 @@ namespace Fluxy.API.Controllers.Content
         private const string DaysKeepHint = "The number of days to keep must be a whole number.";
 
         private readonly IEpgSourceService _sources;
+        private readonly IEpgRefreshService _refreshes;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="EpgSourcesController"/> class.
         /// </summary>
         /// <param name="sources">Service that reads and changes the sources.</param>
+        /// <param name="refreshes">Service that runs the forced whole-installation guide refresh.</param>
         /// <param name="antiforgery">Service that builds and checks the CSRF token.</param>
         /// <param name="logger">Logger the refusals worth remembering are reported to.</param>
         public EpgSourcesController(
             IEpgSourceService sources,
+            IEpgRefreshService refreshes,
             IAntiforgery antiforgery,
             ILogger<EpgSourcesController> logger)
             : base(antiforgery, logger)
         {
             _sources = sources;
+            _refreshes = refreshes;
         }
 
         /// <summary>
@@ -318,6 +322,97 @@ namespace Fluxy.API.Controllers.Content
             }
 
             return Answer(await _sources.DeleteAsync(id, cancellationToken));
+        }
+
+        /// <summary>
+        /// Forces a whole-installation guide refresh and answers its aggregate counts together
+        /// with the safe per-source failure list.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>A recorded REST departure.</b> The route is a verb-like command on the source
+        /// collection rather than a write to one resource: it refreshes every guide source and
+        /// has no single member or resource name to address. It is the same reasoning family as
+        /// <c>POST /admin/source-replacements</c> and <c>POST /admin/backups/{fileName}/restore</c>,
+        /// and the owner approved it on 2026-12-25.
+        /// </para>
+        /// <para>
+        /// <b>Guards and body.</b> The request carries no body. The class policy gives
+        /// <c>AdminOnly</c>, the action adds
+        /// <see cref="AuthenticationExtensions.EditEpgSourcesPolicy"/>, and the antiforgery
+        /// pair is checked before any sweep work; there is no captcha and no attempt window,
+        /// like every admin write.
+        /// </para>
+        /// <para>
+        /// <b>Forced sweep.</b> Every source is refreshed regardless of its due state and
+        /// regardless of <c>Epg:Enabled</c> (that switch gates only the scheduler). Each healthy
+        /// source replaces its snapshot transactionally with only programmes for configured
+        /// service channels, clears legacy raw guide data, and stamps <c>last_epg_updated_at</c>
+        /// with the one sweep instant. Valid-channel programmes for unconfigured channels are
+        /// ignored and logged only, never stored or exposed. Every source - including failed and
+        /// otherwise non-due ones - is then cleaned up: stale rows pruned, unused-channel rows
+        /// deleted and legacy raw guide data cleared, with <c>rowsPruned</c> combining the
+        /// deletes. A failed source keeps its configured-channel snapshot and timestamp while
+        /// cleanup still removes its unused rows and legacy raw data. A valid sweep always answers
+        /// <c>200</c> with <c>epg_reload_completed</c>, aggregate counts (no
+        /// <c>programmesIgnored</c> field) and the safe <c>failedSources</c> list - one
+        /// <c>{ id, name, code }</c> entry per source that failed at fetch, parse or persistence,
+        /// in sweep/source-list order, with <c>failedSources.length === sourcesFailed</c> and a
+        /// stable <c>epg_refresh_*</c> code. No URL, raw guide, exception text or target address
+        /// is exposed; cleanup failures stay log-only and a listing failure surfaces as the
+        /// existing <c>500</c>. Zero sources answers <c>200</c> with zero counts and an empty
+        /// list.
+        /// </para>
+        /// <para>
+        /// <b>Concurrency.</b> If any sweep - scheduled or manual - already holds the shared
+        /// sweep gate, this request answers immediately <c>409</c> with
+        /// <c>epg_reload_in_progress</c>; it neither queues nor starts a second sweep. The 409
+        /// body stays the shared <c>MessageResponse</c> with no failure list.
+        /// </para>
+        /// <para>
+        /// <b>Timing and failures.</b> The sweep runs synchronously for the request; a request
+        /// abort cancels it, completed sources stay, an in-flight replacement rolls back and the
+        /// gate is released. A listing or other unexpected failure propagates to the existing
+        /// <c>500 server_error</c> envelope.
+        /// </para>
+        /// </remarks>
+        [HttpPost("reload")]
+        [Authorize(Policy = AuthenticationExtensions.EditEpgSourcesPolicy)]
+        [ProducesResponseType<AdminEpgReloadResponse>(StatusCodes.Status200OK)]
+        [ProducesResponseType<MessageResponse>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<MessageResponse>(StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> ReloadSources(CancellationToken cancellationToken)
+        {
+            if (await RejectsCsrfAsync() is { } csrfFailure)
+            {
+                return csrfFailure;
+            }
+
+            var outcome = await _refreshes.RefreshAllAsync(cancellationToken);
+
+            if (outcome.Action == EpgRefreshAction.Completed)
+            {
+                var summary = outcome.Summary
+                    ?? throw new InvalidOperationException(
+                        "A completed guide refresh outcome carried no summary.");
+
+                return Ok(EpgReloadResponses.Completed(summary));
+            }
+
+            if (outcome.Action == EpgRefreshAction.InProgress)
+            {
+                return new ObjectResult(EpgReloadResponses.InProgress())
+                {
+                    StatusCode = StatusCodes.Status409Conflict
+                };
+            }
+
+            // Unreachable: the service reports nothing outside this enum. Thrown rather than
+            // answered with an unknown status, the same rule EpgSourceResponses follows.
+            throw new ArgumentOutOfRangeException(
+                nameof(outcome),
+                outcome.Action,
+                "Unknown guide refresh outcome.");
         }
 
         /// <summary>

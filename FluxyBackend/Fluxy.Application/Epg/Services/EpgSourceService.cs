@@ -19,8 +19,8 @@ namespace Fluxy.Application.Epg.Services
     /// <remarks>
     /// <para>
     /// A source is three facts an operator owns - its name, the address its guide is fetched
-    /// from, and how many days of it are kept. Everything else on the row belongs to the
-    /// updater that does not exist yet, so no request here touches it.
+    /// from, and how many days of it are kept. Everything else on the row belongs to the guide
+    /// refresher, so no request here touches it.
     /// </para>
     /// <para>
     /// Nothing here knows about HTTP. Which <see cref="EpgSourceAction"/> becomes a 201 and

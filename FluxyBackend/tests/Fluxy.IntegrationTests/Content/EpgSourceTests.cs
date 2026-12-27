@@ -40,8 +40,8 @@ namespace Fluxy.IntegrationTests.Content
             Assert.Equal(5, root.GetProperty("daysKeep").GetInt32());
             Assert.Equal(System.Text.Json.JsonValueKind.Null, root.GetProperty("lastEpgUpdatedAt").ValueKind);
 
-            // The retention defaults to seven when a create names none, and the raw guide is
-            // never part of an answer.
+            // The retention defaults to seven when a create names none, and the legacy raw guide
+            // is never part of an answer.
             using var withDefault = await PostSourceAsync(new
             {
                 name = "Default guide",

@@ -5,10 +5,9 @@ namespace Fluxy.Core.Epg.ReadModels
     /// and nothing the updater owns.
     /// </summary>
     /// <remarks>
-    /// The raw guide and the moment it was last refreshed's payload are deliberately absent -
-    /// the raw file is what the updater parses, and a page of twenty sources would otherwise
-    /// carry twenty files. <see cref="LastEpgUpdatedAt"/> is present because it is a fact the
-    /// table draws: "when was this guide refreshed last".
+    /// The legacy raw guide column (no longer written) is deliberately absent from this read, and
+    /// a page of twenty sources should never carry legacy payloads. <see cref="LastEpgUpdatedAt"/>
+    /// is present because it is a fact the table draws: "when was this guide refreshed last".
     /// </remarks>
     public sealed record EpgSourceView
     {

@@ -175,7 +175,12 @@ Errors are collected in the service keyed by the C# property name and normalised
 3. **Service name.** The four email subjects interpolate
    `Your {serviceName} registration code` / `... confirmation code` / `... password reset code`
    (`RegistrationService`, the two `ProfileService` sends, `PasswordResetService`). Bodies stay
-   hardcoded.
+   hardcoded. The same snapshot's `ServiceName` also sets `generator-info-name` on the root of the
+   public EPG XMLTV document (`EpgGuideService` reads it once after playlist admission and uses it
+   for both the writer and the cache fingerprint; default `Fluxy Streaming panel`, XML-invalid
+   characters sanitized, null/blank/only-invalid falls back to `Fluxy`; a settings write reloads
+   the snapshot immediately in-process and other processes see it within the 30-second snapshot
+   TTL).
 
 **Stored, validated and exposed only - not enforced in this pass:**
 

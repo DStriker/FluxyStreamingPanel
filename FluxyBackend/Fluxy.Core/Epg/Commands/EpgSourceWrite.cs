@@ -5,8 +5,9 @@ namespace Fluxy.Core.Epg.Commands
     /// </summary>
     /// <remarks>
     /// Separate from <see cref="Models.EpgSource"/> because a write does not name what only
-    /// the updater owns - the raw guide and the moment it was last refreshed - and because the
-    /// service has already trimmed and defaulted every value by the time a row is written.
+    /// the updater owns - the refresh moment and the legacy raw guide column (no longer written)
+    /// - and because the service has already trimmed and defaulted every value by the time a row
+    /// is written.
     /// </remarks>
     public sealed record EpgSourceWrite
     {

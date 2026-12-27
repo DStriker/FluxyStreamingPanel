@@ -8,15 +8,17 @@ namespace Fluxy.Core.Epg.Models
     /// <para>
     /// Two of the fields on this model are written by the system rather than by an operator.
     /// <see cref="LastEpgUpdatedAt"/> is stamped by whatever updates the guide, and
-    /// <see cref="RawData"/> holds the file as it arrived - which is why the read side of the
-    /// API answers with <see cref="ReadModels.EpgSourceView"/> instead of this model: a page of
-    /// twenty sources has no business carrying twenty raw guides over the wire.
+    /// <see cref="RawData"/> is the legacy column that may still hold a guide received before raw
+    /// storage stopped. The refresher no longer writes it and each sweep clears it; the read side
+    /// of the API answers with <see cref="ReadModels.EpgSourceView"/> so a page of twenty sources
+    /// never carries legacy raw guides over the wire.
     /// </para>
     /// <para>
     /// The individual programmes a guide carries are <see cref="EpgData"/> rows filed under
     /// this source, created and deleted by the same updater. They are not children of this
     /// model in the usual aggregate sense - nothing here enumerates them - because no request
-    /// reads a source and its whole schedule in one answer.
+    /// reads a source and its whole schedule in one answer. Only programmes for configured
+    /// service channels are stored.
     /// </para>
     /// </remarks>
     public sealed record EpgSource
@@ -50,8 +52,9 @@ namespace Fluxy.Core.Epg.Models
         public DateTimeOffset? LastEpgUpdatedAt { get; init; }
 
         /// <summary>
-        /// The guide exactly as the last update received it, or null when it has never been
-        /// fetched. Stored for the updater to parse; never sent to a client.
+        /// Legacy column that once held the guide exactly as received, or null. The refresher no
+        /// longer writes it; successful replacement sets it null and sweep cleanup clears old
+        /// values. Never sent to a client.
         /// </summary>
         public string? RawData { get; init; }
     }

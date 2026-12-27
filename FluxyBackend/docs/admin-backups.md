@@ -115,7 +115,10 @@ and are recreated empty. Their data is the largest and least valuable part of th
 connection, a credit movement or a refused request that has already been handled - while the
 catalogues beside them are the installation. `refresh_tokens`, `pending_changes`,
 `user_login_guard_rules`, `tickets`, `ticket_replies`, `epg_data`, `__EFMigrationsHistory` and
-every catalogue **are** in the dump.
+every catalogue **are** in the dump. The EPG tables remain included, but the refresher keeps only
+configured-channel `epg_data` rows and no longer stores decoded XML in `epg_sources.raw_data`
+(legacy values are cleared by sweep cleanup), so backups do not accumulate raw guides or unused
+programme rows.
 
 **`pg_dump` silently ignores an `--exclude-table-data` name that matches no table, with exit 0.**
 That is why two tests exist: a unit test pins the catalogue to exactly six arguments, and an

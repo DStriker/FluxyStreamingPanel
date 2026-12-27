@@ -113,6 +113,7 @@ namespace Fluxy.IntegrationTests.Infrastructure
             GeoIp.Clear();
             Recaptcha.Outcome = Fluxy.Core.Security.Enums.RecaptchaValidationOutcome.Passed;
             Factory.StatsProbe.Reset();
+            Factory.EpgFetcher.Reset();
 
             // Every test starts at wall clock. Access tokens are minted from the injected fake
             // TimeProvider, while JwtBearer validates their lifetime against real time with

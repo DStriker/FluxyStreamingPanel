@@ -3,6 +3,7 @@ using Fluxy.Core.Authentication.Repositories;
 using Fluxy.Core.Backups.Options;
 using Fluxy.Core.Blacklists.Repositories;
 using Fluxy.Core.Content.Repositories;
+using Fluxy.Core.Epg.Interfaces;
 using Fluxy.Core.Epg.Repositories;
 using Fluxy.Core.GeoIp.Interfaces;
 using Fluxy.Core.Persistence.Interfaces;
@@ -110,6 +111,7 @@ namespace Fluxy.DataAccess
             services.AddScoped<ISeriesRepository, SeriesRepository>();
             services.AddScoped<IEpisodeRepository, EpisodeRepository>();
             services.AddScoped<IEpgSourceRepository, EpgSourceRepository>();
+            services.AddScoped<IEpgDataRepository, EpgDataRepository>();
             services.AddScoped<IBouquetRepository, BouquetRepository>();
             services.AddScoped<ITariffPlanRepository, TariffPlanRepository>();
             services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
@@ -223,6 +225,11 @@ namespace Fluxy.DataAccess
             // because the single-flight gate and the key it guards must be one instance for every
             // request - a scoped cache would be a cache per request and would never hit.
             services.AddSingleton<IServerStatsCache, RedisServerStatsCache>();
+
+            // The public guide cache follows the same single-flight pattern: singleton because
+            // the gate and the TTL belong to every request, not to one scope, and registered here
+            // beside the other redis stores.
+            services.AddSingleton<IEpgGuideCache, RedisEpgGuideCache>();
 
             return services;
         }

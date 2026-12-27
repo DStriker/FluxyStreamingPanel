@@ -5,9 +5,9 @@ namespace Fluxy.API.Contracts.Epg
     /// the moment of the last refresh.
     /// </summary>
     /// <remarks>
-    /// The raw guide is deliberately absent. It is what the updater parses, it can be
-    /// megabytes, and no screen draws it - a page of twenty sources must not carry twenty
-    /// files over the wire.
+    /// The legacy raw guide column is deliberately absent. It is no longer written or read, it
+    /// can hold megabytes from older versions, and no screen draws it - a page of twenty sources
+    /// must never carry legacy payloads over the wire.
     /// </remarks>
     public sealed record AdminEpgSourceResponse
     {
