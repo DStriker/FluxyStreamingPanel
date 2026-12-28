@@ -7,6 +7,7 @@ using Fluxy.Core.Epg.Enums;
 using Fluxy.Core.Epg.Models;
 using Fluxy.Core.Epg.Repositories;
 using Fluxy.Core.Epg.Rows;
+using Fluxy.Core.Epg.Utils;
 using Fluxy.Core.Persistence.Interfaces;
 using Fluxy.Core.Settings.Interfaces;
 using Fluxy.Core.Settings.Utils;
@@ -65,6 +66,7 @@ namespace Fluxy.IntegrationTests.Epg
 
             await using var redis = await ConnectRedisAsync();
             var key = await CurrentGuideKeyAsync(Fixture.Factory.Services, cancellationToken);
+            Assert.StartsWith("fluxy:epg:v2:guide:", key, StringComparison.Ordinal);
             var database = redis.GetDatabase();
 
             Assert.True(await database.KeyExistsAsync(key));
@@ -193,6 +195,9 @@ namespace Fluxy.IntegrationTests.Epg
                     services, "Alpha", sourceA, "ch-one", VideoStreamStatus.Running,
                     "https://logo.test/a.png", cancellationToken);
                 await TestDataSeeder.CreateVideoStreamWithEpgAsync(
+                    services, "Alpha Duplicate", sourceA, "ch-one", VideoStreamStatus.Stopped,
+                    "https://logo.test/z.png", cancellationToken);
+                await TestDataSeeder.CreateVideoStreamWithEpgAsync(
                     services, "Beta", sourceA, "ch-two", VideoStreamStatus.Stopped,
                     cancellationToken: cancellationToken);
                 await TestDataSeeder.CreateVideoStreamWithEpgAsync(
@@ -224,7 +229,7 @@ namespace Fluxy.IntegrationTests.Epg
                     services,
                     sourceB,
                     [
-                        Programme(sourceB, "ch-one", "B merged ch-one", firstRefresh.AddHours(2), firstRefresh.AddHours(3)),
+                        Programme(sourceB, "ch-one", "B ch-one", firstRefresh.AddHours(2), firstRefresh.AddHours(3)),
                         Programme(sourceB, "ch-two", "B hidden two", firstRefresh.AddHours(2), firstRefresh.AddHours(3))
                     ],
                     firstRefresh.AddHours(1),
@@ -236,32 +241,58 @@ namespace Fluxy.IntegrationTests.Epg
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var (_, document) = await ReadGuideAsync(response);
 
+            var idAChOne = EpgChannelId.For(sourceA, "ch-one");
+            var idBChOne = EpgChannelId.For(sourceB, "ch-one");
+            var idAChTwo = EpgChannelId.For(sourceA, "ch-two");
+            var idANoProgrammes = EpgChannelId.For(sourceA, "no-programmes");
+
             var channels = document.Root!.Elements("channel").ToList();
+            Assert.All(channels, channel =>
+            {
+                Assert.Matches("^epg-[0-9a-f]{32}$", channel.Attribute("id")!.Value);
+            });
             Assert.Equal(
-                new[] { "ch-one", "ch-two", "no-programmes" },
+                new[] { idAChOne, idBChOne, idAChTwo, idANoProgrammes }
+                    .OrderBy(id => id, StringComparer.Ordinal)
+                    .ToArray(),
                 channels.Select(channel => channel.Attribute("id")!.Value).ToArray());
+            Assert.NotEqual(idAChOne, idBChOne);
 
-            var chOne = channels.Single(channel => channel.Attribute("id")!.Value == "ch-one");
+            var chOneA = channels.Single(channel => channel.Attribute("id")!.Value == idAChOne);
             Assert.Equal(
-                new[] { "Alpha", "Delta" },
-                chOne.Elements("display-name").Select(element => element.Value).ToArray());
-            Assert.Equal("https://logo.test/a.png", chOne.Element("icon")!.Attribute("src")!.Value);
+                new[] { "Alpha", "Alpha Duplicate" },
+                chOneA.Elements("display-name").Select(element => element.Value).ToArray());
+            Assert.Equal("https://logo.test/a.png", Assert.Single(chOneA.Elements("icon")).Attribute("src")!.Value);
 
-            var chTwo = channels.Single(channel => channel.Attribute("id")!.Value == "ch-two");
+            var chOneB = channels.Single(channel => channel.Attribute("id")!.Value == idBChOne);
+            Assert.Equal("Delta", Assert.Single(chOneB.Elements("display-name")).Value);
+            Assert.Empty(chOneB.Elements("icon"));
+
+            var chTwo = channels.Single(channel => channel.Attribute("id")!.Value == idAChTwo);
             Assert.Equal("Beta", Assert.Single(chTwo.Elements("display-name")).Value);
             Assert.Empty(chTwo.Elements("icon"));
 
-            var noProgrammes = channels.Single(channel => channel.Attribute("id")!.Value == "no-programmes");
+            var noProgrammes = channels.Single(channel => channel.Attribute("id")!.Value == idANoProgrammes);
             Assert.Equal("Gamma", Assert.Single(noProgrammes.Elements("display-name")).Value);
 
             var programmes = document.Root!.Elements("programme").ToList();
+            var expectedProgrammes = new[]
+                {
+                    (Title: "A ch-one", ChannelId: idAChOne, Start: firstRefresh),
+                    (Title: "B ch-one", ChannelId: idBChOne, Start: firstRefresh.AddHours(2)),
+                    (Title: "A ch-two", ChannelId: idAChTwo, Start: firstRefresh)
+                }
+                .OrderBy(item => item.ChannelId, StringComparer.Ordinal)
+                .ThenBy(item => item.Start.UtcDateTime)
+                .ToList();
+
             Assert.Equal(
-                new[] { "A ch-one", "B merged ch-one", "A ch-two" },
+                expectedProgrammes.Select(item => item.Title).ToArray(),
                 programmes.Select(programme => programme.Element("title")!.Value).ToArray());
             Assert.DoesNotContain("A hidden", programmes.Select(p => p.Element("title")!.Value));
             Assert.DoesNotContain("B hidden two", programmes.Select(p => p.Element("title")!.Value));
             Assert.Equal(
-                new[] { "ch-one", "ch-one", "ch-two" },
+                expectedProgrammes.Select(item => item.ChannelId).ToArray(),
                 programmes.Select(p => p.Attribute("channel")!.Value).ToArray());
         }
 
@@ -438,12 +469,13 @@ namespace Fluxy.IntegrationTests.Epg
         {
             var cancellationToken = TestContext.Current.CancellationToken;
             var playlistId = NewPlaylistId();
+            Guid sourceId;
 
             await using (var scope = Fixture.Factory.Services.CreateAsyncScope())
             {
                 var services = scope.ServiceProvider;
                 await SeedSubscriptionAsync(services, playlistId, cancellationToken);
-                var sourceId = await TestDataSeeder.CreateEpgSourceAsync(
+                sourceId = await TestDataSeeder.CreateEpgSourceAsync(
                     services, "Control source", "https://epg-control.test/guide.xml",
                     cancellationToken: cancellationToken);
                 await TestDataSeeder.CreateVideoStreamWithEpgAsync(
@@ -464,7 +496,10 @@ namespace Fluxy.IntegrationTests.Epg
             var (raw, document) = await ReadGuideAsync(response);
             var channel = Assert.Single(document.Root!.Elements("channel"));
 
-            Assert.Equal("badkey", channel.Attribute("id")!.Value);
+            var expectedId = EpgChannelId.For(sourceId, "bad\u0002key");
+            Assert.Equal(expectedId, channel.Attribute("id")!.Value);
+            Assert.Matches("^epg-[0-9a-f]{32}$", channel.Attribute("id")!.Value);
+            Assert.DoesNotContain("badkey", raw, StringComparison.Ordinal);
             Assert.Equal("BadName", Assert.Single(channel.Elements("display-name")).Value);
             Assert.Equal("https://logo.test/a.png", Assert.Single(channel.Elements("icon")).Attribute("src")!.Value);
             Assert.DoesNotContain('\u0001', raw);
@@ -636,7 +671,7 @@ namespace Fluxy.IntegrationTests.Epg
             var firstKey = await CurrentGuideKeyAsync(Fixture.Factory.Services, cancellationToken);
             var (_, firstDocument) = await ReadGuideAsync(first);
             Assert.Equal(
-                "ch-old",
+                EpgChannelId.For(sourceId, "ch-old"),
                 Assert.Single(firstDocument.Root!.Elements("channel")).Attribute("id")!.Value);
 
             await ExecuteSqlAsync(
@@ -650,7 +685,7 @@ namespace Fluxy.IntegrationTests.Epg
             Assert.NotEqual(firstKey, keyAfterKeyChange);
             var (_, keyDocument) = await ReadGuideAsync(afterKey);
             var keyChannel = Assert.Single(keyDocument.Root!.Elements("channel"));
-            Assert.Equal("ch-new", keyChannel.Attribute("id")!.Value);
+            Assert.Equal(EpgChannelId.For(sourceId, "ch-new"), keyChannel.Attribute("id")!.Value);
             Assert.Empty(keyDocument.Root!.Elements("programme"));
 
             await ExecuteSqlAsync(

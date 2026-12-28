@@ -33,15 +33,16 @@ namespace Fluxy.Application.Epg.Services
     /// refresh moments and that service name, so a successful refresh, a mapping change, a stream
     /// edit or a service-name rename changes the key immediately in this process (a settings
     /// write reloads the snapshot eagerly; other processes observe the 30-second snapshot TTL).
-    /// Pre-feature cached keys are no longer reachable and expire by TTL; no explicit cache
-    /// delete or settings-to-cache flush is performed. The cache key prefix is owned here; the
-    /// cache implementation owns the TTL, single-flight gate and fail-open degradation.
+    /// The v2 cache prefix keeps old v1 cached XML (which used raw-key channel ids) unreachable
+    /// until its TTL expires; no explicit cache delete or settings-to-cache flush is performed.
+    /// The cache key prefix is owned here; the cache implementation owns the TTL, single-flight
+    /// gate and fail-open degradation.
     /// </para>
     /// </remarks>
     public sealed class EpgGuideService : IEpgGuideService
     {
-        /// <summary>Prefix of every Redis guide cache key.</summary>
-        public const string CacheKeyPrefix = "fluxy:epg:v1:guide:";
+        /// <summary>Prefix of every Redis guide cache key (v2 for hashed XMLTV channel ids).</summary>
+        public const string CacheKeyPrefix = "fluxy:epg:v2:guide:";
 
         private readonly IEpgDataRepository _data;
         private readonly IEpgGuideCache _cache;

@@ -22,11 +22,11 @@ namespace Fluxy.Application.Epg.Utils
     /// </para>
     /// <para>
     /// The result is the 64-character lower-case hex string the service puts under the
-    /// <c>fluxy:epg:v1:guide:</c> key prefix. A successful refresh moves the source's timestamp, a
+    /// <c>fluxy:epg:v2:guide:</c> key prefix. A successful refresh moves the source's timestamp, a
     /// mapping or display-name or logo edit changes a group and a panel service-name change adds
     /// a different value, so each invalidates the cache immediately in the same process; other
-    /// processes observe the settings snapshot within its TTL. Pre-feature cached keys are no
-    /// longer reachable and expire by TTL.
+    /// processes observe the settings snapshot within its TTL. The v2 prefix keeps old v1 cached
+    /// XML (which used raw-key channel ids) unreachable until its TTL expires.
     /// </para>
     /// </remarks>
     public static class EpgGuideFingerprint

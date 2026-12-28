@@ -4,13 +4,14 @@ using System.Xml.Linq;
 using Fluxy.Application.Epg.Utils;
 using Fluxy.Core.Epg.Models;
 using Fluxy.Core.Epg.Rows;
+using Fluxy.Core.Epg.Utils;
 
 namespace Fluxy.UnitTests.Epg
 {
     /// <summary>
-    /// The XMLTV writer: the exact header, root and empty document; ordinal ordering and
-    /// deduplication of channels, display names and icons; programme order and UTC formatting;
-    /// language attributes; escaping and description newline round-trip; determinism.
+    /// The XMLTV writer: the exact header, root and empty document; hashed channel ids keyed by
+    /// exact source-and-channel pairs, display-name/icon deduplication; programme order and UTC
+    /// formatting; language attributes; escaping and description newline round-trip; determinism.
     /// </summary>
     public sealed class EpgXmlTvWriterTests
     {
@@ -88,28 +89,35 @@ namespace Fluxy.UnitTests.Epg
 
             var programmes = new List<EpgData>
             {
-                Programme("ch-b", "2026-01-01T10:00:00Z", "2026-01-01T11:00:00Z", "B & <C>", "en", "Line one\nLine two"),
+                Programme("ch-b", "2026-01-01T10:00:00Z", "2026-01-01T11:00:00Z", "B & <C>", "en", "Line one\nLine two", SourceB),
                 Programme("ch-a", "2026-01-01T09:00:00Z", "2026-01-01T10:00:00Z", "Plain", null, null)
             };
 
             var xml = EpgXmlTvWriter.Write(rows, programmes, DefaultServiceName);
 
-            const string expected =
+            var idAChA = EpgChannelId.For(SourceA, "ch-a");
+            var idAChB = EpgChannelId.For(SourceA, "ch-b");
+            var idBChB = EpgChannelId.For(SourceB, "ch-b");
+
+            var expected =
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
                 "<!DOCTYPE tv SYSTEM \"xmltv.dtd\">\n" +
                 "<tv generator-info-name=\"Fluxy Streaming panel\">\n" +
-                "  <channel id=\"ch-a\">\n" +
-                "    <display-name>ch-a</display-name>\n" +
+                $"  <channel id=\"{idAChA}\">\n" +
+                $"    <display-name>{idAChA}</display-name>\n" +
                 "  </channel>\n" +
-                "  <channel id=\"ch-b\">\n" +
+                $"  <channel id=\"{idAChB}\">\n" +
                 "    <display-name>Alpha</display-name>\n" +
-                "    <display-name>Zeta</display-name>\n" +
                 "    <icon src=\"https://img.test/a.png\" />\n" +
                 "  </channel>\n" +
-                "  <programme start=\"20260101090000 +0000\" stop=\"20260101100000 +0000\" channel=\"ch-a\">\n" +
+                $"  <channel id=\"{idBChB}\">\n" +
+                "    <display-name>Zeta</display-name>\n" +
+                "    <icon src=\"https://img.test/z.png\" />\n" +
+                "  </channel>\n" +
+                $"  <programme start=\"20260101090000 +0000\" stop=\"20260101100000 +0000\" channel=\"{idAChA}\">\n" +
                 "    <title>Plain</title>\n" +
                 "  </programme>\n" +
-                "  <programme start=\"20260101100000 +0000\" stop=\"20260101110000 +0000\" channel=\"ch-b\">\n" +
+                $"  <programme start=\"20260101100000 +0000\" stop=\"20260101110000 +0000\" channel=\"{idBChB}\">\n" +
                 "    <title lang=\"en\">B &amp; &lt;C&gt;</title>\n" +
                 "    <desc lang=\"en\">Line one&#xA;Line two</desc>\n" +
                 "  </programme>\n" +
@@ -120,27 +128,159 @@ namespace Fluxy.UnitTests.Epg
         }
 
         [Fact]
-        public void ChannelsAreDedupedByKeyAcrossSourcesAndMerged()
+        public void SameKeyAcrossSourcesEmitsSeparateChannelsWhileSamePairMergesStreams()
         {
             var rows = new List<EpgGuideChannelRow>
             {
                 Row(SourceA, "shared", "Alpha", "https://img.test/z.png"),
                 Row(SourceB, "shared", "Beta", "https://img.test/a.png"),
-                Row(SourceB, "shared", "Alpha", "https://img.test/m.png")
+                Row(SourceA, "shared", "Gamma", "https://img.test/m.png")
             };
 
-            var xml = EpgXmlTvWriter.Write(rows, [], DefaultServiceName);
+            var xml = EpgXmlTvWriter.Write(
+                rows,
+                [
+                    Programme("shared", "2026-01-01T08:00:00Z", "2026-01-01T09:00:00Z", "A show", null, null, SourceA),
+                    Programme("shared", "2026-01-01T09:00:00Z", "2026-01-01T10:00:00Z", "B show", null, null, SourceB)
+                ],
+                DefaultServiceName);
+            var document = Parse(xml);
+
+            var idA = EpgChannelId.For(SourceA, "shared");
+            var idB = EpgChannelId.For(SourceB, "shared");
+            Assert.NotEqual(idA, idB);
+
+            var channels = document.Root!.Elements("channel").ToList();
+            Assert.Equal(2, channels.Count);
+            Assert.Equal(
+                new[] { idA, idB }.OrderBy(value => value, StringComparer.Ordinal).ToArray(),
+                channels.Select(channel => channel.Attribute("id")!.Value).ToArray());
+            Assert.DoesNotContain("id=\"shared\"", xml);
+
+            var channelA = channels.Single(channel => channel.Attribute("id")!.Value == idA);
+            Assert.Equal(
+                ["Alpha", "Gamma"],
+                channelA.Elements("display-name").Select(element => element.Value).ToArray());
+            Assert.Equal("https://img.test/m.png", Assert.Single(channelA.Elements("icon")).Attribute("src")!.Value);
+
+            var channelB = channels.Single(channel => channel.Attribute("id")!.Value == idB);
+            Assert.Equal("Beta", Assert.Single(channelB.Elements("display-name")).Value);
+            Assert.Equal("https://img.test/a.png", Assert.Single(channelB.Elements("icon")).Attribute("src")!.Value);
+
+            var programmes = document.Root!.Elements("programme").ToList();
+            Assert.Equal(
+                idA,
+                programmes.Single(programme => programme.Element("title")!.Value == "A show")
+                    .Attribute("channel")!.Value);
+            Assert.Equal(
+                idB,
+                programmes.Single(programme => programme.Element("title")!.Value == "B show")
+                    .Attribute("channel")!.Value);
+        }
+
+        [Fact]
+        public void UnmatchedProgrammeStillUsesItsHashedChannelReferenceWithoutAddingAChannel()
+        {
+            var rows = new List<EpgGuideChannelRow>
+            {
+                Row(SourceA, "ch-one", "One", null)
+            };
+            var matched = Programme(
+                "ch-one",
+                "2026-01-01T08:00:00Z",
+                "2026-01-01T09:00:00Z",
+                "Matched",
+                null,
+                null,
+                SourceA);
+            var orphan = Programme(
+                "orphan",
+                "2026-01-01T09:00:00Z",
+                "2026-01-01T10:00:00Z",
+                "Orphan",
+                null,
+                null,
+                SourceB);
+            var matchedId = EpgChannelId.For(SourceA, "ch-one");
+            var orphanId = EpgChannelId.For(SourceB, "orphan");
+
+            var xml = EpgXmlTvWriter.Write(rows, [matched, orphan], DefaultServiceName);
             var document = Parse(xml);
 
             var channel = Assert.Single(document.Root!.Elements("channel"));
-            Assert.Equal("shared", channel.Attribute("id")!.Value);
+            Assert.Equal(matchedId, channel.Attribute("id")!.Value);
 
+            var programmes = document.Root!.Elements("programme").ToList();
+            Assert.Equal(2, programmes.Count);
             Assert.Equal(
-                ["Alpha", "Beta"],
-                channel.Elements("display-name").Select(element => element.Value).ToList());
+                matchedId,
+                programmes.Single(programme => programme.Element("title")!.Value == "Matched")
+                    .Attribute("channel")!.Value);
+            Assert.Equal(
+                orphanId,
+                programmes.Single(programme => programme.Element("title")!.Value == "Orphan")
+                    .Attribute("channel")!.Value);
+            Assert.DoesNotContain($"<channel id=\"{orphanId}\">", xml, StringComparison.Ordinal);
+            Assert.DoesNotContain("id=\"orphan\"", xml, StringComparison.Ordinal);
 
-            var icon = Assert.Single(channel.Elements("icon"));
-            Assert.Equal("https://img.test/a.png", icon.Attribute("src")!.Value);
+            Assert.Equal(xml, EpgXmlTvWriter.Write(rows, [matched, orphan], DefaultServiceName));
+        }
+
+        [Fact]
+        public void ProgrammePairLookupIsExactOrdinalAndCaseSensitiveOnMiss()
+        {
+            var rows = new List<EpgGuideChannelRow>
+            {
+                Row(SourceA, "Ch", "Upper", null)
+            };
+            var matched = Programme(
+                "Ch",
+                "2026-01-01T08:00:00Z",
+                "2026-01-01T09:00:00Z",
+                "Matched case",
+                null,
+                null,
+                SourceA);
+            var caseMiss = Programme(
+                "ch",
+                "2026-01-01T10:00:00Z",
+                "2026-01-01T11:00:00Z",
+                "Case miss",
+                null,
+                null,
+                SourceA);
+            var upperId = EpgChannelId.For(SourceA, "Ch");
+            var lowerId = EpgChannelId.For(SourceA, "ch");
+            Assert.NotEqual(upperId, lowerId);
+
+            var xml = EpgXmlTvWriter.Write(rows, [matched, caseMiss], DefaultServiceName);
+            var document = Parse(xml);
+
+            var channel = Assert.Single(document.Root!.Elements("channel"));
+            Assert.Equal(upperId, channel.Attribute("id")!.Value);
+
+            var expected = new[]
+                {
+                    (Programme: matched, ChannelId: upperId),
+                    (Programme: caseMiss, ChannelId: lowerId)
+                }
+                .OrderBy(item => item.ChannelId, StringComparer.Ordinal)
+                .ThenBy(item => item.Programme.StartDate.UtcDateTime)
+                .ThenBy(item => item.Programme.Id)
+                .ToList();
+
+            var programmes = document.Root!.Elements("programme").ToList();
+            Assert.Equal(
+                expected.Select(item => item.Programme.Title).ToList(),
+                programmes.Select(programme => programme.Element("title")!.Value).ToList());
+            Assert.Equal(
+                expected.Select(item => item.ChannelId).ToList(),
+                programmes.Select(programme => programme.Attribute("channel")!.Value).ToList());
+            Assert.Equal(
+                lowerId,
+                programmes.Single(programme => programme.Element("title")!.Value == "Case miss")
+                    .Attribute("channel")!.Value);
+            Assert.DoesNotContain($"<channel id=\"{lowerId}\">", xml, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -184,19 +324,34 @@ namespace Fluxy.UnitTests.Epg
                 [programmeLaterChannel, sameInstantLaterId, earlierStart, sameInstantEarlierId],
                 DefaultServiceName);
 
+            var idA = EpgChannelId.For(SourceA, "a-channel");
+            var idB = EpgChannelId.For(SourceA, "b-channel");
+            var expected = new[]
+                {
+                    (Programme: programmeLaterChannel, ChannelId: idB),
+                    (Programme: sameInstantLaterId, ChannelId: idA),
+                    (Programme: earlierStart, ChannelId: idA),
+                    (Programme: sameInstantEarlierId, ChannelId: idA)
+                }
+                .OrderBy(item => item.ChannelId, StringComparer.Ordinal)
+                .ThenBy(item => item.Programme.StartDate.UtcDateTime)
+                .ThenBy(item => item.Programme.Id)
+                .ToList();
+
             var document = Parse(xml);
             var programmes = document.Root!.Elements("programme").ToList();
 
             Assert.Equal(
-                ["Earlier start", "Earlier timestamp id", "Later timestamp id", "Later channel"],
+                expected.Select(item => item.Programme.Title).ToList(),
                 programmes.Select(programme => programme.Element("title")!.Value).ToList());
 
             Assert.Equal(
-                "20260101100000 +0000",
-                programmes[1].Attribute("start")!.Value);
+                expected.Select(item => item.ChannelId).ToList(),
+                programmes.Select(programme => programme.Attribute("channel")!.Value).ToList());
 
-            Assert.Equal("a-channel", programmes[0].Attribute("channel")!.Value);
-            Assert.Equal("b-channel", programmes[3].Attribute("channel")!.Value);
+            var earlierTimestamp = programmes.Single(
+                programme => programme.Element("title")!.Value == "Earlier timestamp id");
+            Assert.Equal("20260101100000 +0000", earlierTimestamp.Attribute("start")!.Value);
         }
 
         [Fact]
@@ -214,10 +369,12 @@ namespace Fluxy.UnitTests.Epg
 
             var document = Parse(xml);
             var channel = Assert.Single(document.Root!.Elements("channel"));
+            Assert.Equal(EpgChannelId.For(SourceA, "ch"), channel.Attribute("id")!.Value);
             Assert.Equal(displayName, channel.Element("display-name")!.Value);
             Assert.Equal(logo, channel.Element("icon")!.Attribute("src")!.Value);
 
             var programme = Assert.Single(document.Root!.Elements("programme"));
+            Assert.Equal(EpgChannelId.For(SourceA, "ch"), programme.Attribute("channel")!.Value);
             Assert.Equal(title, programme.Element("title")!.Value);
             Assert.Equal(description, programme.Element("desc")!.Value);
             Assert.Equal("en-GB", programme.Element("title")!.Attribute("lang")!.Value);
@@ -252,19 +409,25 @@ namespace Fluxy.UnitTests.Epg
             var document = Parse(xml);
 
             var channel = Assert.Single(document.Root!.Elements("channel"));
-            Assert.Equal("ch-empty", channel.Attribute("id")!.Value);
+            Assert.Equal(EpgChannelId.For(SourceA, "ch-empty"), channel.Attribute("id")!.Value);
             Assert.Equal("Empty channel", channel.Element("display-name")!.Value);
             Assert.Empty(document.Root!.Elements("programme"));
         }
 
         [Fact]
-        public void XmlInvalidChannelMetadataIsSanitizedWithADeterministicFallbackChannelId()
+        public void XmlInvalidRawKeysStillHashToValidIdsAndMetadataIsSanitized()
         {
+            const string firstRawKey = "bad\u0001key";
+            const string secondRawKey = "\u0000\u000B";
             var rows = new List<EpgGuideChannelRow>
             {
-                Row(SourceA, "bad\u0001key", "Bad\u0002Name", "https://img.test/a\u0003.png"),
-                Row(SourceA, "\u0000\u000B", "\u000E", "\u000F")
+                Row(SourceA, firstRawKey, "Bad\u0002Name", "https://img.test/a\u0003.png"),
+                Row(SourceA, secondRawKey, "\u000E", "\u000F")
             };
+
+            var firstExpectedId = EpgChannelId.For(SourceA, firstRawKey);
+            var secondExpectedId = EpgChannelId.For(SourceA, secondRawKey);
+            Assert.NotEqual(firstExpectedId, secondExpectedId);
 
             var xml = EpgXmlTvWriter.Write(rows, [], DefaultServiceName);
             var document = Parse(xml);
@@ -272,14 +435,20 @@ namespace Fluxy.UnitTests.Epg
             var channels = document.Root!.Elements("channel").ToList();
             Assert.Equal(2, channels.Count);
 
-            var sanitized = channels.Single(channel => channel.Attribute("id")!.Value == "badkey");
+            var sanitized = channels.Single(channel => channel.Attribute("id")!.Value == firstExpectedId);
             Assert.Equal("BadName", sanitized.Element("display-name")!.Value);
             Assert.Equal("https://img.test/a.png", sanitized.Element("icon")!.Attribute("src")!.Value);
 
-            var fallback = channels.Single(channel => channel.Attribute("id")!.Value != "badkey");
-            Assert.StartsWith("channel-", fallback.Attribute("id")!.Value);
-            Assert.Equal(fallback.Attribute("id")!.Value, fallback.Element("display-name")!.Value);
+            var fallback = channels.Single(channel => channel.Attribute("id")!.Value == secondExpectedId);
+            Assert.Equal(secondExpectedId, fallback.Element("display-name")!.Value);
             Assert.Empty(fallback.Elements("icon"));
+
+            Assert.All(channels, channel =>
+            {
+                Assert.Matches("^epg-[0-9a-f]{32}$", channel.Attribute("id")!.Value);
+            });
+            Assert.DoesNotContain("badkey", xml, StringComparison.Ordinal);
+            Assert.DoesNotContain("id=\"channel-", xml, StringComparison.Ordinal);
 
             Assert.DoesNotContain('\u0000', xml);
             Assert.DoesNotContain('\u0001', xml);
@@ -312,11 +481,12 @@ namespace Fluxy.UnitTests.Epg
             string stop,
             string title,
             string? language,
-            string? description)
+            string? description,
+            Guid? sourceId = null)
             => new()
             {
                 Id = Guid.NewGuid(),
-                SourceId = SourceA,
+                SourceId = sourceId ?? SourceA,
                 ChannelId = channelId,
                 Title = title,
                 Language = language,

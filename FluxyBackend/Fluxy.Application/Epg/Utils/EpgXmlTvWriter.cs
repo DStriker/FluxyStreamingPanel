@@ -1,9 +1,9 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
 using Fluxy.Core.Epg.Models;
 using Fluxy.Core.Epg.Rows;
+using Fluxy.Core.Epg.Utils;
 
 namespace Fluxy.Application.Epg.Utils
 {
@@ -25,14 +25,19 @@ namespace Fluxy.Application.Epg.Utils
     /// and lone surrogates) so a stored settings value cannot make the writer throw; valid
     /// characters such as ampersands, angle brackets, quotes, apostrophes and Cyrillic are
     /// escaped or preserved by <see cref="XmlWriter"/> as usual. Channels are grouped by the
-    /// sanitized <c>epg_channel_key</c> and sorted ordinal, so two selected streams sharing a key
-    /// across sources merge under one channel id. Channel metadata that came from stream JSON -
-    /// the key, display names and logo URL - is sanitized by the same rule so a stored row cannot
-    /// make the writer throw; a key that is emptied by that sanitization falls back to a
-    /// deterministic valid id. Display names are the distinct non-blank stream names sorted
-    /// ordinal, falling back to the channel id; one icon uses the ordinal-smallest non-blank
-    /// logo. Programmes are ordered by channel id, start instant and row id, and their dates are
-    /// UTC <c>yyyyMMddHHmmss +0000</c>.
+    /// exact ordinal <c>(source_id, raw epg_channel_key)</c> pair, never by raw key alone: each
+    /// pair emits one channel whose id is <see cref="EpgChannelId.For"/> of that pair, so two
+    /// sources sharing a key stay two channels while multiple streams naming the same pair merge
+    /// their display names and logo. The emitted hashed id is always valid XML even when the raw
+    /// key contains XML-invalid characters; channel display names and logo metadata from stream
+    /// JSON are sanitized of characters XML 1.0 does not allow so a stored row cannot make the
+    /// writer throw. Display names are the distinct non-blank stream names sorted ordinal,
+    /// falling back to the emitted channel id; one icon uses the ordinal-smallest non-blank logo.
+    /// Channels are ordered ordinal by emitted id; programmes are ordered ordinal by their
+    /// emitted channel id, then start instant and row id, and their dates are UTC
+    /// <c>yyyyMMddHHmmss +0000</c>. The hashed id is resolved once per distinct configured pair
+    /// for this write and reused for its programmes; a programme pair with no matching channel
+    /// row still falls back to the same helper without adding a channel.
     /// </para>
     /// </remarks>
     public static class EpgXmlTvWriter
@@ -86,8 +91,9 @@ namespace Fluxy.Application.Epg.Utils
                 writer.WriteStartElement("tv");
                 writer.WriteAttributeString("generator-info-name", ResolveGenerator(serviceName));
 
-                WriteChannels(writer, channelRows);
-                WriteProgrammes(writer, programmes);
+                var channelIds = new Dictionary<(Guid SourceId, string ChannelKey), string>();
+                WriteChannels(writer, channelRows, channelIds);
+                WriteProgrammes(writer, programmes, channelIds);
 
                 writer.WriteEndElement();
             }
@@ -108,24 +114,29 @@ namespace Fluxy.Application.Epg.Utils
 
         private static void WriteChannels(
             XmlWriter writer,
-            IReadOnlyList<EpgGuideChannelRow> channelRows)
+            IReadOnlyList<EpgGuideChannelRow> channelRows,
+            Dictionary<(Guid SourceId, string ChannelKey), string> channelIds)
         {
             var groups = channelRows
-                .Select(row => new
+                .GroupBy(row => (row.SourceId, row.ChannelKey))
+                .Select(group => new
                 {
-                    Row = row,
-                    ChannelId = ResolveChannelId(row.ChannelKey)
+                    Key = group.Key,
+                    ChannelId = EpgChannelId.For(group.Key.SourceId, group.Key.ChannelKey),
+                    Rows = group.ToList()
                 })
-                .GroupBy(item => item.ChannelId, StringComparer.Ordinal)
-                .OrderBy(group => group.Key, StringComparer.Ordinal);
+                .OrderBy(group => group.ChannelId, StringComparer.Ordinal)
+                .ToList();
 
             foreach (var group in groups)
             {
-                writer.WriteStartElement("channel");
-                writer.WriteAttributeString("id", group.Key);
+                channelIds[group.Key] = group.ChannelId;
 
-                var displayNames = group
-                    .Select(item => SanitizeMetadata(item.Row.StreamName))
+                writer.WriteStartElement("channel");
+                writer.WriteAttributeString("id", group.ChannelId);
+
+                var displayNames = group.Rows
+                    .Select(row => SanitizeMetadata(row.StreamName))
                     .Where(name => !string.IsNullOrWhiteSpace(name))
                     .Distinct(StringComparer.Ordinal)
                     .OrderBy(name => name, StringComparer.Ordinal)
@@ -133,7 +144,7 @@ namespace Fluxy.Application.Epg.Utils
 
                 if (displayNames.Count == 0)
                 {
-                    displayNames.Add(group.Key);
+                    displayNames.Add(group.ChannelId);
                 }
 
                 foreach (var displayName in displayNames)
@@ -141,8 +152,8 @@ namespace Fluxy.Application.Epg.Utils
                     writer.WriteElementString("display-name", displayName);
                 }
 
-                var logo = group
-                    .Select(item => SanitizeMetadata(item.Row.LogoUrl))
+                var logo = group.Rows
+                    .Select(row => SanitizeMetadata(row.LogoUrl))
                     .Where(url => !string.IsNullOrWhiteSpace(url))
                     .Distinct(StringComparer.Ordinal)
                     .OrderBy(url => url, StringComparer.Ordinal)
@@ -160,29 +171,9 @@ namespace Fluxy.Application.Epg.Utils
         }
 
         /// <summary>
-        /// Resolves the channel id used in the document: the key sanitized of XML-invalid
-        /// characters, or a deterministic valid fallback when sanitization empties it.
-        /// </summary>
-        private static string ResolveChannelId(string? channelKey)
-        {
-            var sanitized = SanitizeMetadata(channelKey);
-
-            if (!string.IsNullOrWhiteSpace(sanitized))
-            {
-                return sanitized;
-            }
-
-            // The raw key still identifies the channel for the fallback, so two different
-            // invalid-only keys do not collapse into the same emitted id and the result is stable.
-            var hash = SHA256.HashData(Encoding.UTF8.GetBytes(channelKey ?? string.Empty));
-
-            return "channel-" + Convert.ToHexString(hash, 0, 6).ToLowerInvariant();
-        }
-
-        /// <summary>
         /// Removes characters XML 1.0 does not allow (control characters except tab/CR/LF and
-        /// lone surrogate halves) so channel metadata from stream JSON cannot make the writer
-        /// throw or emit invalid XML.
+        /// lone surrogate halves) so display-name/icon metadata and the generator name cannot
+        /// make the writer throw or emit invalid XML.
         /// </summary>
         private static string SanitizeMetadata(string? value)
         {
@@ -226,17 +217,30 @@ namespace Fluxy.Application.Epg.Utils
 
         private static void WriteProgrammes(
             XmlWriter writer,
-            IReadOnlyList<EpgData> programmes)
+            IReadOnlyList<EpgData> programmes,
+            Dictionary<(Guid SourceId, string ChannelKey), string> channelIds)
         {
-            foreach (var programme in programmes
-                .OrderBy(row => row.ChannelId, StringComparer.Ordinal)
-                .ThenBy(row => row.StartDate.UtcDateTime)
-                .ThenBy(row => row.Id))
+            var ordered = programmes
+                .Select(programme => new
+                {
+                    Programme = programme,
+                    ChannelId = ResolveProgrammeChannelId(
+                        channelIds,
+                        programme.SourceId,
+                        programme.ChannelId)
+                })
+                .OrderBy(item => item.ChannelId, StringComparer.Ordinal)
+                .ThenBy(item => item.Programme.StartDate.UtcDateTime)
+                .ThenBy(item => item.Programme.Id);
+
+            foreach (var item in ordered)
             {
+                var programme = item.Programme;
+
                 writer.WriteStartElement("programme");
                 writer.WriteAttributeString("start", FormatUtc(programme.StartDate));
                 writer.WriteAttributeString("stop", FormatUtc(programme.EndDate));
-                writer.WriteAttributeString("channel", programme.ChannelId);
+                writer.WriteAttributeString("channel", item.ChannelId);
 
                 writer.WriteStartElement("title");
                 if (programme.Language is not null)
@@ -261,6 +265,28 @@ namespace Fluxy.Application.Epg.Utils
 
                 writer.WriteEndElement();
             }
+        }
+
+        /// <summary>
+        /// Resolves one programme's emitted channel id from the write-local pair map, computing
+        /// and remembering the hash on a miss so unmatched programme pairs still keep the same
+        /// helper behaviour without adding a channel element.
+        /// </summary>
+        private static string ResolveProgrammeChannelId(
+            Dictionary<(Guid SourceId, string ChannelKey), string> channelIds,
+            Guid sourceId,
+            string channelKey)
+        {
+            var pair = (sourceId, channelKey);
+
+            if (channelIds.TryGetValue(pair, out var channelId))
+            {
+                return channelId;
+            }
+
+            channelId = EpgChannelId.For(sourceId, channelKey);
+            channelIds[pair] = channelId;
+            return channelId;
         }
 
         /// <summary>

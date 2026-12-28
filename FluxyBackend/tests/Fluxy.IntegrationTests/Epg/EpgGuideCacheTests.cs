@@ -22,7 +22,7 @@ namespace Fluxy.IntegrationTests.Epg
         {
             var cancellationToken = TestContext.Current.CancellationToken;
             var cache = Fixture.Factory.Services.GetRequiredService<IEpgGuideCache>();
-            const string key = "fluxy:epg:v1:guide:test-hit";
+            const string key = "fluxy:epg:v2:guide:test-hit";
             var builds = 0;
 
             var first = await cache.GetOrAddAsync(
@@ -78,7 +78,7 @@ namespace Fluxy.IntegrationTests.Epg
 
             using var client = factory.CreateClient();
             var cache = factory.Services.GetRequiredService<IEpgGuideCache>();
-            const string key = "fluxy:epg:v1:guide:test-configured-ttl";
+            const string key = "fluxy:epg:v2:guide:test-configured-ttl";
 
             var value = await cache.GetOrAddAsync(
                 key,
@@ -99,7 +99,7 @@ namespace Fluxy.IntegrationTests.Epg
         {
             var cancellationToken = TestContext.Current.CancellationToken;
             var cache = Fixture.Factory.Services.GetRequiredService<IEpgGuideCache>();
-            const string key = "fluxy:epg:v1:guide:test-single-flight";
+            const string key = "fluxy:epg:v2:guide:test-single-flight";
             var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var builds = 0;
@@ -150,7 +150,7 @@ namespace Fluxy.IntegrationTests.Epg
         {
             var cancellationToken = TestContext.Current.CancellationToken;
             var cache = Fixture.Factory.Services.GetRequiredService<IEpgGuideCache>();
-            const string key = "fluxy:epg:v1:guide:test-builder-throws";
+            const string key = "fluxy:epg:v2:guide:test-builder-throws";
             var builds = 0;
 
             var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -202,7 +202,7 @@ namespace Fluxy.IntegrationTests.Epg
 
             using var client = factory.CreateClient();
             var cache = factory.Services.GetRequiredService<IEpgGuideCache>();
-            const string key = "fluxy:epg:v1:guide:test-redisless";
+            const string key = "fluxy:epg:v2:guide:test-redisless";
             var builds = 0;
 
             Task<string> Build(CancellationToken _)
@@ -237,7 +237,7 @@ namespace Fluxy.IntegrationTests.Epg
             var builds = 0;
 
             var value = await cache.GetOrAddAsync(
-                "fluxy:epg:v1:guide:test-unreachable",
+                "fluxy:epg:v2:guide:test-unreachable",
                 _ =>
                 {
                     builds++;
@@ -260,7 +260,7 @@ namespace Fluxy.IntegrationTests.Epg
 
             // A list under the key makes GET throw WRONGTYPE; the cache treats that as a miss,
             // builds, and overwrites the key with the string.
-            const string readKey = "fluxy:epg:v1:guide:test-read-error";
+            const string readKey = "fluxy:epg:v2:guide:test-read-error";
             await database.ListRightPushAsync(readKey, "not-a-string");
 
             var readValue = await cache.GetOrAddAsync(
@@ -274,7 +274,7 @@ namespace Fluxy.IntegrationTests.Epg
             // Capping memory below the current usage with the noeviction policy makes the write
             // fail with OOM; the caller still receives the value it just built. The cap is
             // restored in the finally block.
-            const string writeKey = "fluxy:epg:v1:guide:test-write-error";
+            const string writeKey = "fluxy:epg:v2:guide:test-write-error";
             var previousPolicy = (await database.ExecuteAsync("CONFIG", "GET", "maxmemory-policy"))[1].ToString();
             var previousMaxMemory = (await database.ExecuteAsync("CONFIG", "GET", "maxmemory"))[1].ToString();
 
@@ -310,7 +310,7 @@ namespace Fluxy.IntegrationTests.Epg
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                 cache.GetOrAddAsync(
-                    "fluxy:epg:v1:guide:test-cancellation",
+                    "fluxy:epg:v2:guide:test-cancellation",
                     _ =>
                     {
                         builds++;

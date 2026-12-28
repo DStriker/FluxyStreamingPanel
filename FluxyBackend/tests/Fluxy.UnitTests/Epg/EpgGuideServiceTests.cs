@@ -250,7 +250,15 @@ namespace Fluxy.UnitTests.Epg
 
             Assert.Equal(EpgGuideAction.Served, outcome.Action);
             Assert.NotNull(outcome.Xml);
-            Assert.Contains("<channel id=\"shared\">", outcome.Xml);
+            Assert.Contains(
+                $"<channel id=\"{EpgChannelId.For(SourceA, "shared")}\">",
+                outcome.Xml,
+                StringComparison.Ordinal);
+            Assert.Contains(
+                $"<channel id=\"{EpgChannelId.For(SourceB, "shared")}\">",
+                outcome.Xml,
+                StringComparison.Ordinal);
+            Assert.DoesNotContain("<channel id=\"shared\">", outcome.Xml, StringComparison.Ordinal);
             Assert.Contains("A shared", outcome.Xml);
             Assert.Contains("B shared", outcome.Xml);
 
@@ -297,6 +305,7 @@ namespace Fluxy.UnitTests.Epg
             Assert.Equal(EpgGuideAction.Served, outcome.Action);
             Assert.NotNull(outcome.Xml);
             Assert.Contains("<tv generator-info-name=\"Fluxy Streaming panel\" />", outcome.Xml);
+            Assert.Equal("fluxy:epg:v2:guide:", EpgGuideService.CacheKeyPrefix);
             Assert.Equal(0, repository.ProgrammeCalls);
             Assert.Equal(
                 EpgGuideService.CacheKeyPrefix + EpgGuideFingerprint.Compute([], DefaultServiceName),

@@ -6,9 +6,9 @@ ASP.NET Core **10** (`net10.0`) backend of the `Refluxy` monorepo. Git root is *
 
 ```bash
 dotnet build FluxyBackend.slnx                                 # 6 projects, ~5s, 0 warnings
-dotnet test --project tests\Fluxy.UnitTests                     # 1686 tests, no Docker
+dotnet test --project tests\Fluxy.UnitTests                     # 1693 tests, no Docker
 dotnet test --project tests\Fluxy.IntegrationTests              # 611 tests, Docker required
-dotnet test --solution FluxyBackend.slnx                        # both projects, 2297 tests
+dotnet test --solution FluxyBackend.slnx                        # both projects, 2304 tests
 dotnet run --project Fluxy.API --launch-profile http          # http://localhost:5159
 dotnet run --project Fluxy.API --launch-profile https         # https://localhost:7221 + http://localhost:5159, opens /swagger
 dotnet run --project Fluxy.API --launch-profile lan           # http://0.0.0.0:5159, reachable from other machines
@@ -74,7 +74,7 @@ Fluxy.Core/
   Streams/           Models 3 · Rows 2 · ReadModels 6 · Commands 14 · Outcomes 11 · Enums 19 · Utils 13 · Interfaces 8 · Repositories 3
   Vod/               Models 1 · Rows 1 · ReadModels 3 · Commands 5 · Outcomes 6 · Enums 9 · Utils 4 · Interfaces 4 · Repositories 1
   Series/            Models 2 · ReadModels 7 · Commands 9 · Outcomes 8 · Enums 12 · Utils 7 · Interfaces 6 · Repositories 2
-  Epg/               Models 2 · ReadModels 4 · Commands 3 · Rows 4 · Outcomes 6 · Enums 8 · Utils 4 · Interfaces 5 · Repositories 2 · Options 1
+  Epg/               Models 2 · ReadModels 4 · Commands 3 · Rows 4 · Outcomes 6 · Enums 8 · Utils 5 · Interfaces 5 · Repositories 2 · Options 1
   Blacklists/        Models 1 · ReadModels 2 · Commands 3 · Outcomes 1 · Enums 4 · Utils 2 · Interfaces 1 · Repositories 1
   Subscriptions/     Models 4 · Rows 8 · ReadModels 14 · Commands 11 · Outcomes 8 · Enums 20 · Utils 11 · Interfaces 9 · Repositories 4
   Requests/          Models 1 · ReadModels 2 · Commands 1 · Enums 3 · Utils 4 · Interfaces 2 · Repositories 1
@@ -306,7 +306,7 @@ Do not read these speculatively. Open exactly the file(s) whose trigger matches 
 | [docs/admin-video-on-demand.md](docs/admin-video-on-demand.md) | `admin/video-on-demand` CRUD/metadata, `play` redirect vs relay, transcode stub, VOD M3U import |
 | [docs/admin-series.md](docs/admin-series.md) | `admin/series` and `/episodes` CRUD, add-season folder scan (`series_season_created`), series/episode bulk |
 | [docs/admin-epg-sources.md](docs/admin-epg-sources.md) | `admin/epg-sources` programme guide source CRUD, the manual `POST /admin/epg-sources/reload` endpoint (forced all-source sweep, aggregate counts + safe `failedSources` `{id,name,code}` with stable `epg_refresh_*` codes, `rowsPruned` including unused cleanup, `409 epg_reload_in_progress` on the shared gate), `/channels` stream join, `days_keep`/`epg_source_in_use`, and the guide refresher that stores only configured-channel `epg_data`, clears legacy `raw_data`, and maintains `last_epg_updated_at` |
-| [docs/epg-guide.md](docs/epg-guide.md) | the anonymous public `GET /epg/{playlistId}` XMLTV endpoint, identical `404 epg_not_found`, channel/programme/cache contract (`fluxy:epg:v1:guide:{fingerprint}`, TTL, fail-open/single-flight), `Epg` config/schedule, scheduled and manual reload refresh (shared singleton gate, busy `409`, forced all-source sweep, safe per-source failure list)/fetch/SSRF/archive/parser used-channel filter/replace/stale+unused cleanup/legacy raw-data clear rules, deferred list |
+| [docs/epg-guide.md](docs/epg-guide.md) | the anonymous public `GET /epg/{playlistId}` XMLTV endpoint, identical `404 epg_not_found`, channel/programme/cache contract (`fluxy:epg:v2:guide:{fingerprint}`, pair identity with `epg-<32 hex>` XMLTV channel ids, TTL, fail-open/single-flight), `Epg` config/schedule, scheduled and manual reload refresh (shared singleton gate, busy `409`, forced all-source sweep, safe per-source failure list)/fetch/SSRF/archive/parser used-channel filter/replace/stale+unused cleanup/legacy raw-data clear rules, deferred list |
 | [docs/admin-subscriptions.md](docs/admin-subscriptions.md) | `admin/subscriptions` CRUD, tariff-plan derivation and clearing, expiry/prolong arithmetic, subscription bulk |
 | [docs/admin-connection-logs.md](docs/admin-connection-logs.md) | `admin/connection-logs` list/filters (including the inclusive `startedFrom`/`startedTo` range), clear-all `DELETE`, `activeConnectionCount` on subscriptions |
 | [docs/admin-credit-logs.md](docs/admin-credit-logs.md) | `admin/credit-logs` list/filters (including the inclusive `dateFrom`/`dateTo` range), clear-all `DELETE`, `users.credits`, the create/update log row and its atomicity |
