@@ -1,11 +1,13 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, Select, Space, Tag, Tooltip, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { HistoryOutlined, SettingOutlined } from '@ant-design/icons'
+import { DownloadOutlined, HistoryOutlined, SettingOutlined } from '@ant-design/icons'
 import { SUBSCRIPTIONS_PAGE_SIZE } from '../../features/subscriptions/api'
 import ClientServiceStrips from '../../features/subscriptions/components/ClientServiceStrips'
+import PlaylistDownloadModal from '../../features/subscriptions/components/PlaylistDownloadModal'
+import { playlistDownloadAvailability } from '../../features/subscriptions/playlistDownload'
 import { useClientSubscriptions } from '../../features/subscriptions/hooks/queries'
 import { SUBSCRIPTION_STATUSES } from '../../features/subscriptions/subscriptionOptions'
 import type { ClientSubscription, SubscriptionStatus } from '../../features/subscriptions/types'
@@ -44,7 +46,7 @@ const COLUMN_KEYS: readonly ClientSubscriptionColumnKey[] = [
 
 const CONNECTIONS_WIDTH = 150
 const EXPIRY_WIDTH = 180
-const ACTIONS_WIDTH = actionsColumnWidth(2)
+const ACTIONS_WIDTH = actionsColumnWidth(3)
 const TABLE_WIDTH = 1190
 
 const FIXED_COLUMN_WIDTHS = {
@@ -73,6 +75,7 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
   const navigate = useNavigate()
   const session = useSession()
   const [searchParams, setSearchParams] = useSearchParams()
+  const [playlistDownloadTarget, setPlaylistDownloadTarget] = useState<ClientSubscription | null>(null)
 
   const table = useServerTable<ClientSubscription, 'expireAt'>({
     defaultSort: { by: 'expireAt', order: 'asc' },
@@ -193,6 +196,13 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
       width: widths.actions,
       onHeaderCell: () => resizer('actions'),
       render: (_, subscription) => {
+        const downloadAvailability = playlistDownloadAvailability(subscription)
+        const downloadLabel = downloadAvailability.canDownload
+          ? t('subscriptions.playlistDownload.action')
+          : downloadAvailability.disabledHintKey === 'noPlaylist'
+            ? t('subscriptions.playlistDownload.noPlaylist')
+            : t('subscriptions.playlistDownload.noCapability')
+
         const actions: RowAction[] = [
           {
             key: 'settings',
@@ -205,6 +215,18 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
             label: t('clientSubscriptions.actions.logs'),
             icon: <HistoryOutlined />,
             onClick: () => navigate(clientConnectionLogsPath(area, subscription.id)),
+          },
+          // Downloading is a public read of the playlist; rows are already the caller's own. The
+          // row's effective capability is the only gate and the matching hint explains a
+          // disabled button instead of opening one the server would refuse.
+          {
+            key: 'download-playlist',
+            label: downloadLabel,
+            icon: <DownloadOutlined />,
+            disabled: !downloadAvailability.canDownload,
+            onClick: () => {
+              if (downloadAvailability.canDownload) setPlaylistDownloadTarget(subscription)
+            },
           },
         ]
 
@@ -283,6 +305,13 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
         emptyText={t(filtered ? 'clientSubscriptions.noMatches' : 'clientSubscriptions.empty')}
         showTotal={(total, [from, to]) => t('clientSubscriptions.range', { from, to, total })}
         expandable={expandable}
+      />
+
+      {/* The shared playlist download dialog: one instance per page, about the row clicked. */}
+      <PlaylistDownloadModal
+        open={playlistDownloadTarget !== null}
+        target={playlistDownloadTarget}
+        onClose={() => setPlaylistDownloadTarget(null)}
       />
     </Card>
   )

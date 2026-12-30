@@ -659,7 +659,8 @@ namespace Fluxy.API.Controllers.Reseller
             Enigma2Mac = item.Enigma2Mac,
             SupportsPlaylist = item.SupportsPlaylist,
             SupportsMag = item.SupportsMag,
-            SupportsEnigma2 = item.SupportsEnigma2
+            SupportsEnigma2 = item.SupportsEnigma2,
+            OutputFormats = SubscriptionTextParser.NameOf(item.OutputFormats)
         };
 
         private static ResellerSubscriptionDetailResponse ToDetailResponse(SubscriptionDetail detail) => new()

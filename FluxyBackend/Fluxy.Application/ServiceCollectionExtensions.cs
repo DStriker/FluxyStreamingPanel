@@ -9,6 +9,7 @@ using Fluxy.Application.Epg.Services;
 using Fluxy.Application.Epg.Utils;
 using Fluxy.Application.Email.Services;
 using Fluxy.Application.PlayerApi.Services;
+using Fluxy.Application.Playlists.Services;
 using Fluxy.Application.PublicAccess.Services;
 using Fluxy.Application.Requests.Services;
 using Fluxy.Application.Security.Options;
@@ -34,6 +35,7 @@ using Fluxy.Core.Email.Interfaces;
 using Fluxy.Core.Epg.Interfaces;
 using Fluxy.Core.Epg.Options;
 using Fluxy.Core.PlayerApi.Interfaces;
+using Fluxy.Core.Playlists.Interfaces;
 using Fluxy.Core.PublicAccess.Interfaces;
 using Fluxy.Core.PublicAccess.Options;
 using Fluxy.Core.Requests.Interfaces;
@@ -305,6 +307,11 @@ namespace Fluxy.Application
             // The public Player API composer: resolved per request because it reads through the
             // request-scoped repositories and writes through the singleton Redis cache.
             services.AddScoped<IPlayerApiService, PlayerApiService>();
+
+            // The public playlist composer: resolved per request because it reads the
+            // subscription and content through the request-scoped repositories and renders
+            // through the singleton Redis cache.
+            services.AddScoped<IPlaylistService, PlaylistService>();
 
             // Trial rows for that log, in Development only and only into an empty table. It needs no
             // prerequisite of the installation - every column is a snapshot and no foreign key

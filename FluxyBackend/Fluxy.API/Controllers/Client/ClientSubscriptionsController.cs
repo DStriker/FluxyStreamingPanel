@@ -347,7 +347,12 @@ namespace Fluxy.API.Controllers.Client
             ActiveConnectionCount = item.ActiveConnectionCount,
             PlaylistId = item.PlaylistId,
             MagMac = item.MagMac,
-            Enigma2Mac = item.Enigma2Mac
+            Enigma2Mac = item.Enigma2Mac,
+            HasPlan = item.TariffPlanId != null,
+            SupportsPlaylist = item.SupportsPlaylist,
+            SupportsMag = item.SupportsMag,
+            SupportsEnigma2 = item.SupportsEnigma2,
+            OutputFormats = SubscriptionTextParser.NameOf(item.OutputFormats)
         };
 
         private static ClientSubscriptionDetailResponse ToDetailResponse(

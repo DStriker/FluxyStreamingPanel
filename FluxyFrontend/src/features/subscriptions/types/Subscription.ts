@@ -1,3 +1,4 @@
+import type { SubscriptionOutputFormat } from './SubscriptionOutputFormat'
 import type { SubscriptionStatus } from './SubscriptionStatus'
 import type { TariffPlanDurationUnit } from './TariffPlanDurationUnit'
 
@@ -73,4 +74,6 @@ export interface Subscription {
   supportsMag: boolean
   /** Whether the effective plan allows an Enigma2 device. */
   supportsEnigma2: boolean
+  /** Effective output formats, as the server's enum names (`mpegTs` / `hls`). */
+  outputFormats: SubscriptionOutputFormat[]
 }

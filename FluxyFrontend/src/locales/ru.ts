@@ -3047,6 +3047,37 @@ const ru: Translation = {
         'Каждая учётная запись будет заблокирована, сеансы завершены. Ваша собственная будет отклонена.',
       partialTitle: 'Изменено {{done}} из {{total}}. Часть строк отклонена:',
     },
+    // Действие «Скачать плейлист» и его диалог: подпись действия, два пояснения для
+    // отключённой кнопки, элементы диалога, два типа потока и четырнадцать названий
+    // форматов каталога (включая объединённые StarLive v3 / Ariva и Fortec999 / Starport /
+    // Sunplus).
+    playlistDownload: {
+      title: 'Скачать плейлист',
+      action: 'Скачать плейлист',
+      playlistType: 'Тип плейлиста',
+      streamType: 'Тип потока',
+      download: 'Скачать',
+      streamTypes: { ts: 'TS', hls: 'HLS' },
+      types: {
+        m3u: 'M3U',
+        m3u_short: 'M3U Short',
+        enigma2_oe16: 'Enigma2 OE 1.6',
+        dreambox_oe20: 'Dreambox OE 2.0',
+        gigablue: 'GigaBlue',
+        octagon: 'Octagon',
+        starlive_v3: 'StarLive v3 / Ariva',
+        starlive_v4: 'StarLive v4',
+        starlive_v5: 'StarLive v5',
+        webtv_list: 'WebTV List',
+        spark: 'Spark',
+        gst: 'Geant / Starsat / Tiger',
+        ipset_cfg: 'Fortec999 / Starport / Sunplus',
+        zorro: 'Zorro',
+      },
+      noPlaylist: 'У этой подписки нет идентификатора плейлиста.',
+      noCapability:
+        'У подписки нет доступного типа плейлиста или разрешённого формата потока.',
+    },
   },
   // Журнал подключений: один компонент за двумя пунктами меню. Свой блок, потому что страница
   // называет то, из чего состоит строка журнала — сеанс, его подписку, его поток и его сеть —

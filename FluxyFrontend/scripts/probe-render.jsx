@@ -3782,15 +3782,15 @@ async function main() {
     `${subscriptionCols.length} columns: [${subscriptionWidths.join(', ')}] = ${subscriptionTotal}px`,
   )
 
-  // The actions column is measured rather than chosen: exactly as wide as the six buttons a
-  // row draws. The count is the formula's whole input, and it has been left behind once before
-  // (a five-button width under a six-button row clipped "Show activity"), so both halves are
-  // pinned: the page's own source names six, and the rendered last column is that width.
+  // The actions column is measured rather than chosen: exactly as wide as the seven buttons a
+  // row draws (edit, prolong, show-activity, download-playlist, kill, block-owner, delete).
+  // The count is the formula's whole input, and it has been left behind before, so both halves
+  // are pinned: the page's own source names seven, and the rendered last column is that width.
   check(
-    'the subscriptions actions column is exactly as wide as the six buttons a row draws',
-    /actionsColumnWidth\(6\)/.test(subscriptionsPageSource) &&
-      subscriptionWidths[6] === String(actionsColumnWidth(6)),
-    `actions column ${subscriptionWidths[6]}, actionsColumnWidth(6) = ${actionsColumnWidth(6)}`,
+    'the subscriptions actions column is exactly as wide as the seven buttons a row draws',
+    /actionsColumnWidth\(7\)/.test(subscriptionsPageSource) &&
+      subscriptionWidths[6] === String(actionsColumnWidth(7)),
+    `actions column ${subscriptionWidths[6]}, actionsColumnWidth(7) = ${actionsColumnWidth(7)}`,
   )
 
   // The two connection columns are read as one sentence ("3 of 5"), so the owner asked for them
@@ -5844,24 +5844,54 @@ async function main() {
     `rendered ${resellerSubscriptionsHtml.length} bytes`,
   )
 
-  // The reseller list source: exactly four row actions, no block and no delete, and a bulk menu
-  // of six keys with none of the refused four.
+  // The reseller list source: exactly five row actions (edit, extend, show-activity,
+  // download-playlist, disabled kill), no block and no delete, and a bulk menu of six keys with
+  // none of the refused four.
   const resellerSubscriptionsPageSource = readFileSync(
     'src/pages/reseller/SubscriptionsPage.tsx',
     'utf8',
   )
+
+  const resellerSubCols = [...resellerSubscriptionsHtml.matchAll(/<col\s[^>]*>/g)].map((m) => m[0])
+  const resellerSubWidths = resellerSubCols.map((col) => /width:(\d+)px/.exec(col)?.[1])
+  const resellerSubTotal = resellerSubWidths.reduce(
+    (sum, width) => sum + (Number(width) || 0),
+    0,
+  )
   check(
-    'the reseller row draws edit, extend, show-activity and a disabled kill, with no block or delete',
-    /key: 'edit'/.test(resellerSubscriptionsPageSource) &&
-      /key: 'extend'/.test(resellerSubscriptionsPageSource) &&
-      /key: 'show-activity'/.test(resellerSubscriptionsPageSource) &&
+    'the reseller subscriptions actions column is exactly as wide as the five buttons a row draws',
+    resellerSubCols.length === 6 &&
+      resellerSubTotal === 1230 &&
+      /actionsColumnWidth\(5\)/.test(resellerSubscriptionsPageSource) &&
+      resellerSubWidths[5] === String(actionsColumnWidth(5)),
+    `${resellerSubCols.length} columns: [${resellerSubWidths.join(', ')}] = ${resellerSubTotal}px`,
+  )
+
+  const resellerRowActionsBlock =
+    /const actions: RowAction\[\] = \[([\s\S]*?)return <RowActions actions=\{actions\} \/>/
+      .exec(resellerSubscriptionsPageSource)?.[1] ?? ''
+  const resellerActionKeys = [
+    ...resellerRowActionsBlock.matchAll(/key: '([a-z-]+)',/g),
+  ].map((match) => match[1])
+  check(
+    'the reseller row actions run edit, extend, show-activity, download-playlist, kill',
+    resellerActionKeys.join(',') === 'edit,extend,show-activity,download-playlist,kill' &&
       /key: 'kill'[\s\S]{0,220}?disabled: true/.test(resellerSubscriptionsPageSource) &&
       // The refused actions are absent as action keys, not merely un-commented: a disabled block
       // or delete button would still be a control the requirement says must not exist.
       !/key: 'block-owner'/.test(resellerSubscriptionsPageSource) &&
       !/resellerSubscriptions\.actions\.blockOwner/.test(resellerSubscriptionsPageSource) &&
       !/resellerSubscriptions\.actions\.delete/.test(resellerSubscriptionsPageSource),
-    'four actions present, block and delete absent',
+    `actions: ${resellerActionKeys.join(', ') || 'none found'}`,
+  )
+  check(
+    'the reseller subscriptions page wires the shared playlist download modal and its disabled hints',
+    resellerSubscriptionsPageSource.includes('PlaylistDownloadModal') &&
+      resellerSubscriptionsPageSource.includes('playlistDownloadAvailability') &&
+      resellerSubscriptionsPageSource.includes("t('subscriptions.playlistDownload.action')") &&
+      resellerSubscriptionsPageSource.includes("t('subscriptions.playlistDownload.noPlaylist')") &&
+      resellerSubscriptionsPageSource.includes("t('subscriptions.playlistDownload.noCapability')"),
+    'the reseller page does not render the shared modal or the localised disabled hints',
   )
   check(
     'the reseller bulk menu is exactly the six actions, with none of the refused four',
@@ -6472,10 +6502,57 @@ async function main() {
     ...rowActionsBlock.matchAll(/key: '([a-z-]+)',/g),
   ].map((match) => match[1])
   check(
-    'the subscription row actions run edit, prolong, show-activity, kill, block-owner, delete',
+    'the subscription row actions run edit, prolong, show-activity, download-playlist, kill, block-owner, delete',
     subscriptionActionKeys.join(',') ===
-      'edit,prolong,show-activity,kill,block-owner,delete',
+      'edit,prolong,show-activity,download-playlist,kill,block-owner,delete',
     `actions: ${subscriptionActionKeys.join(', ') || 'none found'}`,
+  )
+
+  check(
+    'the admin subscriptions page wires the shared playlist download modal and its disabled hints',
+    subscriptionsPageSource.includes('PlaylistDownloadModal') &&
+      subscriptionsPageSource.includes('playlistDownloadAvailability') &&
+      subscriptionsPageSource.includes("t('subscriptions.playlistDownload.action')") &&
+      subscriptionsPageSource.includes("t('subscriptions.playlistDownload.noPlaylist')") &&
+      subscriptionsPageSource.includes("t('subscriptions.playlistDownload.noCapability')"),
+    'the admin page does not render the shared modal or the localised disabled hints',
+  )
+
+  check(
+    'the shared playlist download modal offers only available types/streams and opens the public URL in a new tab with no network call',
+    (() => {
+      const modalSource = readFileSync(
+        'src/features/subscriptions/components/PlaylistDownloadModal.tsx',
+        'utf8',
+      )
+      const logicSource = readFileSync(
+        'src/features/subscriptions/playlistDownload.ts',
+        'utf8',
+      )
+      const modalTypeKeys = [
+        ...modalSource.matchAll(/subscriptions\.playlistDownload\.types\.([a-z0-9_]+)/g),
+      ].map((match) => match[1])
+
+      return (
+        modalSource.includes('playlistDownloadAvailability') &&
+        modalSource.includes('playlistDownloadUrl') &&
+        /window\.open\(\s*playlistDownloadUrl\([^)]*\),\s*'_blank',\s*'noopener,noreferrer'\s*\)/.test(
+          modalSource,
+        ) &&
+        modalSource.includes("t('subscriptions.playlistDownload.playlistType')") &&
+        modalSource.includes("t('subscriptions.playlistDownload.streamType')") &&
+        modalSource.includes("t('subscriptions.playlistDownload.title')") &&
+        modalSource.includes("t('subscriptions.playlistDownload.download')") &&
+        modalSource.includes("t('subscriptions.playlistDownload.streamTypes.ts')") &&
+        modalSource.includes("t('subscriptions.playlistDownload.streamTypes.hls')") &&
+        new Set(modalTypeKeys).size === 14 &&
+        !/\bapiFetch\b/.test(modalSource) &&
+        !/\bapiFetch\b/.test(logicSource) &&
+        !/\bfetch\s*\(/.test(modalSource) &&
+        !/\bfetch\s*\(/.test(logicSource)
+      )
+    })(),
+    'the modal/logic does not restrict options, wire the URL opening, or avoids a network fetch',
   )
 
   check(
@@ -10188,6 +10265,23 @@ async function main() {
     'client subscriptions reads, read-only subrows and no owner/bulk/add controls',
   )
 
+  const clientSubscriptionWidths = clientColWidths(clientSubscriptionsHtml)
+  check(
+    'the client subscriptions actions column is exactly as wide as the three buttons a row draws',
+    clientSubscriptionsPageSource.includes('actionsColumnWidth(3)') &&
+      clientSubscriptionWidths[4] === actionsColumnWidth(3),
+    `actions column ${clientSubscriptionWidths[4]}, actionsColumnWidth(3) = ${actionsColumnWidth(3)}`,
+  )
+  check(
+    'the client subscriptions page wires the shared playlist download modal and its disabled hints',
+    clientSubscriptionsPageSource.includes('PlaylistDownloadModal') &&
+      clientSubscriptionsPageSource.includes('playlistDownloadAvailability') &&
+      clientSubscriptionsPageSource.includes("t('subscriptions.playlistDownload.action')") &&
+      clientSubscriptionsPageSource.includes("t('subscriptions.playlistDownload.noPlaylist')") &&
+      clientSubscriptionsPageSource.includes("t('subscriptions.playlistDownload.noCapability')"),
+    'the client page does not render the shared modal or the localised disabled hints',
+  )
+
   const clientSubscriptionPendingClient = createQueryClient()
   const clientSubscriptionPendingHtml = renderClientRouteWith(
     '/client/subscriptions/abc',
@@ -10851,6 +10945,11 @@ async function main() {
     'playlistId',
     'magMac',
     'enigma2Mac',
+    'hasPlan',
+    'supportsPlaylist',
+    'supportsMag',
+    'supportsEnigma2',
+    'outputFormats',
   ])
   pinClientDto('src/features/subscriptions/types/ClientSubscriptionList.ts', [
     'items',

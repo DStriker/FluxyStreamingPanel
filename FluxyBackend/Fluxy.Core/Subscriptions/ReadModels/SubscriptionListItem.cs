@@ -132,5 +132,12 @@ namespace Fluxy.Core.Subscriptions.ReadModels
 
         /// <summary>Whether the effective plan allows an Enigma2 device.</summary>
         public required bool SupportsEnigma2 { get; init; }
+
+        /// <summary>
+        /// Effective output formats, as the flag set the row delivers: the plan's
+        /// <c>OutputMpegTs</c>/<c>OutputHls</c> while a plan is attached, the subscription's
+        /// stored formats otherwise. Travels for the playlist download modal's stream-type options.
+        /// </summary>
+        public required SubscriptionOutputFormat OutputFormats { get; init; }
     }
 }

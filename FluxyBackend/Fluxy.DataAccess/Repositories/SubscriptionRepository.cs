@@ -149,6 +149,23 @@ namespace Fluxy.DataAccess.Repositories
                             .Select(plan => plan.SupportsEnigma2)
                             .First(),
 
+                    // The plan's output formats, the pair the subscription list row projects as
+                    // the effective flag set for the playlist download modal. Two correlated
+                    // reads copied across by the `with` below, exactly like the support flags.
+                    PlanOutputMpegTs = subscription.TariffPlanId == null
+                        ? null
+                        : _context.TariffPlans
+                            .Where(plan => plan.Id == subscription.TariffPlanId)
+                            .Select(plan => (bool?)plan.OutputMpegTs)
+                            .FirstOrDefault(),
+
+                    PlanOutputHls = subscription.TariffPlanId == null
+                        ? null
+                        : _context.TariffPlans
+                            .Where(plan => plan.Id == subscription.TariffPlanId)
+                            .Select(plan => (bool?)plan.OutputHls)
+                            .FirstOrDefault(),
+
                     // The plan's length, for the prolongation dialog's projected date. Two more
                     // correlated reads rather than a join, exactly like the five above: the row
                     // set is one page of a hundred at most, and this keeps the projection flat.
@@ -214,7 +231,8 @@ namespace Fluxy.DataAccess.Repositories
                         Enigma2Mac = subscription.Enigma2Mac,
                         SupportsPlaylist = false,
                         SupportsMag = false,
-                        SupportsEnigma2 = false
+                        SupportsEnigma2 = false,
+                        OutputFormats = subscription.OutputFormats
                     }
                 })
                 .ToListAsync(cancellationToken);
@@ -228,6 +246,9 @@ namespace Fluxy.DataAccess.Repositories
                     SupportsPlaylist = row.SupportsPlaylist,
                     SupportsMag = row.SupportsMag,
                     SupportsEnigma2 = row.SupportsEnigma2,
+                    OutputFormats = row.Item.TariffPlanId == null
+                        ? row.Item.OutputFormats
+                        : OutputFormatsOf(row.PlanOutputMpegTs ?? false, row.PlanOutputHls ?? false),
                     TariffPlanDurationValue = row.PlanDurationValue,
                     TariffPlanDurationUnit = row.PlanDurationUnit,
                     TariffPlanCost = row.PlanCost,

@@ -47,12 +47,15 @@ All client contracts live in `Fluxy.API/Contracts/ClientDashboard/`, `ClientSubs
 `ClientServers/` and `ClientContent/`. The subscriptions **list** and dashboard contracts are exact
 allowlists that exclude owner/issuer/group fields, raw identifiers beyond the row's own id, plan
 cost, trial/duration/stored values, secrets, locks, preferred-server fields, bouquets on
-subscriptions, broadcast/stream/server ids, credits and audit timestamps. The **detail** contract
-adds only the preferred server id/name and the `isIspLock` flag beside the existing
-identifiers, allowlists and `identifierEditing`; `isCountryLock`, `isStbLock`, plan identity,
-cost, bouquets and audit timestamps remain excluded. The client server picker is its own minimal
-`{ id, name }` contract and never exposes timeshift-only, latency, address, port, status,
-credentials or internal server flags.
+subscriptions, broadcast/stream/server ids, credits and audit timestamps. The subscriptions
+**list** item additionally carries the additive effective capability projection the playlist
+download modal needs: `hasPlan`, `supportsPlaylist`, `supportsMag`, `supportsEnigma2` and
+`outputFormats` (effective plan formats or, plan-less, the stored ones), matching the admin list's
+effective semantics. The **detail** contract adds only the preferred server id/name and the
+`isIspLock` flag beside the existing identifiers, allowlists and `identifierEditing`;
+`isCountryLock`, `isStbLock`, plan identity, cost, bouquets, output formats and audit timestamps
+remain excluded there. The client server picker is its own minimal `{ id, name }` contract and
+never exposes timeshift-only, latency, address, port, status, credentials or internal server flags.
 
 The client **tariff-plan** contract (`ClientTariffPlanItemResponse`) intentionally includes
 `id, name, isTrial, durationValue, durationUnit, supportsM3u, supportsMag, supportsEnigma2,

@@ -28,7 +28,6 @@ namespace Fluxy.IntegrationTests.Client
             "tariffPlanDurationUnit",
             "isTrial",
             "isRestreamer",
-            "outputFormats",
             "isCountryLock",
             "isIspLock",
             "isStbLock",
@@ -45,6 +44,7 @@ namespace Fluxy.IntegrationTests.Client
         private static readonly string[] ForbiddenDetailKeys =
             ForbiddenKeys
                 .Where(key => key is not ("isIspLock" or "preferredServerId" or "preferredServerName"))
+                .Append("outputFormats")
                 .ToArray();
 
         public ClientSubscriptionsTests(FluxyFixture fixture)
@@ -147,7 +147,12 @@ namespace Fluxy.IntegrationTests.Client
                         "activeConnectionCount",
                         "playlistId",
                         "magMac",
-                        "enigma2Mac");
+                        "enigma2Mac",
+                        "hasPlan",
+                        "supportsPlaylist",
+                        "supportsMag",
+                        "supportsEnigma2",
+                        "outputFormats");
                 }
 
                 var mineRow = rows.Single(row =>

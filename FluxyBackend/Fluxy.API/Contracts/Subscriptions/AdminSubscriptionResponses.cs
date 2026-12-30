@@ -99,6 +99,9 @@ namespace Fluxy.API.Contracts.Subscriptions
 
         /// <summary>Whether the effective plan allows an Enigma2 device.</summary>
         public required bool SupportsEnigma2 { get; init; }
+
+        /// <summary>Effective output formats as enum member names: <c>mpegTs</c>, <c>hls</c>.</summary>
+        public required IReadOnlyList<string> OutputFormats { get; init; }
     }
 
     /// <summary>

@@ -9,6 +9,7 @@ import {
   ClearOutlined,
   CloudServerOutlined,
   DesktopOutlined,
+  DownloadOutlined,
   EditOutlined,
   HistoryOutlined,
   MoreOutlined,
@@ -24,6 +25,9 @@ import type { ResellerBulkAction } from '../../features/subscriptions/api'
 import { isMac, replacesPlaylistId } from '../../features/subscriptions/subscriptionRules'
 import { projectedExpiry } from '../../features/subscriptions/prolongPreview'
 import SubscriptionSubrows from '../../features/subscriptions/components/SubscriptionSubrows'
+import PlaylistDownloadModal from '../../features/subscriptions/components/PlaylistDownloadModal'
+import { playlistDownloadAvailability } from '../../features/subscriptions/playlistDownload'
+import type { PlaylistDownloadTarget } from '../../features/subscriptions/playlistDownload'
 import type {
   SubscriptionMacKind,
   SubscriptionsListActions,
@@ -86,11 +90,11 @@ const COLUMN_KEYS: readonly ResellerSubscriptionColumnKey[] = [
  * The width each column starts at, summing to **1190**; the selection column takes them to the
  * same **1230** the admin tables reach. The name column takes the remainder because it is the
  * two-line cell the table is read by; the two connection columns share one width (they are read
- * as one thought, "3 of 5"); the actions column is exactly as wide as the four buttons a row
- * draws (edit, extend, show activity, disabled kill).
+ * as one thought, "3 of 5"); the actions column is exactly as wide as the five buttons a row
+ * draws (edit, extend, show activity, download playlist, disabled kill).
  */
 const CONNECTIONS_COLUMN_WIDTH = 134
-const ACTIONS_WIDTH = actionsColumnWidth(4)
+const ACTIONS_WIDTH = actionsColumnWidth(5)
 const TABLE_WIDTH = 1190
 
 const FIXED_COLUMN_WIDTHS = {
@@ -127,6 +131,17 @@ interface MacDialogState {
 
 /** The bulk dialog that asks for a server. */
 type BulkDialog = 'server'
+
+/** The structural playlist download target of one reseller row (plan presence from its plan id). */
+const playlistTarget = (subscription: ResellerSubscription): PlaylistDownloadTarget => ({
+  playlistId: subscription.playlistId,
+  enigma2Mac: subscription.enigma2Mac,
+  hasPlan: subscription.tariffPlanId !== null,
+  supportsPlaylist: subscription.supportsPlaylist,
+  supportsEnigma2: subscription.supportsEnigma2,
+  supportsMag: subscription.supportsMag,
+  outputFormats: subscription.outputFormats,
+})
 
 /**
  * The reseller's own subscriptions table - the page behind `nav.items.subscriptionsManage`.
@@ -217,6 +232,16 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
   const [macValue, setMacValue] = useState('')
   const [bulkDialog, setBulkDialog] = useState<BulkDialog | null>(null)
   const [bulkServerId, setBulkServerId] = useState<string | null>(null)
+
+  /**
+   * The shared «Download playlist» dialog and the row it is about. The target is memoized from
+   * the row so the modal's reset effect sees one stable object while the dialog stays open.
+   */
+  const [playlistDownloadTarget, setPlaylistDownloadTarget] = useState<ResellerSubscription | null>(null)
+  const playlistDownload = useMemo(
+    () => (playlistDownloadTarget ? playlistTarget(playlistDownloadTarget) : null),
+    [playlistDownloadTarget],
+  )
 
   const closeMacDialog = () => {
     setMacDialog(null)
@@ -606,14 +631,21 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
         ),
     },
     {
-      // Exactly the four row actions this surface has: edit, extend, show activity and the kill
-      // stub. No block-owner and no delete - they are absences, not disabled buttons.
+      // Exactly the five row actions this surface has: edit, extend, show activity, download
+      // playlist and the kill stub. No block-owner and no delete - they are absences, not
+      // disabled buttons.
       title: t('resellerSubscriptions.columns.actions'),
       key: 'actions',
       width: widths.actions,
       onHeaderCell: () => resizer('actions'),
       render: (_, subscription) => {
         const busy = busyId === subscription.id
+        const downloadAvailability = playlistDownloadAvailability(playlistTarget(subscription))
+        const downloadLabel = downloadAvailability.canDownload
+          ? t('subscriptions.playlistDownload.action')
+          : downloadAvailability.disabledHintKey === 'noPlaylist'
+            ? t('subscriptions.playlistDownload.noPlaylist')
+            : t('subscriptions.playlistDownload.noCapability')
 
         const actions: RowAction[] = [
           {
@@ -639,6 +671,18 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
             label: t('resellerSubscriptions.actions.showActivity'),
             icon: <HistoryOutlined />,
             onClick: () => navigate(`${area}/connection-logs?subscriptionId=${subscription.id}`),
+          },
+          // Downloading is a read, so the only gate is the row's effective capability; a row
+          // without a playlist id, an available family or an allowed stream format shows the
+          // matching disabled hint instead of a live button the server would refuse.
+          {
+            key: 'download-playlist',
+            label: downloadLabel,
+            icon: <DownloadOutlined />,
+            disabled: !downloadAvailability.canDownload,
+            onClick: () => {
+              if (downloadAvailability.canDownload) setPlaylistDownloadTarget(subscription)
+            },
           },
           {
             key: 'kill',
@@ -780,6 +824,13 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
           selection={{ selectedRowKeys: selectedIds, onChange: setSelectedIds }}
           expandable={expandable}
           rowClassName={rowClassName}
+        />
+
+        {/* The shared playlist download dialog: one instance per page, about the row clicked. */}
+        <PlaylistDownloadModal
+          open={playlistDownload !== null}
+          target={playlistDownload}
+          onClose={() => setPlaylistDownloadTarget(null)}
         />
 
         {/* The MAC dialog: one field, the row and the device kind it is about. A blank value

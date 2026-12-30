@@ -3069,6 +3069,37 @@ const en = {
       blockOwnerBody: 'Each account is blocked and its sessions ended. Your own is refused.',
       partialTitle: 'Changed {{done}} of {{total}}. Some rows were refused:',
     },
+    // The «Download playlist» row action and its dialog: the action label, the two disabled
+    // hints, the modal controls, the two stream types and the fourteen catalog format labels
+    // (the catalog display names, including the merged StarLive v3 / Ariva and Fortec999 /
+    // Starport / Sunplus entries).
+    playlistDownload: {
+      title: 'Download playlist',
+      action: 'Download playlist',
+      playlistType: 'Playlist type',
+      streamType: 'Stream type',
+      download: 'Download',
+      streamTypes: { ts: 'TS', hls: 'HLS' },
+      types: {
+        m3u: 'M3U',
+        m3u_short: 'M3U Short',
+        enigma2_oe16: 'Enigma2 OE 1.6',
+        dreambox_oe20: 'Dreambox OE 2.0',
+        gigablue: 'GigaBlue',
+        octagon: 'Octagon',
+        starlive_v3: 'StarLive v3 / Ariva',
+        starlive_v4: 'StarLive v4',
+        starlive_v5: 'StarLive v5',
+        webtv_list: 'WebTV List',
+        spark: 'Spark',
+        gst: 'Geant / Starsat / Tiger',
+        ipset_cfg: 'Fortec999 / Starport / Sunplus',
+        zorro: 'Zorro',
+      },
+      noPlaylist: 'This subscription has no playlist id.',
+      noCapability:
+        'The subscription has no downloadable playlist type or no allowed stream format.',
+    },
   },
   // The connection log: one component behind two menu entries. Its own block because the page
   // names what a row of the log is - a session, its subscription, its stream and its network -

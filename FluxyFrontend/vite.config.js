@@ -33,7 +33,14 @@ export default defineConfig(({ mode }) => {
   // and a **200**, so `res.ok` is true, the JSON parse yields null and the call reads as a
   // successful empty answer rather than as a miss. Nothing reports it. When a controller
   // lands outside `/auth`, add its prefix here in the same commit.
-  const backendPaths = ['/auth', '/admin', '/reseller', '/client', '/epg', '/player_api']
+  const backendPaths = ['/auth', '/admin', '/reseller', '/client', '/epg', '/player_api', '/playlist']
+
+  // `/playlist/...` is a public download prefix, not a SPA area: a browser tab opened by the
+  // panel's «Download playlist» action sends `Accept: text/html`, and the shared
+  // `wantsDocument` split would bypass the proxy and answer with the SPA shell instead of the
+  // attachment. The prefix is therefore a plain pass-through in development too, exactly as a
+  // production reverse proxy forwards it (see `FluxyBackend/docs/http-pipeline.md`).
+  const plainPassThroughPaths = new Set(['/playlist'])
 
   // `/admin`, `/reseller` and `/client` are the three prefixes that each name something on
   // both sides: the backend's API (`/admin/users`, `/reseller/dashboard`, `/client/subscriptions`,
@@ -63,7 +70,9 @@ export default defineConfig(({ mode }) => {
       {
         target,
         headers: { 'X-Forwarded-Proto': 'https' },
-        bypass: (req) => (wantsDocument(req) ? req.url ?? '/' : undefined),
+        bypass: plainPassThroughPaths.has(path)
+          ? undefined
+          : (req) => (wantsDocument(req) ? req.url ?? '/' : undefined),
       },
     ]),
   )

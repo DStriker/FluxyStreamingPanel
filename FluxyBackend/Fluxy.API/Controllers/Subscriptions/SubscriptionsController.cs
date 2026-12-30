@@ -689,7 +689,8 @@ namespace Fluxy.API.Controllers.Subscriptions
             Enigma2Mac = item.Enigma2Mac,
             SupportsPlaylist = item.SupportsPlaylist,
             SupportsMag = item.SupportsMag,
-            SupportsEnigma2 = item.SupportsEnigma2
+            SupportsEnigma2 = item.SupportsEnigma2,
+            OutputFormats = SubscriptionTextParser.NameOf(item.OutputFormats)
         };
 
         private static AdminSubscriptionDetailResponse ToDetailResponse(SubscriptionDetail detail) => new()

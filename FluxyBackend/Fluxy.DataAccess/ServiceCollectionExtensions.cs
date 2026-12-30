@@ -7,8 +7,10 @@ using Fluxy.Core.Epg.Interfaces;
 using Fluxy.Core.Epg.Repositories;
 using Fluxy.Core.GeoIp.Interfaces;
 using Fluxy.Core.Persistence.Interfaces;
+using Fluxy.Core.Playlists.Interfaces;
 using Fluxy.Core.PlayerApi.Interfaces;
 using Fluxy.Core.PlayerApi.Repositories;
+using Fluxy.Core.Playlists.Repositories;
 using Fluxy.Core.PublicAccess.Interfaces;
 using Fluxy.Core.Requests.Repositories;
 using Fluxy.Core.Security.Interfaces;
@@ -130,6 +132,7 @@ namespace Fluxy.DataAccess
             services.AddScoped<ITranscodingProfileRepository, TranscodingProfileRepository>();
             services.AddScoped<IServerRepository, ServerRepository>();
             services.AddScoped<IPlayerApiRepository, PlayerApiRepository>();
+            services.AddScoped<IPlaylistRepository, PlaylistRepository>();
             services.AddScoped<IApplicationSettingsRepository, ApplicationSettingsRepository>();
             services.AddScoped<IMagSettingsRepository, MagSettingsRepository>();
 
@@ -243,6 +246,10 @@ namespace Fluxy.DataAccess
             // The Player API response cache follows the guide cache's fail-open single-flight
             // pattern: singleton because the gate and the Redis connection belong to every request.
             services.AddSingleton<IPlayerApiCache, RedisPlayerApiCache>();
+
+            // The playlist response cache follows the same fail-open single-flight pattern:
+            // singleton because the gate and the Redis connection belong to every request.
+            services.AddSingleton<IPlaylistCache, RedisPlaylistCache>();
 
             return services;
         }
