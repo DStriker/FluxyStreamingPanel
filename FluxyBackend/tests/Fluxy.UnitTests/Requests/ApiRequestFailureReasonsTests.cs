@@ -22,6 +22,13 @@ namespace Fluxy.UnitTests.Requests
         [InlineData(ApiRequestFailureReason.TooManyConnections, "too_many_connections")]
         [InlineData(ApiRequestFailureReason.SubscriptionExpired, "subscription_expired")]
         [InlineData(ApiRequestFailureReason.UserBlocked, "user_blocked")]
+        [InlineData(ApiRequestFailureReason.RateLimited, "rate_limited")]
+        [InlineData(ApiRequestFailureReason.Blacklisted, "blacklisted")]
+        [InlineData(ApiRequestFailureReason.UserAgentRequired, "user_agent_required")]
+        [InlineData(ApiRequestFailureReason.IpRestricted, "ip_restricted")]
+        [InlineData(ApiRequestFailureReason.UserAgentRestricted, "user_agent_restricted")]
+        [InlineData(ApiRequestFailureReason.CountryRestricted, "country_restricted")]
+        [InlineData(ApiRequestFailureReason.IspRestricted, "isp_restricted")]
         public void EveryMemberHasOneWireNameAndParsesBackToItself(
             ApiRequestFailureReason reason,
             string wire)
@@ -63,7 +70,7 @@ namespace Fluxy.UnitTests.Requests
         }
 
         [Fact]
-        public void TheCatalogHoldsExactlyTheSixMembersInSchemaOrder()
+        public void TheCatalogHoldsExactlyTheThirteenMembersInSchemaOrder()
         {
             Assert.Equal(
                 [
@@ -72,13 +79,38 @@ namespace Fluxy.UnitTests.Requests
                     ApiRequestFailureReason.AuthFailed,
                     ApiRequestFailureReason.TooManyConnections,
                     ApiRequestFailureReason.SubscriptionExpired,
-                    ApiRequestFailureReason.UserBlocked
+                    ApiRequestFailureReason.UserBlocked,
+                    ApiRequestFailureReason.RateLimited,
+                    ApiRequestFailureReason.Blacklisted,
+                    ApiRequestFailureReason.UserAgentRequired,
+                    ApiRequestFailureReason.IpRestricted,
+                    ApiRequestFailureReason.UserAgentRestricted,
+                    ApiRequestFailureReason.CountryRestricted,
+                    ApiRequestFailureReason.IspRestricted
                 ],
                 ApiRequestFailureReasons.All);
 
             Assert.Equal(
                 ApiRequestFailureReasons.All,
                 Enum.GetValues<ApiRequestFailureReason>());
+        }
+
+        [Fact]
+        public void ExistingNumericValuesStayUntouchedAndNewMembersAppendAtTheEnd()
+        {
+            Assert.Equal(0, (int)ApiRequestFailureReason.UnknownId);
+            Assert.Equal(1, (int)ApiRequestFailureReason.GeoIpViolation);
+            Assert.Equal(2, (int)ApiRequestFailureReason.AuthFailed);
+            Assert.Equal(3, (int)ApiRequestFailureReason.TooManyConnections);
+            Assert.Equal(4, (int)ApiRequestFailureReason.SubscriptionExpired);
+            Assert.Equal(5, (int)ApiRequestFailureReason.UserBlocked);
+            Assert.Equal(6, (int)ApiRequestFailureReason.RateLimited);
+            Assert.Equal(7, (int)ApiRequestFailureReason.Blacklisted);
+            Assert.Equal(8, (int)ApiRequestFailureReason.UserAgentRequired);
+            Assert.Equal(9, (int)ApiRequestFailureReason.IpRestricted);
+            Assert.Equal(10, (int)ApiRequestFailureReason.UserAgentRestricted);
+            Assert.Equal(11, (int)ApiRequestFailureReason.CountryRestricted);
+            Assert.Equal(12, (int)ApiRequestFailureReason.IspRestricted);
         }
 
         [Fact]

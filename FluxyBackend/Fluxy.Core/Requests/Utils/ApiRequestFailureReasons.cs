@@ -38,7 +38,14 @@ namespace Fluxy.Core.Requests.Utils
             ApiRequestFailureReason.AuthFailed,
             ApiRequestFailureReason.TooManyConnections,
             ApiRequestFailureReason.SubscriptionExpired,
-            ApiRequestFailureReason.UserBlocked
+            ApiRequestFailureReason.UserBlocked,
+            ApiRequestFailureReason.RateLimited,
+            ApiRequestFailureReason.Blacklisted,
+            ApiRequestFailureReason.UserAgentRequired,
+            ApiRequestFailureReason.IpRestricted,
+            ApiRequestFailureReason.UserAgentRestricted,
+            ApiRequestFailureReason.CountryRestricted,
+            ApiRequestFailureReason.IspRestricted
         ];
 
         /// <summary>
@@ -64,6 +71,13 @@ namespace Fluxy.Core.Requests.Utils
             ApiRequestFailureReason.TooManyConnections => "too_many_connections",
             ApiRequestFailureReason.SubscriptionExpired => "subscription_expired",
             ApiRequestFailureReason.UserBlocked => "user_blocked",
+            ApiRequestFailureReason.RateLimited => "rate_limited",
+            ApiRequestFailureReason.Blacklisted => "blacklisted",
+            ApiRequestFailureReason.UserAgentRequired => "user_agent_required",
+            ApiRequestFailureReason.IpRestricted => "ip_restricted",
+            ApiRequestFailureReason.UserAgentRestricted => "user_agent_restricted",
+            ApiRequestFailureReason.CountryRestricted => "country_restricted",
+            ApiRequestFailureReason.IspRestricted => "isp_restricted",
             _ => throw new ArgumentOutOfRangeException(
                 nameof(reason),
                 reason,

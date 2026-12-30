@@ -30,5 +30,16 @@ export const reasonTone = (
       return 'warning'
     case 'user_blocked':
       return 'default'
+    case 'rate_limited':
+      return 'warning'
+    case 'blacklisted':
+      return 'error'
+    case 'user_agent_required':
+      return 'warning'
+    case 'ip_restricted':
+    case 'user_agent_restricted':
+    case 'country_restricted':
+    case 'isp_restricted':
+      return 'warning'
   }
 }

@@ -7,6 +7,9 @@ using Fluxy.Core.Epg.Interfaces;
 using Fluxy.Core.Epg.Repositories;
 using Fluxy.Core.GeoIp.Interfaces;
 using Fluxy.Core.Persistence.Interfaces;
+using Fluxy.Core.PlayerApi.Interfaces;
+using Fluxy.Core.PlayerApi.Repositories;
+using Fluxy.Core.PublicAccess.Interfaces;
 using Fluxy.Core.Requests.Repositories;
 using Fluxy.Core.Security.Interfaces;
 using Fluxy.Core.Series.Repositories;
@@ -22,6 +25,7 @@ using Fluxy.Core.Vod.Repositories;
 using Fluxy.DataAccess.Context;
 using Fluxy.DataAccess.Infrastructure;
 using Fluxy.DataAccess.Infrastructure.Backups;
+using Fluxy.DataAccess.Infrastructure.Firewall;
 using Fluxy.DataAccess.Infrastructure.GeoIp;
 using Fluxy.DataAccess.Infrastructure.Redis;
 using Fluxy.DataAccess.Repositories;
@@ -125,6 +129,7 @@ namespace Fluxy.DataAccess
             services.AddScoped<ITicketRepository, TicketRepository>();
             services.AddScoped<ITranscodingProfileRepository, TranscodingProfileRepository>();
             services.AddScoped<IServerRepository, ServerRepository>();
+            services.AddScoped<IPlayerApiRepository, PlayerApiRepository>();
             services.AddScoped<IApplicationSettingsRepository, ApplicationSettingsRepository>();
             services.AddScoped<IMagSettingsRepository, MagSettingsRepository>();
 
@@ -230,6 +235,38 @@ namespace Fluxy.DataAccess
             // the gate and the TTL belong to every request, not to one scope, and registered here
             // beside the other redis stores.
             services.AddSingleton<IEpgGuideCache, RedisEpgGuideCache>();
+
+            // The public-API sliding 60-second window store: singleton for the same reason as the
+            // other stores, because the connection and its keys describe every request.
+            services.AddSingleton<IPublicApiWindowStore, RedisPublicApiWindowStore>();
+
+            // The Player API response cache follows the guide cache's fail-open single-flight
+            // pattern: singleton because the gate and the Redis connection belong to every request.
+            services.AddSingleton<IPlayerApiCache, RedisPlayerApiCache>();
+
+            return services;
+        }
+
+        /// <summary>
+        /// Registers the OS host-firewall adapter for the public-API IP blacklist.
+        /// </summary>
+        /// <param name="services">Service collection to register the adapter in.</param>
+        /// <remarks>
+        /// There is no production no-op: Linux uses iptables/ip6tables and Windows uses
+        /// PowerShell firewall cmdlets. Tests replace <see cref="IFirewallBlocker"/> with an
+        /// in-memory recording fake; a deployment without host privileges still keeps database
+        /// blocking and reports the firewall failure as observable.
+        /// </remarks>
+        public static IServiceCollection AddFirewall(this IServiceCollection services)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                services.AddSingleton<IFirewallBlocker, WindowsFirewallBlocker>();
+            }
+            else
+            {
+                services.AddSingleton<IFirewallBlocker, LinuxFirewallBlocker>();
+            }
 
             return services;
         }

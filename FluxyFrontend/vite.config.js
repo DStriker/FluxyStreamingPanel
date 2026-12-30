@@ -33,7 +33,7 @@ export default defineConfig(({ mode }) => {
   // and a **200**, so `res.ok` is true, the JSON parse yields null and the call reads as a
   // successful empty answer rather than as a miss. Nothing reports it. When a controller
   // lands outside `/auth`, add its prefix here in the same commit.
-  const backendPaths = ['/auth', '/admin', '/reseller', '/client']
+  const backendPaths = ['/auth', '/admin', '/reseller', '/client', '/epg', '/player_api']
 
   // `/admin`, `/reseller` and `/client` are the three prefixes that each name something on
   // both sides: the backend's API (`/admin/users`, `/reseller/dashboard`, `/client/subscriptions`,

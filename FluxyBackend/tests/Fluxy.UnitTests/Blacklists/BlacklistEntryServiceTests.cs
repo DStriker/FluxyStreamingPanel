@@ -8,6 +8,7 @@ using Fluxy.Core.Blacklists.ReadModels;
 using Fluxy.Core.Blacklists.Repositories;
 using Fluxy.Core.Persistence.Exceptions;
 using Fluxy.Core.Persistence.Interfaces;
+using Fluxy.Core.PublicAccess.Interfaces;
 
 namespace Fluxy.UnitTests.Blacklists
 {
@@ -28,7 +29,7 @@ namespace Fluxy.UnitTests.Blacklists
         public async Task CreateTrimsTheValueAndStoresTheNote()
         {
             var repository = new FakeEntries();
-            var service = new BlacklistEntryService(repository, new FakeUnitOfWork());
+            var service = CreateService(repository, new FakeUnitOfWork());
 
             var outcome = await service.CreateAsync(
                 new NewBlacklistEntry
@@ -49,7 +50,7 @@ namespace Fluxy.UnitTests.Blacklists
         public async Task CreateStoresNoNoteWhenTheRequestNamesNone()
         {
             var repository = new FakeEntries();
-            var service = new BlacklistEntryService(repository, new FakeUnitOfWork());
+            var service = CreateService(repository, new FakeUnitOfWork());
 
             await service.CreateAsync(
                 new NewBlacklistEntry
@@ -71,7 +72,7 @@ namespace Fluxy.UnitTests.Blacklists
         public async Task CreateRefusesAValueTheListCannotHold(BlacklistType type, string value)
         {
             var repository = new FakeEntries();
-            var service = new BlacklistEntryService(repository, new FakeUnitOfWork());
+            var service = CreateService(repository, new FakeUnitOfWork());
 
             var outcome = await service.CreateAsync(
                 new NewBlacklistEntry { Type = type, Value = value },
@@ -86,7 +87,7 @@ namespace Fluxy.UnitTests.Blacklists
         public async Task CreateRefusesAnOversizedNote()
         {
             var repository = new FakeEntries();
-            var service = new BlacklistEntryService(repository, new FakeUnitOfWork());
+            var service = CreateService(repository, new FakeUnitOfWork());
 
             var outcome = await service.CreateAsync(
                 new NewBlacklistEntry
@@ -106,7 +107,7 @@ namespace Fluxy.UnitTests.Blacklists
         public async Task CreateRefusesAValueTheSameListAlreadyHolds()
         {
             var repository = new FakeEntries { ValueTaken = true };
-            var service = new BlacklistEntryService(repository, new FakeUnitOfWork());
+            var service = CreateService(repository, new FakeUnitOfWork());
 
             var outcome = await service.CreateAsync(
                 new NewBlacklistEntry { Type = BlacklistType.Ip, Value = "203.0.113.5" },
@@ -122,7 +123,7 @@ namespace Fluxy.UnitTests.Blacklists
         {
             // The same text is already an IP entry. An ISP create must not be refused for it.
             var repository = new FakeEntries();
-            var service = new BlacklistEntryService(repository, new FakeUnitOfWork());
+            var service = CreateService(repository, new FakeUnitOfWork());
 
             var outcome = await service.CreateAsync(
                 new NewBlacklistEntry { Type = BlacklistType.Isp, Value = "203.0.113.5" },
@@ -138,7 +139,7 @@ namespace Fluxy.UnitTests.Blacklists
             // Two operators racing: the probe passed, the write lost. The answer has to be the
             // same one the probe would have given.
             var repository = new FakeEntries();
-            var service = new BlacklistEntryService(
+            var service = CreateService(
                 repository,
                 new FakeUnitOfWork(new UniqueViolationException(
                     BlacklistEntryRules.TypeValueIndexName,
@@ -154,7 +155,7 @@ namespace Fluxy.UnitTests.Blacklists
         [Fact]
         public async Task CreateRethrowsAViolationFromAnIndexItDoesNotKnow()
         {
-            var service = new BlacklistEntryService(
+            var service = CreateService(
                 new FakeEntries(),
                 new FakeUnitOfWork(new UniqueViolationException("IX_something_else", null)));
 
@@ -168,7 +169,7 @@ namespace Fluxy.UnitTests.Blacklists
         {
             var existing = Stored();
             var repository = new FakeEntries { Existing = existing };
-            var service = new BlacklistEntryService(repository, new FakeUnitOfWork());
+            var service = CreateService(repository, new FakeUnitOfWork());
 
             var outcome = await service.UpdateAsync(
                 existing.Id,
@@ -186,7 +187,7 @@ namespace Fluxy.UnitTests.Blacklists
         {
             var existing = Stored();
             var repository = new FakeEntries { Existing = existing };
-            var service = new BlacklistEntryService(repository, new FakeUnitOfWork());
+            var service = CreateService(repository, new FakeUnitOfWork());
 
             await service.UpdateAsync(
                 existing.Id,
@@ -201,7 +202,7 @@ namespace Fluxy.UnitTests.Blacklists
         {
             var existing = Stored();
             var repository = new FakeEntries { Existing = existing };
-            var service = new BlacklistEntryService(repository, new FakeUnitOfWork());
+            var service = CreateService(repository, new FakeUnitOfWork());
 
             await service.UpdateAsync(
                 existing.Id,
@@ -219,7 +220,7 @@ namespace Fluxy.UnitTests.Blacklists
         {
             var existing = Stored();
             var repository = new FakeEntries { Existing = existing };
-            var service = new BlacklistEntryService(repository, new FakeUnitOfWork());
+            var service = CreateService(repository, new FakeUnitOfWork());
 
             var outcome = await service.UpdateAsync(
                 existing.Id,
@@ -236,7 +237,7 @@ namespace Fluxy.UnitTests.Blacklists
         {
             var existing = Stored();
             var repository = new FakeEntries { Existing = existing, ValueTaken = true };
-            var service = new BlacklistEntryService(repository, new FakeUnitOfWork());
+            var service = CreateService(repository, new FakeUnitOfWork());
 
             var outcome = await service.UpdateAsync(
                 existing.Id,
@@ -251,7 +252,7 @@ namespace Fluxy.UnitTests.Blacklists
         [Fact]
         public async Task UpdateOfAMissingEntryIsNotFound()
         {
-            var service = new BlacklistEntryService(new FakeEntries(), new FakeUnitOfWork());
+            var service = CreateService(new FakeEntries(), new FakeUnitOfWork());
 
             var outcome = await service.UpdateAsync(
                 Guid.NewGuid(),
@@ -266,7 +267,7 @@ namespace Fluxy.UnitTests.Blacklists
         {
             var existing = Stored();
             var repository = new FakeEntries { Existing = existing };
-            var service = new BlacklistEntryService(repository, new FakeUnitOfWork());
+            var service = CreateService(repository, new FakeUnitOfWork());
 
             var removed = await service.DeleteAsync(
                 existing.Id,
@@ -285,7 +286,7 @@ namespace Fluxy.UnitTests.Blacklists
         public async Task ClearEmptiesTheListItIsGiven()
         {
             var repository = new FakeEntries { ClearedCount = 3 };
-            var service = new BlacklistEntryService(repository, new FakeUnitOfWork());
+            var service = CreateService(repository, new FakeUnitOfWork());
 
             var outcome = await service.ClearAsync(
                 BlacklistType.UserAgent,
@@ -306,7 +307,7 @@ namespace Fluxy.UnitTests.Blacklists
             // The command is already satisfied, and answering a refusal would make the button
             // report a failure for having worked.
             var repository = new FakeEntries { ClearedCount = 0 };
-            var service = new BlacklistEntryService(repository, new FakeUnitOfWork());
+            var service = CreateService(repository, new FakeUnitOfWork());
 
             var outcome = await service.ClearAsync(
                 BlacklistType.Isp,
@@ -319,7 +320,7 @@ namespace Fluxy.UnitTests.Blacklists
         public async Task GetAnswersTheStoredRowAsItsView()
         {
             var existing = Stored();
-            var service = new BlacklistEntryService(
+            var service = CreateService(
                 new FakeEntries { Existing = existing },
                 new FakeUnitOfWork());
 
@@ -342,7 +343,7 @@ namespace Fluxy.UnitTests.Blacklists
             var existing = Stored();
             var repository = new FakeEntries { Existing = existing, VanishedBeforeWrite = true };
             var unitOfWork = new FakeUnitOfWork();
-            var service = new BlacklistEntryService(repository, unitOfWork);
+            var service = CreateService(repository, unitOfWork);
 
             var outcome = await service.UpdateAsync(
                 existing.Id,
@@ -356,6 +357,12 @@ namespace Fluxy.UnitTests.Blacklists
         }
 
         /// <summary>A stored IP entry with a note the patch tests can keep or clear.</summary>
+        private static BlacklistEntryService CreateService(
+            IBlacklistEntryRepository entries,
+            IUnitOfWork unitOfWork,
+            FakeFirewall? firewall = null)
+            => new(entries, unitOfWork, firewall ?? new FakeFirewall());
+
         private static BlacklistEntry Stored()
         {
             var moment = new DateTimeOffset(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
@@ -367,6 +374,8 @@ namespace Fluxy.UnitTests.Blacklists
                 Value = "203.0.113.5",
                 BlockedAttempts = 12,
                 Note = "kept",
+                ExpiresAt = null,
+                IsAuto = false,
                 CreatedAt = moment,
                 UpdatedAt = moment
             };
@@ -455,6 +464,33 @@ namespace Fluxy.UnitTests.Blacklists
                     !VanishedBeforeWrite && Existing is not null && Existing.Id == id);
             }
 
+            public Task<IReadOnlyList<BlacklistEntry>> ListActiveAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
+                => Task.FromResult<IReadOnlyList<BlacklistEntry>>([]);
+
+            public Task<IReadOnlyList<BlacklistEntry>> ListActiveIpEntriesAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
+                => Task.FromResult<IReadOnlyList<BlacklistEntry>>([]);
+
+            public Task<IReadOnlyList<BlacklistEntry>> ListIpEntriesAsync(CancellationToken cancellationToken = default)
+                => Task.FromResult<IReadOnlyList<BlacklistEntry>>([]);
+
+            public Task<IReadOnlyList<BlacklistEntry>> ListExpiredAutoAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
+                => Task.FromResult<IReadOnlyList<BlacklistEntry>>([]);
+
+            public Task<IReadOnlyList<BlacklistEntry>> RemoveExpiredAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
+                => Task.FromResult<IReadOnlyList<BlacklistEntry>>([]);
+
+            public Task<BlacklistEntry?> FindByTypeValueAsync(BlacklistType type, string value, CancellationToken cancellationToken = default)
+                => Task.FromResult<BlacklistEntry?>(null);
+
+            public Task IncrementBlockedAttemptsAsync(Guid id, CancellationToken cancellationToken = default)
+                => Task.CompletedTask;
+
+            public Task<bool> RefreshExpiryAsync(Guid id, DateTimeOffset expiresAt, CancellationToken cancellationToken = default)
+                => Task.FromResult(false);
+
+            public Task<int> RefreshAutoExpiryByValueAsync(string value, DateTimeOffset expiresAt, CancellationToken cancellationToken = default)
+                => Task.FromResult(0);
+
             public Task<bool> RemoveAsync(Guid id, CancellationToken cancellationToken = default)
             {
                 var removed = Existing is not null && Existing.Id == id && !_removed;
@@ -475,6 +511,17 @@ namespace Fluxy.UnitTests.Blacklists
                 ClearedType = type;
 
                 return Task.FromResult(ClearedCount);
+            }
+        }
+
+        private sealed class FakeFirewall : IPublicApiFirewallService
+        {
+            public int Reconciles { get; private set; }
+
+            public Task ReconcileAsync(CancellationToken cancellationToken = default)
+            {
+                Reconciles += 1;
+                return Task.CompletedTask;
             }
         }
 
@@ -502,3 +549,4 @@ namespace Fluxy.UnitTests.Blacklists
         }
     }
 }
+

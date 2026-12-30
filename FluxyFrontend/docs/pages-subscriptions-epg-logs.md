@@ -79,18 +79,21 @@ plus the localized reason and no input. The IP/CIDR and user-agent allowlists ar
 tag-select blocks with their own Save/Cancel; an empty array clears, invalid input or server field
 errors stay visible with the values kept, and "No restrictions" is the empty read-only state.
 
-A separate **Access** section holds the preferred-server block and the stored provider-lock block.
+A separate **Access** section holds the preferred-server block and the provider-lock block.
 The preferred-server block shows the current `preferredServerName` (or "Any server") read-only and
 an Edit form with a Select filled from `GET /client/servers/options` through
 `useClientServerOptions` (client role, `{id, name}` only - no admin/reseller fetch); clearing the
 Select sends `clearPreferredServer`, choosing another sends `preferredServerId`, and a failed
 options read disables the picker with the server's sentence; Save/Cancel, server field errors and
 detail/list refresh follow the same pattern. The provider-lock block uses the
-admin checkbox wording ("Привязать к одному провайдеру") bound to the stored `isIspLock` flag,
+admin checkbox wording ("Привязать к одному провайдеру") bound to `isIspLock`,
 editable on any own subscription regardless of plan, with explicit Save/Cancel and strict boolean
-PATCH; its read-only branch shows only that checkbox/label - never the admin enforcement hint -
-because it is the admin-parity stored flag, without new runtime enforcement. Country/STB locks
-are not exposed.
+PATCH. The flag is **enforced** by the shared public-API guard with first-resolved provider
+semantics (`pinned_isp`), so both its read-only and edit states draw the
+`clientSubscriptions.providerLockHint` sentence explaining that the subscription is pinned to the
+provider resolved on the first successful public request; the old owner-provider wording is gone.
+Country/STB locks are not exposed on the client surface; the effective STB lock is recorded only in
+P0 and deferred to the MAG portal (P4).
 
 Every save uses `useUpdateClientSubscription` (the eight-field client PATCH, built on `useWrite`)
 with a body produced by `clientSubscriptionEdit.ts` containing only changed fields among

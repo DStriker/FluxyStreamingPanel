@@ -9,6 +9,7 @@ using Fluxy.Core.Blacklists.Repositories;
 using Fluxy.Core.Persistence.Exceptions;
 using Fluxy.Core.Persistence.Interfaces;
 using Fluxy.Core.Persistence.Utils;
+using Fluxy.Core.PublicAccess.Interfaces;
 
 namespace Fluxy.Application.Blacklists.Services
 {
@@ -39,18 +40,25 @@ namespace Fluxy.Application.Blacklists.Services
     {
         private readonly IBlacklistEntryRepository _entries;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly IPublicApiFirewallService _firewall;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="BlacklistEntryService"/> class.
         /// </summary>
         /// <param name="entries">Repository holding the entries.</param>
         /// <param name="unitOfWork">Commits the changes one operation stages.</param>
+        /// <param name="firewall">
+        /// Host firewall reconciler invoked after an IP-list write commits; a firewall failure is
+        /// handled there without rolling back the database write.
+        /// </param>
         public BlacklistEntryService(
             IBlacklistEntryRepository entries,
-            IUnitOfWork unitOfWork)
+            IUnitOfWork unitOfWork,
+            IPublicApiFirewallService firewall)
         {
             _entries = entries;
             _unitOfWork = unitOfWork;
+            _firewall = firewall;
         }
 
         /// <inheritdoc />
@@ -107,7 +115,13 @@ namespace Fluxy.Application.Blacklists.Services
 
             var entryId = await _entries.AddAsync(
                 input.Type,
-                new BlacklistEntryWrite { Value = value, Note = note },
+                new BlacklistEntryWrite
+                {
+                    Value = value,
+                    Note = note,
+                    ExpiresAt = null,
+                    IsAuto = false
+                },
                 cancellationToken);
 
             if (await _unitOfWork.TrySaveAsync(cancellationToken) is { } createFailure)
@@ -115,6 +129,11 @@ namespace Fluxy.Application.Blacklists.Services
                 return createFailure.IsConstraint(BlacklistEntryRules.TypeValueIndexName)
                     ? AlreadyExists(nameof(NewBlacklistEntry.Value))
                     : throw createFailure;
+            }
+
+            if (input.Type is BlacklistType.Ip)
+            {
+                await _firewall.ReconcileAsync(cancellationToken);
             }
 
             return new BlacklistEntryOutcome
@@ -175,6 +194,11 @@ namespace Fluxy.Application.Blacklists.Services
                     : throw updateFailure;
             }
 
+            if (entry.Type is BlacklistType.Ip)
+            {
+                await _firewall.ReconcileAsync(cancellationToken);
+            }
+
             return new BlacklistEntryOutcome
             {
                 Action = BlacklistEntryAction.Updated,
@@ -187,12 +211,24 @@ namespace Fluxy.Application.Blacklists.Services
             Guid id,
             CancellationToken cancellationToken = default)
         {
+            var entry = await _entries.GetAsync(id, cancellationToken);
+
+            if (entry is null)
+            {
+                return NotFound(id);
+            }
+
             if (await _entries.RemoveAsync(id, cancellationToken) is false)
             {
                 return NotFound(id);
             }
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            if (entry.Type is BlacklistType.Ip)
+            {
+                await _firewall.ReconcileAsync(cancellationToken);
+            }
 
             return new BlacklistEntryOutcome
             {
@@ -214,6 +250,11 @@ namespace Fluxy.Application.Blacklists.Services
             CancellationToken cancellationToken = default)
         {
             await _entries.RemoveAllAsync(type, cancellationToken);
+
+            if (type is BlacklistType.Ip)
+            {
+                await _firewall.ReconcileAsync(cancellationToken);
+            }
 
             return new BlacklistEntryOutcome
             {
@@ -252,6 +293,8 @@ namespace Fluxy.Application.Blacklists.Services
             Value = entry.Value,
             BlockedAttempts = entry.BlockedAttempts,
             Note = entry.Note,
+            ExpiresAt = entry.ExpiresAt,
+            IsAuto = entry.IsAuto,
             CreatedAt = entry.CreatedAt
         };
 

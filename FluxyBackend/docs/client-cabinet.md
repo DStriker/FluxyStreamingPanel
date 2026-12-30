@@ -27,7 +27,7 @@ collection method, bulk/prolong path and per-row non-PATCH method is an explicit
 | --- | --- |
 | `GET /client/dashboard` | usable/total subscriptions, active connections, nearest expiry, up to eight usable subscription previews and five recent connections |
 | `GET /client/subscriptions` | own subscriptions, server-paged; `search` (playlist/MAC), `status`, `sortBy=createdAt|expireAt`, `sortOrder` |
-| `GET /client/subscriptions/{id}` | own subscription: plan name, expiry, state, present service identifiers, allowlists, preferred server id/name, stored `isIspLock` and server-authoritative `identifierEditing` capability |
+| `GET /client/subscriptions/{id}` | own subscription: plan name, expiry, state, present service identifiers, allowlists, preferred server id/name, enforced `isIspLock` and server-authoritative `identifierEditing` capability |
 | `PATCH /client/subscriptions/{id}` | replace an existing editable service identifier, edit the two allowlists, set/clear the preferred server and toggle `isIspLock`; eight-field exact allowlist |
 | `POST /client/subscriptions/playlist-id` | mint a fresh unused 32-lowercase-hex playlist id for the settings screen; writes no subscription |
 | `GET /client/servers/options` | bare `[{ id, name }]` preferred-server picker ordered by name; no admin-only fields |
@@ -48,7 +48,7 @@ All client contracts live in `Fluxy.API/Contracts/ClientDashboard/`, `ClientSubs
 allowlists that exclude owner/issuer/group fields, raw identifiers beyond the row's own id, plan
 cost, trial/duration/stored values, secrets, locks, preferred-server fields, bouquets on
 subscriptions, broadcast/stream/server ids, credits and audit timestamps. The **detail** contract
-adds only the preferred server id/name and the stored `isIspLock` flag beside the existing
+adds only the preferred server id/name and the `isIspLock` flag beside the existing
 identifiers, allowlists and `identifierEditing`; `isCountryLock`, `isStbLock`, plan identity,
 cost, bouquets and audit timestamps remain excluded. The client server picker is its own minimal
 `{ id, name }` contract and never exposes timeshift-only, latency, address, port, status,
@@ -73,6 +73,10 @@ The dashboard's `subscriptions[].services` lists the identifiers actually presen
 support flags.
 
 ## Increment 2 and follow-up: client self-service controls
+
+`AdminBlacklistEntryResponse` gains additive `expiresAt` and `isAuto` fields for temporary bans; the
+admin screen shows the expiry/auto marker while manual delete stays available. Expiry and auto
+state are not editable through the API.
 
 `GET /client/subscriptions/{id}` adds `identifierEditing`, `preferredServerId`,
 `preferredServerName` and `isIspLock`:
@@ -119,11 +123,20 @@ one key, never a 500), with no partial write.
   `clearPreferredServer: true` is refused `400 validation_failed` keyed `clearPreferredServer`
   (the client rule is stricter than admin/reseller, where an id wins over the flag). Both reach
   every own row regardless of plan, and changing the server moves only `updated_at`.
-- **Provider lock (`isIspLock`)** is the existing admin-parity stored flag, accepted only as a
-  strict JSON boolean (`true`/`false`; a string, number or null is `400 validation_failed` keyed
-  `isIspLock`; absent keeps). It has no plan counterpart, so the admin form never disables it by
-  plan and neither does the client surface, including plan-less rows. No new runtime GeoIP/ISP
-  enforcement is added; `isCountryLock` and `isStbLock` remain forbidden.
+- **Provider lock (`isIspLock`)** is the admin-parity stored flag, accepted only as a strict JSON
+  boolean (`true`/`false`; a string, number or null is `400 validation_failed` keyed `isIspLock`;
+  absent keeps). It has no plan counterpart, so the admin form never disables it by plan and
+  neither does the client surface, including plan-less rows. It is **enforced** by the shared
+  public-API guard: the subscription is pinned to the provider resolved on its first successful
+  public request (`pinned_isp`), and later requests from another provider are refused with
+  `isp_restricted`; disabling it clears the pin and re-enabling pins again on the next valid
+  request. The effective country lock comes from the attached plan (`!AllowMultipleCountries`) or
+  the stored flag and uses the same first-resolved `pinned_country_code` semantics; the effective
+  STB lock is computed from plan `StrictStbDeviceId` or the stored flag but is **deferred to P4**
+  (the MAG portal owns the STB device-id). `isCountryLock` and `isStbLock` remain forbidden on the
+  client PATCH. `UserAgentWhitelist` is enforced as a case-insensitive full-string match and
+  `IpWhitelist` as exact/CIDR IPv4/IPv6; all flag denials are neutral 404s and never open a
+  throttle window.
 - **Playlist-id mint** is `POST /client/subscriptions/playlist-id`: ClientOnly, CSRF required
   (`400 csrf_invalid`), no-store, answered `200 { playlistId }` with a fresh unused 32-character
   lowercase-hex value from the same `ISubscriptionService.GeneratePlaylistIdAsync` generator as
@@ -171,11 +184,13 @@ exactly like `/admin` and `/reseller` (see [http-pipeline.md](http-pipeline.md) 
 
 The frontend draws the dashboard (home heading "Главная"/"Home"), subscriptions list, settings
 page (read-only facts plus generated-playlist, bounded MAC replacement, allowlists, preferred
-server and stored provider-lock blocks), tariff plans, both connection-log modes, the five active
+server and provider-lock blocks with first-resolved enforcement hint), tariff plans, both connection-log modes, the five active
 content pages and the series episodes child. The settings page has no free-form playlist input:
 "Сгенерировать"/"Generate" calls the client mint endpoint and confirms old/new ids before PATCHing
 the generated value. The client server picker queries `GET /client/servers/options` through
 `useClientServerOptions`. The client mutations are exactly `useUpdateClientSubscription` (the
 eight-field PATCH) and `useGenerateClientPlaylistId` (the mint POST); country/STB locks, plan/
-owner/expiry/max/format/bouquet edits, bulk, prolong and delete do not exist. `isIspLock` is a
-stored admin-parity flag; no runtime enforcement was added.
+owner/expiry/max/format/bouquet edits, bulk, prolong and delete do not exist. `isIspLock` is
+now enforced by the public-API guard with first-resolved provider semantics; `isCountryLock` and
+`isStbLock` stay forbidden on the client PATCH (the effective STB lock is computed and recorded in
+P0, enforced in P4 with the MAG portal).

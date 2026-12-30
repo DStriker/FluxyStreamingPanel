@@ -121,6 +121,7 @@ namespace Fluxy.UnitTests.Epg
                 repository,
                 cache,
                 new FakeSettings(),
+                new EpgChannelIdResolver(),
                 clock);
 
             var active = await service.GetGuideAsync(PlaylistId, TestContext.Current.CancellationToken);
@@ -363,6 +364,7 @@ namespace Fluxy.UnitTests.Epg
                 repository,
                 cache,
                 settings ?? new FakeSettings(),
+                new EpgChannelIdResolver(),
                 new FakeTimeProvider(Now));
 
         private static EpgPlaylistAccessRow ActiveAccess()
@@ -541,3 +543,4 @@ namespace Fluxy.UnitTests.Epg
         }
     }
 }
+

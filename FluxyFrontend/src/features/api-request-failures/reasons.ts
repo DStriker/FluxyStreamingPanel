@@ -1,7 +1,7 @@
 import type { ApiRequestFailureReason } from './types'
 
 /**
- * The six refusal reasons, as a runtime list.
+ * The thirteen refusal reasons, as a runtime list.
  *
  * It lives at the feature root rather than in `types/` for the reason `USER_LOG_RECORD_TYPES`
  * does: `types/` and its barrel are type-only, so a value there would erase to nothing at the
@@ -19,4 +19,11 @@ export const API_REQUEST_FAILURE_REASONS: readonly ApiRequestFailureReason[] = [
   'too_many_connections',
   'subscription_expired',
   'user_blocked',
+  'rate_limited',
+  'blacklisted',
+  'user_agent_required',
+  'ip_restricted',
+  'user_agent_restricted',
+  'country_restricted',
+  'isp_restricted',
 ]

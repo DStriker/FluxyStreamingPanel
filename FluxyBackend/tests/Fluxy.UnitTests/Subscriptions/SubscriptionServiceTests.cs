@@ -912,6 +912,26 @@ namespace Fluxy.UnitTests.Subscriptions
         /// <summary>The repository as the service sees it, with the few facts a test sets.</summary>
         private sealed class FakeSubscriptions : ISubscriptionRepository
         {
+            public Task<Fluxy.Core.Subscriptions.Rows.SubscriptionPublicAccessRow?> GetPublicAccessAsync(
+                string? playlistId,
+                string? magMac,
+                string? playToken,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<Fluxy.Core.Subscriptions.Rows.SubscriptionPins> SetPinsIfUnsetAsync(
+                Guid subscriptionId,
+                string? countryCode,
+                string? isp,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task ClearPinsAsync(
+                Guid subscriptionId,
+                bool clearCountry,
+                bool clearIsp,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
             /// <summary>
             /// The owner context the service reads back, or null to simulate an account that is
             /// not there. Null on this property means "answer a default context"; the explicit
@@ -1180,4 +1200,5 @@ namespace Fluxy.UnitTests.Subscriptions
         }
     }
 }
+
 

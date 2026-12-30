@@ -139,6 +139,16 @@ namespace Fluxy.DataAccess.Configurations
                 .HasColumnName("play_token")
                 .HasMaxLength(255);
 
+            // Country/provider pins written by the public-access guard on the first valid
+            // request while the corresponding effective lock is on. Nullable and additive.
+            builder.Property(subscription => subscription.PinnedCountryCode)
+                .HasColumnName("pinned_country_code")
+                .HasMaxLength(SubscriptionLimits.PinnedCountryCodeLength);
+
+            builder.Property(subscription => subscription.PinnedIsp)
+                .HasColumnName("pinned_isp")
+                .HasMaxLength(SubscriptionLimits.PinnedIspMaxLength);
+
             builder.Property(nameof(AuditableEntity.CreatedAt))
                 .HasColumnName("created_at");
 

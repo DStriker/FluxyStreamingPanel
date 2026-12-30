@@ -538,7 +538,8 @@ function PreferredServerBlock({
 
 /**
  * The admin-parity provider-lock block (`isIspLock`): a checkbox using the admin wording with
- * explicit Save/Cancel. It remains a stored flag only; no new runtime enforcement is claimed.
+ * explicit Save/Cancel. The lock is enforced on public API requests using the provider from the
+ * subscription's first successful public request.
  */
 function IspLockBlock({
   title,
@@ -608,9 +609,12 @@ function IspLockBlock({
           validateTrigger="onSubmit"
           onFinish={(values) => void handleFinish(values)}
         >
-          <Form.Item name="isIspLock" valuePropName="checked" style={{ marginBottom: 12 }}>
+          <Form.Item name="isIspLock" valuePropName="checked" style={{ marginBottom: 8 }}>
             <Checkbox>{t('subscriptionsForm.ispLockLabel')}</Checkbox>
           </Form.Item>
+          <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+            {t('clientSubscriptions.providerLockHint')}
+          </Typography.Text>
           <Space>
             <Button type="primary" htmlType="submit" loading={saving}>
               {t('clientSubscriptionEdit.save')}
@@ -621,9 +625,14 @@ function IspLockBlock({
           </Space>
         </Form>
       ) : (
-        <Checkbox checked={checked} disabled>
-          {t('subscriptionsForm.ispLockLabel')}
-        </Checkbox>
+        <Space direction="vertical" size={4}>
+          <Checkbox checked={checked} disabled>
+            {t('subscriptionsForm.ispLockLabel')}
+          </Checkbox>
+          <Typography.Text type="secondary">
+            {t('clientSubscriptions.providerLockHint')}
+          </Typography.Text>
+        </Space>
       )}
     </Card>
   )

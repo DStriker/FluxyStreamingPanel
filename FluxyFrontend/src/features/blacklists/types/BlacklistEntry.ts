@@ -18,6 +18,10 @@ export interface BlacklistEntry {
   blockedAttempts: number
   /** Free-text note an operator left beside the entry, or null when there is none. */
   note: string | null
+  /** Moment an automatic temporary ban stops applying, or null for a manual entry. */
+  expiresAt: string | null
+  /** Whether the row was created automatically as a 24-hour rate-limit ban. */
+  isAuto: boolean
   /** When the entry was added, as an ISO timestamp. */
   createdAt: string
 }

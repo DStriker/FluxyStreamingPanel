@@ -72,6 +72,8 @@ const en = {
     preferredServerTitle: 'Preferred server',
     preferredServerNone: 'Any server',
     providerLockTitle: 'Provider lock',
+    providerLockHint:
+      'The subscription is pinned to the provider resolved on the first successful public request.',
   },
   clientSubscriptionEdit: {
     edit: 'Edit',
@@ -1547,6 +1549,7 @@ const en = {
       },
       blockedAttempts: 'Blocked',
       createdAt: 'Added',
+      expiresAt: 'Expires',
       note: 'Note',
       actions: 'Actions',
     },
@@ -1554,6 +1557,8 @@ const en = {
       edit: 'Edit',
       delete: 'Delete',
     },
+    temporaryBan: 'Temporary',
+    manualEntry: 'Manual',
     addTitle: 'Add entry',
     editTitle: 'Edit entry',
     // The toolbar's destructive command, immediately left of the add button. Named for what it
@@ -2856,7 +2861,8 @@ const en = {
     maxConnectionsRequired: 'Enter the number of connections.',
     maxConnectionsHint: 'Between {{min}} and {{max}}.',
     strictStbCheckbox: 'Enforce the STB device id strictly',
-    strictStbHint: 'Only a MAG device carries an STB identifier, so this applies to MAG only.',
+    strictStbHint:
+      'Only a MAG device carries an STB identifier; strict enforcement arrives with the MAG portal (P4).',
     strictStbNeedsMag: 'Enable MAG support first - the STB identifier is a MAG device fact.',
     allowRestreamCheckbox: 'Allow restreaming',
     allowRestreamHint: 'Whether a subscriber may relay the subscription through their own servers.',
@@ -3342,7 +3348,7 @@ const en = {
       'All failed-request entries will be removed – for every reason, regardless of the filters on screen. This cannot be undone.',
     clearConfirmOk: 'Clear all',
     noPermission: 'Your group does not allow this.',
-    // The six reasons, keyed by their wire names. The screen speaks its own words for the
+    // The refusal reasons, keyed by their wire names. The screen speaks its own words for the
     // tag; the description column keeps the stored English sentence, because the record is
     // evidence and the tag is what the reader is being told.
     reasons: {
@@ -3352,6 +3358,13 @@ const en = {
       too_many_connections: 'Too many connections',
       subscription_expired: 'Subscription expired',
       user_blocked: 'User blocked',
+      rate_limited: 'Rate limited',
+      blacklisted: 'Blacklisted',
+      user_agent_required: 'User agent required',
+      ip_restricted: 'IP restricted',
+      user_agent_restricted: 'User agent restricted',
+      country_restricted: 'Country restricted',
+      isp_restricted: 'Provider restricted',
     },
   },
   // The stream producers' problem log: every failure a stream reported, which stream it was
@@ -3556,20 +3569,24 @@ const en = {
     restreamLabel: 'Allow restreaming',
     restreamHint: 'Whether the subscriber may relay the subscription through their own servers.',
     stbLockLabel: 'Enforce the STB device id strictly',
-    stbLockHint: 'Only a MAG device carries an STB identifier.',
+    stbLockHint:
+      'Recorded now; strict MAG STB device-id enforcement arrives with the MAG portal (P4).',
     countryLockLabel: 'Pin to one country',
-    countryLockHint: "Whether the subscription may only be watched from the owner's country.",
+    countryLockHint:
+      'Whether the subscription is pinned to the country resolved on the first successful public request.',
     ispLockLabel: 'Pin to one provider',
-    ispLockHint: "Whether the subscription may only be watched from the owner's provider.",
+    ispLockHint:
+      'Whether the subscription is pinned to the provider resolved on the first successful public request.',
     trialLabel: 'Trial subscription',
     trialHint: 'Whether the subscription is a trial rather than a paid one.',
     accessSection: 'Access',
     ipWhitelistLabel: 'Allowed IP addresses',
     ipWhitelistHint:
-      'Up to {{max}} addresses or CIDR ranges, IPv4 or IPv6. Empty means no restriction.',
+      'Up to {{max}} addresses or CIDR ranges, IPv4 or IPv6; a public request from another address is refused. Empty means no restriction.',
     ipWhitelistInvalid: 'Every entry must be an IP address or a CIDR range.',
     userAgentWhitelistLabel: 'Allowed user agents',
-    userAgentWhitelistHint: 'Up to {{max}} entries of free text. Empty means no restriction.',
+    userAgentWhitelistHint:
+      'Up to {{max}} user agents matched as whole strings, case-insensitively; another User-Agent is refused. Empty means no restriction.',
     userAgentWhitelistInvalid: 'Every entry must be between 1 and {{max}} characters.',
     contentSection: 'Bouquets',
     bouquetsLabel: 'Bouquets in the subscription',
@@ -3773,10 +3790,11 @@ const en = {
     enigma2Invalid: 'Six pairs of hexadecimal digits, with ":" or "-" between them.',
     ipWhitelistLabel: 'Allowed IP addresses',
     ipWhitelistHint:
-      'Up to {{max}} addresses or CIDR ranges, IPv4 or IPv6. Empty means no restriction.',
+      'Up to {{max}} addresses or CIDR ranges, IPv4 or IPv6; a public request from another address is refused. Empty means no restriction.',
     ipWhitelistInvalid: 'Every entry must be an IP address or a CIDR range.',
     userAgentWhitelistLabel: 'Allowed user agents',
-    userAgentWhitelistHint: 'Up to {{max}} entries of free text. Empty means no restriction.',
+    userAgentWhitelistHint:
+      'Up to {{max}} user agents matched as whole strings, case-insensitively; another User-Agent is refused. Empty means no restriction.',
     userAgentWhitelistInvalid: 'Every entry must be between 1 and {{max}} characters.',
     servicesRequired: 'Choose at least one service.',
     // The credit line above submit: cost and current balance, from the row's plan and `useProfile`.

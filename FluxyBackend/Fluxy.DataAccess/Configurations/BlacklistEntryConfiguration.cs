@@ -53,6 +53,16 @@ namespace Fluxy.DataAccess.Configurations
                 .HasColumnName("note")
                 .HasMaxLength(BlacklistEntryLimits.NoteMaxLength);
 
+            // Additive ban-lifetime columns: manual entries keep expires_at null and is_auto
+            // false; automatic bans set expires_at to now + 24h and is_auto true. No database
+            // default, per the project rule - the writer states both values on every insert.
+            builder.Property(entry => entry.ExpiresAt)
+                .HasColumnName("expires_at");
+
+            builder.Property(entry => entry.IsAuto)
+                .HasColumnName("is_auto")
+                .IsRequired();
+
             builder.Property(nameof(AuditableEntity.CreatedAt)).HasColumnName("created_at");
             builder.Property(nameof(AuditableEntity.UpdatedAt)).HasColumnName("updated_at");
 

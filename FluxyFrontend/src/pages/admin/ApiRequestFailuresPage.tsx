@@ -151,12 +151,12 @@ export default function ApiRequestFailuresPage(_props: { sectionKey: string }) {
   const { data: log, loadError, loading } = tableResults(logQuery)
 
   /**
-   * The six reasons' words, one literal `t()` per wire value.
+   * The refusal reasons' words, one literal `t()` per wire value.
    *
    * Written as a `Record` over the union rather than as a hand-kept array beside
    * `API_REQUEST_FAILURE_REASONS`: the picker's membership and the label's spelling then come
    * from one list, and a reason added to the vocabulary is a compile error here rather than an
-   * option that quietly has no text. The keys are literal so `probe:i18n` can see all six.
+   * option that quietly has no text. The keys are literal so `probe:i18n` can see all thirteen.
    */
   const reasonLabelOf: Record<ApiRequestFailureReason, string> = {
     unknown_id: t('apiRequestFailures.reasons.unknown_id'),
@@ -165,9 +165,16 @@ export default function ApiRequestFailuresPage(_props: { sectionKey: string }) {
     too_many_connections: t('apiRequestFailures.reasons.too_many_connections'),
     subscription_expired: t('apiRequestFailures.reasons.subscription_expired'),
     user_blocked: t('apiRequestFailures.reasons.user_blocked'),
+    rate_limited: t('apiRequestFailures.reasons.rate_limited'),
+    blacklisted: t('apiRequestFailures.reasons.blacklisted'),
+    user_agent_required: t('apiRequestFailures.reasons.user_agent_required'),
+    ip_restricted: t('apiRequestFailures.reasons.ip_restricted'),
+    user_agent_restricted: t('apiRequestFailures.reasons.user_agent_restricted'),
+    country_restricted: t('apiRequestFailures.reasons.country_restricted'),
+    isp_restricted: t('apiRequestFailures.reasons.isp_restricted'),
   }
 
-  /** The six reasons, each with the words this screen speaks for it. */
+  /** The refusal reasons, each with the words this screen speaks for it. */
   const reasonOptions: Option[] = API_REQUEST_FAILURE_REASONS.map((reason) => ({
     value: reason,
     label: reasonLabelOf[reason],

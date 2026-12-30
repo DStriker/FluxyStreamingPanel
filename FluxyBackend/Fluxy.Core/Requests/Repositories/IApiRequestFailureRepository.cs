@@ -85,15 +85,26 @@ namespace Fluxy.Core.Requests.Repositories
         /// <param name="failures">Rows to stage, in the order they are given.</param>
         /// <param name="cancellationToken">Token to cancel the operation.</param>
         /// <remarks>
-        /// <b>Its only caller is the Development trial seeder.</b> It exists because the rows a
-        /// screen is demonstrated with must be written through this layer - a seeder in the
-        /// application layer may not reach an internal persistence type - and because the table
-        /// has no production write path yet. There is no rule here about which request was refused
-        /// or why; that belongs to the future public API.
+        /// Used by the Development trial seeder and by the production recorder's batch form. It
+        /// exists because rows must be written through this layer - a service may not reach an
+        /// internal persistence type.
         /// </remarks>
         /// <returns>The number of rows staged. The caller commits them.</returns>
         Task<int> AddRangeAsync(
             IReadOnlyList<NewApiRequestFailure> failures,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Stages one production failure row, left for the recorder's save.
+        /// </summary>
+        /// <param name="failure">The row shape the future public guard writes.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <remarks>
+        /// The production capture path calls this through <c>IApiRequestFailureRecorder</c>; it
+        /// stages exactly the same columns as the seeder's batch insert.
+        /// </remarks>
+        Task AddAsync(
+            NewApiRequestFailure failure,
             CancellationToken cancellationToken = default);
 
         /// <summary>

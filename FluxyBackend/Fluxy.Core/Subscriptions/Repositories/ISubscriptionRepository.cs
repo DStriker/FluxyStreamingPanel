@@ -51,6 +51,47 @@ namespace Fluxy.Core.Subscriptions.Repositories
         Task<SubscriptionDetail?> GetAsync(Guid id, CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Resolves one subscription's public-access facts from whichever credential is named.
+        /// </summary>
+        /// <param name="playlistId">Exact stored playlist id, or null.</param>
+        /// <param name="magMac">Exact stored canonical MAG MAC, or null.</param>
+        /// <param name="playToken">Exact stored play token, or null.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        Task<SubscriptionPublicAccessRow?> GetPublicAccessAsync(
+            string? playlistId,
+            string? magMac,
+            string? playToken,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Pins the country/provider columns that are still null and returns the effective pins.
+        /// </summary>
+        /// <param name="subscriptionId">Identifier of the subscription.</param>
+        /// <param name="countryCode">Country value to pin when the column is null, or null to leave it.</param>
+        /// <param name="isp">Provider value to pin when the column is null, or null to leave it.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <remarks>
+        /// The update is conditional at the column level, so two concurrent first requests cannot
+        /// overwrite each other's pinned value: the first writer wins and both reads return it.
+        /// </remarks>
+        Task<SubscriptionPins> SetPinsIfUnsetAsync(
+            Guid subscriptionId,
+            string? countryCode,
+            string? isp,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>Clears the named pin columns for a subscription.</summary>
+        /// <param name="subscriptionId">Identifier of the subscription.</param>
+        /// <param name="clearCountry">Whether to clear the country pin.</param>
+        /// <param name="clearIsp">Whether to clear the provider pin.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        Task ClearPinsAsync(
+            Guid subscriptionId,
+            bool clearCountry,
+            bool clearIsp,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Reads one subscription for a change, with its bouquet links loaded and the row tracked.
         /// </summary>
         /// <param name="id">Identifier of the subscription.</param>

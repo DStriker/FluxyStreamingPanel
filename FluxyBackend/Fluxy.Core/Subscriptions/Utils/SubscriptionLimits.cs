@@ -21,6 +21,12 @@ namespace Fluxy.Core.Subscriptions.Utils
         /// <summary>Longest MAG or Enigma2 MAC, in canonical <c>XX:XX:XX:XX:XX:XX</c> form.</summary>
         public const int MacLength = 17;
 
+        /// <summary>Length of an ISO 3166-1 alpha-2 country code pinned for the country lock.</summary>
+        public const int PinnedCountryCodeLength = 2;
+
+        /// <summary>Longest provider name pinned for the ISP lock.</summary>
+        public const int PinnedIspMaxLength = 255;
+
         /// <summary>Longest single entry of the IP or user-agent whitelist.</summary>
         public const int WhitelistEntryMaxLength = 200;
 

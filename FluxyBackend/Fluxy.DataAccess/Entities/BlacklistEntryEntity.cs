@@ -40,6 +40,12 @@ namespace Fluxy.DataAccess.Entities
         /// <summary>Free-text note an operator left beside the entry, or null.</summary>
         public string? Note { get; set; }
 
+        /// <summary>Moment a temporary ban stops applying, or null for an entry with no expiry.</summary>
+        public DateTimeOffset? ExpiresAt { get; set; }
+
+        /// <summary>Whether the entry is an automatic twenty-four-hour ban.</summary>
+        public bool IsAuto { get; set; }
+
         /// <summary>Builds the business model out of this row.</summary>
         public BlacklistEntry ToModel() => new()
         {
@@ -48,6 +54,8 @@ namespace Fluxy.DataAccess.Entities
             Value = Value,
             BlockedAttempts = BlockedAttempts,
             Note = Note,
+            ExpiresAt = ExpiresAt,
+            IsAuto = IsAuto,
             CreatedAt = CreatedAt,
             UpdatedAt = UpdatedAt
         };

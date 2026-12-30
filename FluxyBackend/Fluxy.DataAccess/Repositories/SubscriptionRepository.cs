@@ -342,6 +342,179 @@ namespace Fluxy.DataAccess.Repositories
         }
 
         /// <inheritdoc />
+        public async Task<SubscriptionPublicAccessRow?> GetPublicAccessAsync(
+            string? playlistId,
+            string? magMac,
+            string? playToken,
+            CancellationToken cancellationToken = default)
+        {
+            if (playlistId is null && magMac is null && playToken is null)
+            {
+                return null;
+            }
+
+            var query = _context.Subscriptions.AsNoTracking();
+
+            if (playlistId is not null)
+            {
+                query = query.Where(subscription => subscription.PlaylistId == playlistId);
+            }
+
+            if (magMac is not null)
+            {
+                query = query.Where(subscription => subscription.MagMac == magMac);
+            }
+
+            if (playToken is not null)
+            {
+                query = query.Where(subscription => subscription.PlayToken == playToken);
+            }
+
+            var row = await query
+                .Select(subscription => new
+                {
+                    subscription.Id,
+                    subscription.ExpireAt,
+                    OwnerBlocked = _context.Users.Any(user =>
+                        user.Id == subscription.UserId
+                        && (user.Status == UserStatus.Blocked
+                            || user.Group!.Status == UserStatus.Blocked)),
+                    EffectiveTrial = subscription.TariffPlanId == null
+                        ? subscription.IsTrial
+                        : _context.TariffPlans
+                            .Where(plan => plan.Id == subscription.TariffPlanId)
+                            .Select(plan => plan.IsTrial)
+                            .First(),
+                    subscription.IpWhitelist,
+                    subscription.UserAgentWhitelist,
+                    subscription.IsIspLock,
+                    subscription.IsCountryLock,
+                    subscription.IsStbLock,
+                    subscription.PinnedCountryCode,
+                    subscription.PinnedIsp,
+                    HasPlan = subscription.TariffPlanId != null,
+                    AllowMultipleCountries = subscription.TariffPlanId == null
+                        ? null
+                        : _context.TariffPlans
+                            .Where(plan => plan.Id == subscription.TariffPlanId)
+                            .Select(plan => (bool?)plan.AllowMultipleCountries)
+                            .FirstOrDefault(),
+                    StrictStbDeviceId = subscription.TariffPlanId == null
+                        ? null
+                        : _context.TariffPlans
+                            .Where(plan => plan.Id == subscription.TariffPlanId)
+                            .Select(plan => (bool?)plan.StrictStbDeviceId)
+                            .FirstOrDefault()
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (row is null)
+            {
+                return null;
+            }
+
+            return new SubscriptionPublicAccessRow
+            {
+                Id = row.Id,
+                ExpireAt = row.ExpireAt,
+                OwnerBlocked = row.OwnerBlocked,
+                EffectiveTrial = row.EffectiveTrial,
+                IpWhitelist = row.IpWhitelist,
+                UserAgentWhitelist = row.UserAgentWhitelist,
+                IsIspLock = row.IsIspLock,
+                IsCountryLock = row.IsCountryLock,
+                IsStbLock = row.IsStbLock,
+                PinnedCountryCode = row.PinnedCountryCode,
+                PinnedIsp = row.PinnedIsp,
+                HasPlan = row.HasPlan,
+                AllowMultipleCountries = row.AllowMultipleCountries,
+                StrictStbDeviceId = row.StrictStbDeviceId
+            };
+        }
+
+        /// <inheritdoc />
+        public async Task<SubscriptionPins> SetPinsIfUnsetAsync(
+            Guid subscriptionId,
+            string? countryCode,
+            string? isp,
+            CancellationToken cancellationToken = default)
+        {
+            if (countryCode is not null || isp is not null)
+            {
+                // Conditional at the column level: COALESCE leaves an already-set pin untouched,
+                // so concurrent first requests cannot overwrite each other.
+                await _context.Subscriptions
+                    .Where(subscription => subscription.Id == subscriptionId)
+                    .ExecuteUpdateAsync(
+                        setters =>
+                        {
+                            if (countryCode is not null)
+                            {
+                                setters.SetProperty(
+                                    subscription => subscription.PinnedCountryCode,
+                                    subscription => subscription.PinnedCountryCode ?? countryCode);
+                            }
+
+                            if (isp is not null)
+                            {
+                                setters.SetProperty(
+                                    subscription => subscription.PinnedIsp,
+                                    subscription => subscription.PinnedIsp ?? isp);
+                            }
+                        },
+                        cancellationToken);
+            }
+
+            var pins = await _context.Subscriptions
+                .AsNoTracking()
+                .Where(subscription => subscription.Id == subscriptionId)
+                .Select(subscription => new { subscription.PinnedCountryCode, subscription.PinnedIsp })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            return pins is null
+                ? new SubscriptionPins()
+                : new SubscriptionPins
+                {
+                    CountryCode = pins.PinnedCountryCode,
+                    Isp = pins.PinnedIsp
+                };
+        }
+
+        /// <inheritdoc />
+        public Task ClearPinsAsync(
+            Guid subscriptionId,
+            bool clearCountry,
+            bool clearIsp,
+            CancellationToken cancellationToken = default)
+        {
+            if (!clearCountry && !clearIsp)
+            {
+                return Task.CompletedTask;
+            }
+
+            return _context.Subscriptions
+                .Where(subscription => subscription.Id == subscriptionId)
+                .ExecuteUpdateAsync(
+                    setters =>
+                    {
+                        if (clearCountry)
+                        {
+                            setters.SetProperty(
+                                subscription => subscription.PinnedCountryCode,
+                                (string?)null);
+                        }
+
+                        if (clearIsp)
+                        {
+                            setters.SetProperty(
+                                subscription => subscription.PinnedIsp,
+                                (string?)null);
+                        }
+                    },
+                    cancellationToken);
+        }
+
+        /// <inheritdoc />
         public async Task<SubscriptionDetail?> GetAsync(
             Guid id,
             CancellationToken cancellationToken = default)

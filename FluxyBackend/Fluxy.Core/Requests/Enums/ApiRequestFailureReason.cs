@@ -35,6 +35,27 @@ namespace Fluxy.Core.Requests.Enums
         SubscriptionExpired = 4,
 
         /// <summary>The account behind the request was blocked.</summary>
-        UserBlocked = 5
+        UserBlocked = 5,
+
+        /// <summary>The request exceeded the public-API flood limit and was rate-limited.</summary>
+        RateLimited = 6,
+
+        /// <summary>The client address, provider or user agent matched an active blacklist entry.</summary>
+        Blacklisted = 7,
+
+        /// <summary>The installation requires a non-blank User-Agent header on public-API requests.</summary>
+        UserAgentRequired = 8,
+
+        /// <summary>The client address did not match the subscription's IP allowlist.</summary>
+        IpRestricted = 9,
+
+        /// <summary>The request's User-Agent did not match the subscription's user-agent allowlist.</summary>
+        UserAgentRestricted = 10,
+
+        /// <summary>The client's country did not match the subscription's pinned country.</summary>
+        CountryRestricted = 11,
+
+        /// <summary>The client's provider did not match the subscription's pinned provider.</summary>
+        IspRestricted = 12
     }
 }

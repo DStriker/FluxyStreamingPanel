@@ -441,6 +441,26 @@ namespace Fluxy.UnitTests.Servers
 
         private sealed class FakeSubscriptions : ISubscriptionRepository
         {
+            public Task<Fluxy.Core.Subscriptions.Rows.SubscriptionPublicAccessRow?> GetPublicAccessAsync(
+                string? playlistId,
+                string? magMac,
+                string? playToken,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<Fluxy.Core.Subscriptions.Rows.SubscriptionPins> SetPinsIfUnsetAsync(
+                Guid subscriptionId,
+                string? countryCode,
+                string? isp,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task ClearPinsAsync(
+                Guid subscriptionId,
+                bool clearCountry,
+                bool clearIsp,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
             private readonly IReadOnlyList<PreferredServerUserCountRow> _rows;
 
             public FakeSubscriptions(IReadOnlyList<PreferredServerUserCountRow> rows)
@@ -713,3 +733,4 @@ namespace Fluxy.UnitTests.Servers
         }
     }
 }
+

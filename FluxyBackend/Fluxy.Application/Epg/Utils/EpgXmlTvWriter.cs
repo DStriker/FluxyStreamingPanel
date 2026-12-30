@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text;
 using System.Xml;
+using Fluxy.Core.Epg.Interfaces;
 using Fluxy.Core.Epg.Models;
 using Fluxy.Core.Epg.Rows;
-using Fluxy.Core.Epg.Utils;
 
 namespace Fluxy.Application.Epg.Utils
 {
@@ -26,7 +26,8 @@ namespace Fluxy.Application.Epg.Utils
     /// characters such as ampersands, angle brackets, quotes, apostrophes and Cyrillic are
     /// escaped or preserved by <see cref="XmlWriter"/> as usual. Channels are grouped by the
     /// exact ordinal <c>(source_id, raw epg_channel_key)</c> pair, never by raw key alone: each
-    /// pair emits one channel whose id is <see cref="EpgChannelId.For"/> of that pair, so two
+    /// pair emits one channel whose id is resolved through <see cref="IEpgChannelIdResolver"/> of
+    /// that pair, so two
     /// sources sharing a key stay two channels while multiple streams naming the same pair merge
     /// their display names and logo. The emitted hashed id is always valid XML even when the raw
     /// key contains XML-invalid characters; channel display names and logo metadata from stream
@@ -61,10 +62,15 @@ namespace Fluxy.Application.Epg.Utils
         /// Panel service name for <c>generator-info-name</c>; sanitized before writing and
         /// replaced by <see cref="FallbackGenerator"/> when null/blank/empty after sanitization.
         /// </param>
+        /// <param name="channelIds">
+        /// Shared cached resolver of every emitted channel id; production callers inject the
+        /// singleton rather than computing ids directly.
+        /// </param>
         public static string Write(
             IReadOnlyList<EpgGuideChannelRow> channelRows,
             IReadOnlyList<EpgData> programmes,
-            string? serviceName)
+            string? serviceName,
+            IEpgChannelIdResolver channelIds)
         {
             var builder = new StringBuilder();
             builder.Append(Declaration).Append('\n');
@@ -91,9 +97,9 @@ namespace Fluxy.Application.Epg.Utils
                 writer.WriteStartElement("tv");
                 writer.WriteAttributeString("generator-info-name", ResolveGenerator(serviceName));
 
-                var channelIds = new Dictionary<(Guid SourceId, string ChannelKey), string>();
-                WriteChannels(writer, channelRows, channelIds);
-                WriteProgrammes(writer, programmes, channelIds);
+                var resolvedIds = new Dictionary<(Guid SourceId, string ChannelKey), string>();
+                WriteChannels(writer, channelRows, channelIds, resolvedIds);
+                WriteProgrammes(writer, programmes, channelIds, resolvedIds);
 
                 writer.WriteEndElement();
             }
@@ -115,6 +121,7 @@ namespace Fluxy.Application.Epg.Utils
         private static void WriteChannels(
             XmlWriter writer,
             IReadOnlyList<EpgGuideChannelRow> channelRows,
+            IEpgChannelIdResolver resolver,
             Dictionary<(Guid SourceId, string ChannelKey), string> channelIds)
         {
             var groups = channelRows
@@ -122,7 +129,7 @@ namespace Fluxy.Application.Epg.Utils
                 .Select(group => new
                 {
                     Key = group.Key,
-                    ChannelId = EpgChannelId.For(group.Key.SourceId, group.Key.ChannelKey),
+                    ChannelId = resolver.Resolve(group.Key.SourceId, group.Key.ChannelKey),
                     Rows = group.ToList()
                 })
                 .OrderBy(group => group.ChannelId, StringComparer.Ordinal)
@@ -218,6 +225,7 @@ namespace Fluxy.Application.Epg.Utils
         private static void WriteProgrammes(
             XmlWriter writer,
             IReadOnlyList<EpgData> programmes,
+            IEpgChannelIdResolver resolver,
             Dictionary<(Guid SourceId, string ChannelKey), string> channelIds)
         {
             var ordered = programmes
@@ -226,6 +234,7 @@ namespace Fluxy.Application.Epg.Utils
                     Programme = programme,
                     ChannelId = ResolveProgrammeChannelId(
                         channelIds,
+                        resolver,
                         programme.SourceId,
                         programme.ChannelId)
                 })
@@ -274,6 +283,7 @@ namespace Fluxy.Application.Epg.Utils
         /// </summary>
         private static string ResolveProgrammeChannelId(
             Dictionary<(Guid SourceId, string ChannelKey), string> channelIds,
+            IEpgChannelIdResolver resolver,
             Guid sourceId,
             string channelKey)
         {
@@ -284,7 +294,7 @@ namespace Fluxy.Application.Epg.Utils
                 return channelId;
             }
 
-            channelId = EpgChannelId.For(sourceId, channelKey);
+            channelId = resolver.Resolve(sourceId, channelKey);
             channelIds[pair] = channelId;
             return channelId;
         }

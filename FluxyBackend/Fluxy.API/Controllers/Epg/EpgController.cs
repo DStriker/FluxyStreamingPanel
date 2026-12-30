@@ -1,6 +1,8 @@
 using Fluxy.API.Controllers.Support;
+using Fluxy.API.Middleware;
 using Fluxy.Core.Epg.Enums;
 using Fluxy.Core.Epg.Interfaces;
+using Fluxy.Core.PublicAccess.Enums;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Fluxy.API.Controllers.Epg
@@ -28,6 +30,10 @@ namespace Fluxy.API.Controllers.Epg
     /// </remarks>
     [ApiController]
     [Route("epg")]
+    [PublicApiEndpoint(
+        PublicApiAccessKind.PlaylistId,
+        NotFoundCode,
+        NotFoundMessage)]
     public sealed class EpgController : ControllerBase
     {
         /// <summary>The refusal code every inadmissible playlist answers with.</summary>

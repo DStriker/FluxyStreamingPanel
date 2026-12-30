@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { App, Button, Card, Form, Modal, Space } from 'antd'
+import { App, Button, Card, Form, Modal, Space, Tag } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { ClearOutlined, DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons'
@@ -26,30 +26,39 @@ import { tableResults } from '../../utils/tableResults'
 import { dashedCell, idCell, textCell } from '../../utils/tableCells'
 import { actionsColumnWidth } from '../../utils/tableWidths'
 
-/** The six columns, in the order they are drawn. */
-type BlacklistColumnKey = 'id' | 'value' | 'blockedAttempts' | 'createdAt' | 'note' | 'actions'
+/** The seven columns, in the order they are drawn. */
+type BlacklistColumnKey =
+  | 'id'
+  | 'value'
+  | 'blockedAttempts'
+  | 'createdAt'
+  | 'expiresAt'
+  | 'note'
+  | 'actions'
 
 const COLUMN_KEYS: readonly BlacklistColumnKey[] = [
   'id',
   'value',
   'blockedAttempts',
   'createdAt',
+  'expiresAt',
   'note',
   'actions',
 ]
 
 /**
- * The width each column starts at. The six sum to **1190** - the same total every other table
+ * The width each column starts at. The seven sum to **1190** - the same total every other table
  * here reaches - with the value and the note taking the room the rest does not need, because
  * those are the two columns that carry text nobody wants cut in half. The actions column is
  * exactly as wide as the two buttons a row draws.
  */
 const DEFAULT_COLUMN_WIDTHS: Record<BlacklistColumnKey, number> = {
-  id: 110,
-  value: 340,
-  blockedAttempts: 160,
-  createdAt: 180,
-  note: 260,
+  id: 100,
+  value: 300,
+  blockedAttempts: 130,
+  createdAt: 170,
+  expiresAt: 190,
+  note: 216,
   actions: actionsColumnWidth(2),
 }
 
@@ -301,6 +310,23 @@ export default function BlacklistEntriesPage({ sectionKey }: BlacklistEntriesPag
       sortOrder: table.orderOf('createdAt'),
       onHeaderCell: () => resizer('createdAt'),
       render: (value: string | null) => formatTimestamp(value, locale, timeZone),
+    },
+    {
+      // Auto bans are temporary (24h) and carry an expiry; manual entries show as Manual.
+      title: headingOf('expiresAt'),
+      dataIndex: 'expiresAt',
+      key: 'expiresAt',
+      width: widths.expiresAt,
+      onHeaderCell: () => resizer('expiresAt'),
+      render: (value: string | null, entry) =>
+        entry.isAuto ? (
+          <Space size={4}>
+            <Tag color="warning">{t('blacklists.temporaryBan')}</Tag>
+            <span>{formatTimestamp(value, locale, timeZone)}</span>
+          </Space>
+        ) : (
+          <span>{t('blacklists.manualEntry')}</span>
+        ),
     },
     {
       // The note an operator left beside the entry, truncated into a tooltip like the value:

@@ -64,6 +64,9 @@ namespace Fluxy.DataAccess.Entities
         /// <summary>Rating from 0 to 10, or null.</summary>
         public decimal? Rating { get; set; }
 
+        /// <summary>Upper case ISO 3166-1 alpha-2 country code, or null.</summary>
+        public string? CountryCode { get; set; }
+
         /// <summary>
         /// Transcoding profile the episodes are converted with, or null when they are served
         /// untouched. A real foreign key with `Restrict`.
@@ -90,6 +93,7 @@ namespace Fluxy.DataAccess.Entities
             Genres = Genres,
             ReleaseDate = ReleaseDate,
             Rating = Rating,
+            CountryCode = CountryCode,
             TranscodingProfileId = TranscodingProfileId
         };
     }

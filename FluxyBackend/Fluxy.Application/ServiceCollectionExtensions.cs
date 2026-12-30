@@ -8,6 +8,8 @@ using Fluxy.Application.Email.Options;
 using Fluxy.Application.Epg.Services;
 using Fluxy.Application.Epg.Utils;
 using Fluxy.Application.Email.Services;
+using Fluxy.Application.PlayerApi.Services;
+using Fluxy.Application.PublicAccess.Services;
 using Fluxy.Application.Requests.Services;
 using Fluxy.Application.Security.Options;
 using Fluxy.Application.Security.Services;
@@ -31,6 +33,9 @@ using Fluxy.Core.Content.Interfaces;
 using Fluxy.Core.Email.Interfaces;
 using Fluxy.Core.Epg.Interfaces;
 using Fluxy.Core.Epg.Options;
+using Fluxy.Core.PlayerApi.Interfaces;
+using Fluxy.Core.PublicAccess.Interfaces;
+using Fluxy.Core.PublicAccess.Options;
 using Fluxy.Core.Requests.Interfaces;
 using Fluxy.Core.Security.Interfaces;
 using Fluxy.Core.Series.Interfaces;
@@ -175,6 +180,10 @@ namespace Fluxy.Application
             // the request clock and asks the cache, whose Redis implementation is the singleton.
             services.AddScoped<IEpgGuideService, EpgGuideService>();
 
+            // The shared XMLTV channel-id resolver. Singleton because the memo is process-wide
+            // and the values are deterministic; a per-request memo would never hit.
+            services.AddSingleton<IEpgChannelIdResolver, EpgChannelIdResolver>();
+
             // The guide fetcher leaves the process, so it is a singleton with a named client
             // whose primary handler is configured here: redirects and cookies are off and the
             // handler performs no automatic decompression (the archive reader decides by magic
@@ -279,6 +288,23 @@ namespace Fluxy.Application
             // a refusal names facts from several domains, and this pass has no write path at all:
             // the future public API will own the capture.
             services.AddScoped<IApiRequestFailureService, ApiRequestFailureService>();
+
+            // The production capture path for refused public-API requests: best-effort, never
+            // turns a neutral 404 into a 500, and the only production writer of that journal.
+            services.AddScoped<IApiRequestFailureRecorder, ApiRequestFailureRecorder>();
+
+            // The shared public-API guard and its collaborators. All scoped because they read
+            // through the request-scoped repositories and the unit of work; the window store and
+            // the firewall adapter behind them are singletons.
+            services.AddScoped<IPublicApiAccessResolver, PublicApiAccessResolver>();
+            services.AddScoped<IPublicApiThrottleService, PublicApiThrottleService>();
+            services.AddScoped<IPublicApiBanService, PublicApiBanService>();
+            services.AddScoped<IPublicApiFirewallService, PublicApiFirewallService>();
+            services.AddScoped<IPublicApiGuard, PublicApiGuard>();
+
+            // The public Player API composer: resolved per request because it reads through the
+            // request-scoped repositories and writes through the singleton Redis cache.
+            services.AddScoped<IPlayerApiService, PlayerApiService>();
 
             // Trial rows for that log, in Development only and only into an empty table. It needs no
             // prerequisite of the installation - every column is a snapshot and no foreign key
@@ -464,6 +490,10 @@ namespace Fluxy.Application
                 services.AddSingleton<
                     Microsoft.Extensions.Options.IValidateOptions<EpgOptions>,
                     EpgOptionsRules>();
+
+                // The public-API guard's trusted proxies and firewall maintenance interval.
+                services.AddOptions<PublicApiOptions>()
+                    .Bind(configuration.GetSection(PublicApiOptions.SectionName));
             }
 
             return services;

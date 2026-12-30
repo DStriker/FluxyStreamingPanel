@@ -30,6 +30,9 @@ namespace Fluxy.DataAccess.Configurations
         /// <summary>Longest IMDb identifier.</summary>
         public const int ImdbIdMaxLength = SeriesLimits.ImdbIdMaxLength;
 
+        /// <summary>Longest country code.</summary>
+        public const int CountryCodeLength = SeriesLimits.CountryCodeLength;
+
         /// <inheritdoc />
         public void Configure(EntityTypeBuilder<SeriesEntity> builder)
         {
@@ -92,6 +95,10 @@ namespace Fluxy.DataAccess.Configurations
             builder.Property(series => series.Rating)
                 .HasColumnName("rating")
                 .HasColumnType("numeric(3,1)");
+
+            builder.Property(series => series.CountryCode)
+                .HasColumnName("country_code")
+                .HasMaxLength(CountryCodeLength);
 
             builder.Property(series => series.TranscodingProfileId)
                 .HasColumnName("transcoding_profile_id");

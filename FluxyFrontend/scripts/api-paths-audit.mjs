@@ -15,15 +15,19 @@
  * the prefix as the problem. The `backendPaths` comment in `vite.config.js` states the rule;
  * this is the part that checks it.
  *
- * Both directions are audited: a prefix a request uses but the proxy does not know (the
- * silent failure above), and a prefix the proxy knows but nothing requests (a stale entry
- * that invites the next endpoint to be added under it and fail in the same silence).
+ * Both directions are audited through the pure `evaluateApiPaths` in
+ * `scripts/api-paths-audit-core.mjs` (tested by `tests/scripts/apiPathsAudit.test.ts`):
+ * - a prefix an audited request uses must be proxied - the public allowlist never exempts it;
+ * - a proxied prefix must be requested by an audited helper OR be in the owner-approved
+ *   `PUBLIC_PREFIX_ALLOWLIST` (public prefixes/media URLs with no SPA `apiFetch` consumer).
+ * See `docs/probes.md` for the allowlist ownership and the future-phase protocol.
  *
  * **Run it as `npm run probe:paths`, from the package root.** The files are read relative
  * to the working directory, so a run from anywhere else finds no sources; that case is a
  * FAIL rather than an empty pass, for the reason `probe:i18n` gives about its own guard.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { evaluateApiPaths, PUBLIC_PREFIX_ALLOWLIST } from './api-paths-audit-core.mjs'
 
 /**
  * Every feature's endpoint module, plus the two files outside them that make requests.
@@ -60,7 +64,7 @@ const prefixOf = (path) => {
 }
 
 /** Where a prefix was found, so a FAIL can name the file rather than only the prefix. */
-const used = new Map()
+const used = {}
 
 for (const file of API_SOURCES) {
   const source = readFileSync(file, 'utf8')
@@ -70,9 +74,9 @@ for (const file of API_SOURCES) {
       const prefix = prefixOf(path)
       if (prefix === null) continue
 
-      const where = used.get(prefix) ?? []
+      const where = used[prefix] ?? []
       if (!where.includes(file)) where.push(file)
-      used.set(prefix, where)
+      used[prefix] = where
     }
   }
 }
@@ -80,7 +84,7 @@ for (const file of API_SOURCES) {
 // Guarding the guard, the same way `probe:i18n` does: the sources are read relative to the
 // working directory, so a run from the wrong one would audit an empty set and pass. Zero
 // prefixes is never a real answer - the application asks for dozens of paths.
-if (used.size === 0) {
+if (Object.keys(used).length === 0) {
   console.log(`FAIL  no API paths found under ${process.cwd()}`)
   console.log('      run this through `npm run probe:paths`, from the package root')
   process.exit(1)
@@ -95,38 +99,19 @@ if (arrayMatch === null) {
   process.exit(1)
 }
 
-const proxied = new Set(
-  [...arrayMatch[1].matchAll(/[`'"]([^`'"]+)[`'"]/g)].map(([, path]) => path),
-)
+const proxied = [...arrayMatch[1].matchAll(/[`'"]([^`'"]+)[`'"]/g)].map(([, path]) => path)
 
-let failures = 0
+const result = evaluateApiPaths({
+  used,
+  proxied,
+  allowlist: PUBLIC_PREFIX_ALLOWLIST,
+})
 
-for (const prefix of [...used.keys()].sort()) {
-  const files = used.get(prefix).join(', ')
-
-  if (proxied.has(prefix)) {
-    console.log(`PASS  ${prefix} is proxied (used by ${files})`)
-    continue
-  }
-
-  failures += 1
-  console.log(`FAIL  ${prefix} is requested but not proxied`)
-  console.log(`      used by ${files}`)
-  console.log(`      add '${prefix}' to backendPaths in ${CONFIG_SOURCE}`)
-}
-
-for (const prefix of [...proxied].sort()) {
-  if (used.has(prefix)) continue
-
-  failures += 1
-  console.log(`FAIL  ${prefix} is proxied but requested by nothing`)
-  console.log(`      remove it from backendPaths in ${CONFIG_SOURCE}, or a new endpoint`)
-  console.log('      added under it would reach the SPA fallback with a 200')
-}
+for (const line of result.lines) console.log(line)
 
 console.log(
-  failures === 0
-    ? `\nall ${used.size} API prefix(es) agree with the proxy`
-    : `\n${failures} prefix disagreement(s)`,
+  result.failures === 0
+    ? `\nall ${result.usedCount} API prefix(es) agree with the proxy`
+    : `\n${result.failures} prefix disagreement(s)`,
 )
-process.exit(failures === 0 ? 0 : 1)
+process.exit(result.failures === 0 ? 0 : 1)

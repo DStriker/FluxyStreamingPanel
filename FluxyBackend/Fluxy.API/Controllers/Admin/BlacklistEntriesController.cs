@@ -358,6 +358,8 @@ namespace Fluxy.API.Controllers.Admin
             Value = entry.Value,
             BlockedAttempts = entry.BlockedAttempts,
             Note = entry.Note,
+            ExpiresAt = entry.ExpiresAt,
+            IsAuto = entry.IsAuto,
             CreatedAt = entry.CreatedAt
         };
     }

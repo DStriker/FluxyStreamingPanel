@@ -182,11 +182,29 @@ Errors are collected in the service keyed by the C# property name and normalised
    the snapshot immediately in-process and other processes see it within the 30-second snapshot
    TTL).
 
+**Enforced now** (in addition to the three public-API settings below):
+
+4. **Public-API guard settings.** `publicApiFloodLimit` (N requests/minute, `0` disables),
+   `publicApiFloodWhitelist` (exact/CIDR IPv4/IPv6 IPs that bypass throttling) and
+   `requireUserAgent` (a public-API request without a non-blank User-Agent header is refused)
+   drive `PublicApiGuardMiddleware` in the fixed order blacklist -> `requireUserAgent` ->
+   subscription resolution/status/flags -> sliding 60-second throttle transition. A client that
+   exceeds the limit receives the neutral `404`, a 24-hour automatic IP ban in
+   `blacklist_entries` (`is_auto = true`, `expires_at = now + 24h`) and a reconciled host firewall
+   block. `PublicApi:TrustedProxies` (deployment config) lists proxy IPs/CIDRs whose
+   `X-Forwarded-For` is trusted; `PublicApi:FirewallMaintenanceSeconds` (default 60) sets the
+   reconciler interval. The same guard enforces the subscription restrictions: `IpWhitelist`
+   (exact/CIDR IPv4/IPv6), `UserAgentWhitelist` (case-insensitive full-string match) and the
+   effective country/ISP locks pinned from the subscription's first successful GeoIP-resolved
+   public request (`pinned_country_code` / `pinned_isp`); a flag turned off clears its pin.
+   Effective `IsCountryLock` comes from the plan's `!AllowMultipleCountries` or the stored flag,
+   effective `IsIspLock` is always the stored flag, and effective `IsStbLock` is computed from the
+   plan's `StrictStbDeviceId` or the stored flag but is **deferred to P4** (MAG portal STB device
+   id).
+
 **Stored, validated and exposed only - not enforced in this pass:**
 
 - `enigma2BouquetName`, the four fallback URLs - no playlist/MAG portal producer exists;
-- `publicApiFloodLimit`, `publicApiFloodWhitelist`, `requireUserAgent` - there is no public
-  streaming API to throttle or inspect;
 - all six retention values - nothing prunes those tables yet;
 - `defaultTimeZone` - no screen formats an installation-wide date with it yet;
 - **all eleven MAG settings** - the MAG flags overlap `TariffPlan.StrictStbDeviceId` and

@@ -47,6 +47,7 @@ namespace Fluxy.Application.Epg.Services
         private readonly IEpgDataRepository _data;
         private readonly IEpgGuideCache _cache;
         private readonly ISettingsSnapshotProvider _settings;
+        private readonly IEpgChannelIdResolver _channelIds;
         private readonly TimeProvider _time;
 
         /// <summary>
@@ -55,16 +56,19 @@ namespace Fluxy.Application.Epg.Services
         /// <param name="data">Repository the access facts and guide rows are read from.</param>
         /// <param name="cache">Fail-open Redis cache the built document is kept in.</param>
         /// <param name="settings">Snapshot provider the panel service name is read from.</param>
+        /// <param name="channelIds">Shared cached XMLTV channel-id resolver.</param>
         /// <param name="time">Clock the subscription expiry is composed against.</param>
         public EpgGuideService(
             IEpgDataRepository data,
             IEpgGuideCache cache,
             ISettingsSnapshotProvider settings,
+            IEpgChannelIdResolver channelIds,
             TimeProvider time)
         {
             _data = data;
             _cache = cache;
             _settings = settings;
+            _channelIds = channelIds;
             _time = time;
         }
 
@@ -129,7 +133,7 @@ namespace Fluxy.Application.Epg.Services
                         programmes = await _data.ListProgrammesAsync(mappings, buildToken);
                     }
 
-                    return EpgXmlTvWriter.Write(channelRows, programmes, serviceName);
+                    return EpgXmlTvWriter.Write(channelRows, programmes, serviceName, _channelIds);
                 },
                 cancellationToken);
 

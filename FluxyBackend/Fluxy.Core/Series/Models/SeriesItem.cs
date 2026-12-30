@@ -60,6 +60,9 @@ namespace Fluxy.Core.Series.Models
         /// <summary>Rating from 0 to 10, or null when the series is not rated.</summary>
         public decimal? Rating { get; init; }
 
+        /// <summary>Upper case ISO 3166-1 alpha-2 country code, or null.</summary>
+        public string? CountryCode { get; init; }
+
         /// <summary>
         /// Transcoding profile the episodes are converted with, or null when they are served
         /// untouched.

@@ -15,5 +15,11 @@ namespace Fluxy.Core.Blacklists.Commands
 
         /// <summary>Free-text note, or null when there is none.</summary>
         public string? Note { get; init; }
+
+        /// <summary>Moment a temporary ban stops applying, or null for a manual entry.</summary>
+        public DateTimeOffset? ExpiresAt { get; init; }
+
+        /// <summary>Whether the write creates an automatic temporary ban.</summary>
+        public bool IsAuto { get; init; }
     }
 }

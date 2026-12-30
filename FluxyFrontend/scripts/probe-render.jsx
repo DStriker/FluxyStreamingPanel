@@ -2871,15 +2871,15 @@ async function main() {
     `rendered ${blacklistUaHtml.length} bytes with the entries still being fetched`,
   )
 
-  // The six columns, in order, at the widths the page declares - and no seventh: a selection
-  // column would double the table's width in a way typecheck cannot see.
+  // The seven columns, in order, at the widths the page declares - and no selection column,
+  // which would double the table's width in a way typecheck cannot see. The widths sum to 1190.
   const blacklistCols = [...blacklistIpHtml.matchAll(/<col\s[^>]*>/g)].map((m) => m[0])
   const blacklistWidths = blacklistCols.map((col) => /width:(\d+)px/.exec(col)?.[1])
   check(
-    'the blacklist table draws its six columns at 110/340/160/180/260 and the actions width',
-    blacklistCols.length === 6 &&
-      blacklistWidths.slice(0, 5).join(',') === '110,340,160,180,260' &&
-      blacklistWidths[5] === '84',
+    'the blacklist table draws its seven columns at 100/300/130/170/190/216 and the actions width',
+    blacklistCols.length === 7 &&
+      blacklistWidths.slice(0, 6).join(',') === '100,300,130,170,190,216' &&
+      blacklistWidths[6] === '84',
     `${blacklistCols.length} columns at ${blacklistWidths.join('/')}`,
   )
 
@@ -2895,6 +2895,7 @@ async function main() {
       blacklistIpHtml.includes('Reset widths') &&
       blacklistIpHtml.includes('Clear all') &&
       blacklistIpHtml.includes('Add entry') &&
+      blacklistIpHtml.includes('>Expires<') &&
       !/\bblacklists\.[a-zA-Z]/.test(blacklistIpHtml),
     `rendered ${blacklistIpHtml.length} bytes`,
   )
@@ -3898,23 +3899,14 @@ async function main() {
   )
 
   check(
-    'the access lock hints read as sentences about watching a subscription, in both languages',
-    // Round 3 replaced a garbled Russian construction ("Может ли подписка смотреться ...") that
-    // named the subscription as the thing doing the watching. The bug lived only in `ru.ts`, so
-    // the render alone would not catch it coming back: this asserts the English wording as drawn
-    // *and* the Russian wording the bundle holds, plus the absence of the old construction in
-    // either bundle. Keys are read through i18next rather than the module so a renamed key fails
-    // here instead of silently passing.
-    // Around the apostrophe rather than through it: `renderToStaticMarkup` escapes it, so the
-    // literal "owner's" never appears in the markup.
-    /may only be watched from the owner(?:&#x27;|')s country/.test(subscriptionFormHtml) &&
-      /may only be watched from the owner(?:&#x27;|')s provider/.test(subscriptionFormHtml) &&
+    'the country/provider lock hints state first-resolved semantics in both languages and keep no owner wording',
+    /resolved on the first successful public request/.test(subscriptionFormHtml) &&
       i18n.t('subscriptionsForm.countryLockHint', { lng: 'ru' }) ===
-        'Можно ли смотреть подписку только из страны владельца.' &&
+        'Подписка привязывается к стране, определённой при первом успешном публичном запросе.' &&
       i18n.t('subscriptionsForm.ispLockHint', { lng: 'ru' }) ===
-        'Можно ли смотреть подписку только из сети владельца.' &&
+        'Подписка привязывается к провайдеру, определённому при первом успешном публичном запросе.' &&
       !['en', 'ru'].some((lng) =>
-        /смотреться|may be (only )?watched by the subscription/i.test(
+        /owner(?:&#x27;|')s|владельца/i.test(
           i18n.t('subscriptionsForm.countryLockHint', { lng }) +
             i18n.t('subscriptionsForm.ispLockHint', { lng }),
         ),
@@ -7736,12 +7728,12 @@ async function main() {
     'auto-refresh is not on by default at 30 s',
   )
 
-  // The six reasons as a runtime vocabulary, and the tag tone as a function: no row reaches a
-  // static render, so a wrong colour would keep compiling.
+  // The thirteen reasons as a runtime vocabulary, and the tag tone as a function: no row
+  // reaches a static render, so a wrong colour would keep compiling.
   check(
-    'the failed-request reason vocabulary is all six wire names, in server order',
+    'the failed-request reason vocabulary is all thirteen wire names, in server order',
     API_REQUEST_FAILURE_REASONS.join(',') ===
-      'unknown_id,geo_ip_violation,auth_failed,too_many_connections,subscription_expired,user_blocked',
+      'unknown_id,geo_ip_violation,auth_failed,too_many_connections,subscription_expired,user_blocked,rate_limited,blacklisted,user_agent_required,ip_restricted,user_agent_restricted,country_restricted,isp_restricted',
     API_REQUEST_FAILURE_REASONS.join(', '),
   )
 
@@ -7829,7 +7821,7 @@ async function main() {
           i18n.getResource('en', 'translation', `apiRequestFailures.reasons.${reason}`) &&
           i18n.getResource('ru', 'translation', `apiRequestFailures.reasons.${reason}`),
       ) &&
-      API_REQUEST_FAILURE_REASONS.length === 6,
+      API_REQUEST_FAILURE_REASONS.length === 13,
     `en ${i18n.getResource('en', 'translation', 'nav.items.apiRequestFailures')}, ru ${i18n.getResource('ru', 'translation', 'nav.items.apiRequestFailures')}, ${API_REQUEST_FAILURE_REASONS.length} reasons`,
   )
 
@@ -10241,10 +10233,6 @@ async function main() {
     seededClient([[['clientSubscription', clientSubscriptionId], clientSubscriptionDetail]]),
     <ClientSubscriptionPage sectionKey="clientNav.items.clientSubscriptions" />,
   )
-  const clientIspLockHints = ['en', 'ru'].map((lng) =>
-    i18n.t('subscriptionsForm.ispLockHint', { lng }),
-  )
-  const clientIspLockHintPrefixes = clientIspLockHints.map((text) => text.split(/['’]/)[0])
   const clientSettingsChecks = {
     title: clientSubscriptionDetailHtml.includes(clientLabel('clientSubscriptions.detailTitle')),
     plan: clientSubscriptionDetailHtml.includes('Probe Plan'),
@@ -10266,13 +10254,10 @@ async function main() {
     serverName: clientSubscriptionDetailHtml.includes('Probe Preferred Server'),
     lockTitle: clientSubscriptionDetailHtml.includes(clientLabel('clientSubscriptions.providerLockTitle')),
     lockLabel: clientSubscriptionDetailHtml.includes(clientLabel('subscriptionsForm.ispLockLabel')),
-    noEnforcementHint:
-      clientIspLockHintPrefixes.every(
-        (prefix) => !clientSubscriptionDetailHtml.includes(prefix),
-      ) &&
-      !/may only be watched from the owner(?:&#x27;|')s provider/i.test(
-        clientSubscriptionDetailHtml,
-      ),
+    lockHint: clientSubscriptionDetailHtml.includes(clientLabel('clientSubscriptions.providerLockHint')),
+    noOldOwnerHint: !/may only be watched from the owner(?:&#x27;|')s provider/i.test(
+      clientSubscriptionDetailHtml,
+    ),
     noCountryLock: !clientSubscriptionDetailHtml.includes(clientLabel('subscriptionsForm.countryLockLabel')),
     noStbLock: !clientSubscriptionDetailHtml.includes(clientLabel('subscriptionsForm.stbLockLabel')),
     generate: clientSubscriptionDetailHtml.includes(clientLabel('clientSubscriptionEdit.generatePlaylist')),

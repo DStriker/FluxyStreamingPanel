@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
+using Fluxy.Application.Epg.Services;
 using Fluxy.Application.Epg.Utils;
 using Fluxy.Core.Epg.Models;
 using Fluxy.Core.Epg.Rows;
@@ -16,13 +17,20 @@ namespace Fluxy.UnitTests.Epg
     public sealed class EpgXmlTvWriterTests
     {
         private const string DefaultServiceName = "Fluxy Streaming panel";
+        private static readonly EpgChannelIdResolver Resolver = new();
         private static readonly Guid SourceA = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        private static string Write(
+            IReadOnlyList<EpgGuideChannelRow> rows,
+            IReadOnlyList<EpgData> programmes,
+            string? serviceName)
+            => EpgXmlTvWriter.Write(rows, programmes, serviceName, Resolver);
+
         private static readonly Guid SourceB = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
 
         [Fact]
         public void AnEmptyGuideIsAValidEmptyTvDocument()
         {
-            var xml = EpgXmlTvWriter.Write([], [], DefaultServiceName);
+            var xml = Write([], [], DefaultServiceName);
 
             Assert.StartsWith(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE tv SYSTEM \"xmltv.dtd\">\n",
@@ -40,7 +48,7 @@ namespace Fluxy.UnitTests.Epg
 
             Assert.StartsWith(expected, xml, StringComparison.Ordinal);
 
-            Assert.Equal(xml, EpgXmlTvWriter.Write([], [], DefaultServiceName));
+            Assert.Equal(xml, Write([], [], DefaultServiceName));
         }
 
         [Fact]
@@ -48,7 +56,7 @@ namespace Fluxy.UnitTests.Epg
         {
             const string serviceName = "A & B <tag> \"q\" 'apos' Кириллица";
 
-            var xml = EpgXmlTvWriter.Write([], [], serviceName);
+            var xml = Write([], [], serviceName);
             var document = Parse(xml);
 
             Assert.Equal(serviceName, document.Root!.Attribute("generator-info-name")!.Value);
@@ -60,14 +68,14 @@ namespace Fluxy.UnitTests.Epg
         [Fact]
         public void XmlInvalidServiceNameIsSanitizedAndBlankOrInvalidOnlyFallsBack()
         {
-            var sanitized = EpgXmlTvWriter.Write([], [], "Panel\u0000\u0001\u000BКириллица");
+            var sanitized = Write([], [], "Panel\u0000\u0001\u000BКириллица");
             Assert.Equal(
                 "PanelКириллица",
                 Parse(sanitized).Root!.Attribute("generator-info-name")!.Value);
 
             foreach (var invalid in new[] { null, "", "   ", "\u0000\u000B\t " })
             {
-                var xml = EpgXmlTvWriter.Write([], [], invalid);
+                var xml = Write([], [], invalid);
                 var document = Parse(xml);
 
                 Assert.Equal(
@@ -93,7 +101,7 @@ namespace Fluxy.UnitTests.Epg
                 Programme("ch-a", "2026-01-01T09:00:00Z", "2026-01-01T10:00:00Z", "Plain", null, null)
             };
 
-            var xml = EpgXmlTvWriter.Write(rows, programmes, DefaultServiceName);
+            var xml = Write(rows, programmes, DefaultServiceName);
 
             var idAChA = EpgChannelId.For(SourceA, "ch-a");
             var idAChB = EpgChannelId.For(SourceA, "ch-b");
@@ -124,7 +132,7 @@ namespace Fluxy.UnitTests.Epg
                 "</tv>";
 
             Assert.Equal(expected, xml);
-            Assert.Equal(xml, EpgXmlTvWriter.Write(rows, programmes, DefaultServiceName));
+            Assert.Equal(xml, Write(rows, programmes, DefaultServiceName));
         }
 
         [Fact]
@@ -137,7 +145,7 @@ namespace Fluxy.UnitTests.Epg
                 Row(SourceA, "shared", "Gamma", "https://img.test/m.png")
             };
 
-            var xml = EpgXmlTvWriter.Write(
+            var xml = Write(
                 rows,
                 [
                     Programme("shared", "2026-01-01T08:00:00Z", "2026-01-01T09:00:00Z", "A show", null, null, SourceA),
@@ -204,7 +212,7 @@ namespace Fluxy.UnitTests.Epg
             var matchedId = EpgChannelId.For(SourceA, "ch-one");
             var orphanId = EpgChannelId.For(SourceB, "orphan");
 
-            var xml = EpgXmlTvWriter.Write(rows, [matched, orphan], DefaultServiceName);
+            var xml = Write(rows, [matched, orphan], DefaultServiceName);
             var document = Parse(xml);
 
             var channel = Assert.Single(document.Root!.Elements("channel"));
@@ -223,7 +231,7 @@ namespace Fluxy.UnitTests.Epg
             Assert.DoesNotContain($"<channel id=\"{orphanId}\">", xml, StringComparison.Ordinal);
             Assert.DoesNotContain("id=\"orphan\"", xml, StringComparison.Ordinal);
 
-            Assert.Equal(xml, EpgXmlTvWriter.Write(rows, [matched, orphan], DefaultServiceName));
+            Assert.Equal(xml, Write(rows, [matched, orphan], DefaultServiceName));
         }
 
         [Fact]
@@ -253,7 +261,7 @@ namespace Fluxy.UnitTests.Epg
             var lowerId = EpgChannelId.For(SourceA, "ch");
             Assert.NotEqual(upperId, lowerId);
 
-            var xml = EpgXmlTvWriter.Write(rows, [matched, caseMiss], DefaultServiceName);
+            var xml = Write(rows, [matched, caseMiss], DefaultServiceName);
             var document = Parse(xml);
 
             var channel = Assert.Single(document.Root!.Elements("channel"));
@@ -319,7 +327,7 @@ namespace Fluxy.UnitTests.Epg
                 null,
                 null);
 
-            var xml = EpgXmlTvWriter.Write(
+            var xml = Write(
                 [Row(SourceA, "a-channel", "A", null), Row(SourceA, "b-channel", "B", null)],
                 [programmeLaterChannel, sameInstantLaterId, earlierStart, sameInstantEarlierId],
                 DefaultServiceName);
@@ -362,7 +370,7 @@ namespace Fluxy.UnitTests.Epg
             var displayName = "Name & <tag> \"q\" 'apos'";
             var logo = "https://img.test/a.png?x=1&y=2";
 
-            var xml = EpgXmlTvWriter.Write(
+            var xml = Write(
                 [Row(SourceA, "ch", displayName, logo)],
                 [Programme("ch", "2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z", title, "en-GB", description)],
                 DefaultServiceName);
@@ -387,7 +395,7 @@ namespace Fluxy.UnitTests.Epg
         [Fact]
         public void AProgrammeWithoutDescriptionHasNoDescAndNoLanguageAttributesWhenLanguageIsNull()
         {
-            var xml = EpgXmlTvWriter.Write(
+            var xml = Write(
                 [Row(SourceA, "ch", "Channel", null)],
                 [Programme("ch", "2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z", "Show", null, null)],
                 DefaultServiceName);
@@ -402,7 +410,7 @@ namespace Fluxy.UnitTests.Epg
         [Fact]
         public void AChannelWithNoProgrammesStillAppears()
         {
-            var xml = EpgXmlTvWriter.Write(
+            var xml = Write(
                 [Row(SourceA, "ch-empty", "Empty channel", null)],
                 [],
                 DefaultServiceName);
@@ -429,7 +437,7 @@ namespace Fluxy.UnitTests.Epg
             var secondExpectedId = EpgChannelId.For(SourceA, secondRawKey);
             Assert.NotEqual(firstExpectedId, secondExpectedId);
 
-            var xml = EpgXmlTvWriter.Write(rows, [], DefaultServiceName);
+            var xml = Write(rows, [], DefaultServiceName);
             var document = Parse(xml);
 
             var channels = document.Root!.Elements("channel").ToList();
@@ -458,7 +466,7 @@ namespace Fluxy.UnitTests.Epg
             Assert.DoesNotContain('\u000E', xml);
             Assert.DoesNotContain('\u000F', xml);
 
-            Assert.Equal(xml, EpgXmlTvWriter.Write(rows, [], DefaultServiceName));
+            Assert.Equal(xml, Write(rows, [], DefaultServiceName));
         }
 
         private static EpgGuideChannelRow Row(
@@ -515,3 +523,4 @@ namespace Fluxy.UnitTests.Epg
         }
     }
 }
+

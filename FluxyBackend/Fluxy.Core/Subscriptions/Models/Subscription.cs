@@ -112,6 +112,18 @@ namespace Fluxy.Core.Subscriptions.Models
         public string? PlayToken { get; init; }
 
         /// <summary>
+        /// Country pinned on the subscription's first valid public request while the effective
+        /// country lock is on, or null when none is pinned.
+        /// </summary>
+        public string? PinnedCountryCode { get; init; }
+
+        /// <summary>
+        /// Provider pinned on the subscription's first valid public request while the provider
+        /// lock is on, or null when none is pinned.
+        /// </summary>
+        public string? PinnedIsp { get; init; }
+
+        /// <summary>
         /// The bouquets the subscription carries, used only while no plan is attached. With a
         /// plan the plan's bouquets are the source of truth and this list is kept but dormant.
         /// </summary>

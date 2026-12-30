@@ -106,6 +106,16 @@ namespace Fluxy.IntegrationTests.Infrastructure
                 services.RemoveAll<IEmailSender>();
                 services.AddSingleton<IEmailSender>(_email);
 
+                // The production composition root always registers a real OS firewall adapter.
+                // Every test host replaces it with an in-memory recording fake.
+                services.RemoveAll<IFirewallBlocker>();
+                services.AddSingleton<IFirewallBlocker>(FirewallBlocker);
+
+                // TestServer exposes no socket peer by default; this startup filter lets a test
+                // set the immediate peer address so trusted-proxy X-Forwarded-For handling can be
+                // exercised through the real pipeline.
+                services.AddSingleton<IStartupFilter, TestRemoteAddressStartupFilter>();
+
                 services.RemoveAll<IRecaptchaValidator>();
                 services.AddSingleton<IRecaptchaValidator>(_recaptcha);
 
@@ -266,6 +276,9 @@ namespace Fluxy.IntegrationTests.Infrastructure
 
         /// <summary>The guide source fetcher every EPG test observes.</summary>
         public FakeEpgSourceFetcher EpgFetcher { get; } = new();
+
+        /// <summary>The recording host-firewall fake every public-access test observes.</summary>
+        public FakeFirewallBlocker FirewallBlocker { get; } = new();
 
         /// <summary>
         /// One deterministic reading of "this process", for a factory built with

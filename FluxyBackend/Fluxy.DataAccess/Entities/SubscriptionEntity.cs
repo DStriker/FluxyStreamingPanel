@@ -107,6 +107,12 @@ namespace Fluxy.DataAccess.Entities
         /// <summary>Reserved for the streaming subsystem. Nothing in this pass writes it.</summary>
         public string? PlayToken { get; set; }
 
+        /// <summary>Pinned country code for the effective country lock, or null.</summary>
+        public string? PinnedCountryCode { get; set; }
+
+        /// <summary>Pinned provider for the ISP lock, or null.</summary>
+        public string? PinnedIsp { get; set; }
+
         /// <summary>Bouquets it carries while no plan is attached.</summary>
         public List<SubscriptionBouquetEntity> Bouquets { get; set; } = [];
 
@@ -139,6 +145,8 @@ namespace Fluxy.DataAccess.Entities
             IsStbLock = IsStbLock,
             Enigma2Mac = Enigma2Mac,
             PlayToken = PlayToken,
+            PinnedCountryCode = PinnedCountryCode,
+            PinnedIsp = PinnedIsp,
             BouquetIds = Bouquets.Select(link => link.BouquetId).ToList(),
             CreatedAt = CreatedAt,
             UpdatedAt = UpdatedAt
@@ -148,9 +156,10 @@ namespace Fluxy.DataAccess.Entities
         /// Copies the changeable fields of the business model onto this row.
         /// </summary>
         /// <remarks>
-        /// The owner and the play token are deliberately absent. The owner never changes after a
-        /// subscription is issued, and the token belongs to a subsystem that does not exist yet -
-        /// a save that touched either would be writing a fact the request did not state.
+        /// The owner, the play token and the two pins are deliberately absent. The owner never
+        /// changes after a subscription is issued, the token belongs to a subsystem that does not
+        /// exist yet, and the pins belong to the public-access guard's conditional writer - a
+        /// save that touched any of them would write a fact the request did not state.
         /// </remarks>
         public void FromModel(Subscription model)
         {

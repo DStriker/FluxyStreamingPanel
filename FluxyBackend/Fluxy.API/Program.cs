@@ -4,6 +4,8 @@ using Fluxy.API.Options;
 using Fluxy.Application;
 using Fluxy.Application.Backups.Services;
 using Fluxy.Application.Epg.Services;
+using Fluxy.Application.PublicAccess.Services;
+using Fluxy.API.Middleware;
 using Fluxy.Core.Backups.Options;
 using Fluxy.DataAccess;
 using Microsoft.AspNetCore.HttpLogging;
@@ -37,6 +39,7 @@ namespace Fluxy.API
             builder.Services.AddDataAccess(builder.Configuration);
             builder.Services.AddRedis(builder.Configuration);
             builder.Services.AddGeoIp(builder.Configuration);
+            builder.Services.AddFirewall();
             builder.Services.AddApplicationServices(builder.Configuration);
             builder.Services.AddFluxyAntiforgery();
             builder.Services.AddFrontendCors(builder.Configuration);
@@ -68,6 +71,10 @@ namespace Fluxy.API
             // The programme guide refresh scheduler is the same kind of hosted service: it
             // belongs to the host's lifetime rather than to the application layer's DI surface.
             builder.Services.AddHostedService<EpgScheduler>();
+
+            // The public-API firewall reconciler sweeps expired automatic bans and keeps the
+            // managed host firewall rules equal to the active IP blacklist rows.
+            builder.Services.AddHostedService<PublicApiFirewallReconciler>();
 
             builder.Services.AddControllers();
             builder.Services.AddFluxyApiBehavior();
@@ -178,6 +185,10 @@ namespace Fluxy.API
             app.UseAuthentication();
             app.UseAuthorization();
 
+            // Every public-API prefix runs through the shared guard after authentication and
+            // authorization and before MVC: blacklist -> RequireUserAgent -> subscription access
+            // -> throttle transition, with the endpoint's neutral 404 refusal.
+            app.UseMiddleware<PublicApiGuardMiddleware>();
 
             app.MapControllers();
 

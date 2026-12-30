@@ -355,6 +355,14 @@ namespace Fluxy.DataAccess.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<bool>("IsAuto")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_auto");
+
                     b.Property<string>("Note")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
@@ -1193,6 +1201,11 @@ namespace Fluxy.DataAccess.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("category_id");
 
+                    b.Property<string>("CountryCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("country_code");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1475,6 +1488,16 @@ namespace Fluxy.DataAccess.Migrations
                     b.Property<short>("OutputFormats")
                         .HasColumnType("smallint")
                         .HasColumnName("output_formats");
+
+                    b.Property<string>("PinnedCountryCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("pinned_country_code");
+
+                    b.Property<string>("PinnedIsp")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("pinned_isp");
 
                     b.Property<string>("PlayToken")
                         .HasMaxLength(255)

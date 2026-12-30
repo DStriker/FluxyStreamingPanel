@@ -38,6 +38,83 @@ namespace Fluxy.Core.Blacklists.Repositories
         /// <param name="cancellationToken">Token to cancel the operation.</param>
         Task<BlacklistEntry?> GetAsync(Guid id, CancellationToken cancellationToken = default);
 
+        /// <summary>Reads every entry that is active at <paramref name="now"/>.</summary>
+        /// <param name="now">Instant the expiry is compared against.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        Task<IReadOnlyList<BlacklistEntry>> ListActiveAsync(
+            DateTimeOffset now,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>Reads every active IP entry at <paramref name="now"/>.</summary>
+        /// <param name="now">Instant the expiry is compared against.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        Task<IReadOnlyList<BlacklistEntry>> ListActiveIpEntriesAsync(
+            DateTimeOffset now,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>Reads every IP entry, active or expired, for automatic-ban maintenance.</summary>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        Task<IReadOnlyList<BlacklistEntry>> ListIpEntriesAsync(
+            CancellationToken cancellationToken = default);
+
+        /// <summary>Reads every expired automatic entry at <paramref name="now"/>.</summary>
+        /// <param name="now">Instant the expiry is compared against.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        Task<IReadOnlyList<BlacklistEntry>> ListExpiredAutoAsync(
+            DateTimeOffset now,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Removes every expired automatic entry and returns the rows it removed. Immediate, like
+        /// every list-wide cleanup; the caller uses the removed rows to reconcile the firewall.
+        /// </summary>
+        /// <param name="now">Instant the expiry is compared against.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        Task<IReadOnlyList<BlacklistEntry>> RemoveExpiredAsync(
+            DateTimeOffset now,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>Finds one entry by its exact type and value.</summary>
+        /// <param name="type">Which of the three lists to probe.</param>
+        /// <param name="value">Value to probe, compared exactly as stored.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        Task<BlacklistEntry?> FindByTypeValueAsync(
+            BlacklistType type,
+            string value,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>Increments the matched entry's blocked-attempts counter atomically.</summary>
+        /// <param name="id">Identifier of the matched entry.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        Task IncrementBlockedAttemptsAsync(
+            Guid id,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>Moves an automatic entry's expiry to a new instant.</summary>
+        /// <param name="id">Identifier of the automatic entry.</param>
+        /// <param name="expiresAt">New expiry instant.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        Task<bool> RefreshExpiryAsync(
+            Guid id,
+            DateTimeOffset expiresAt,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Moves an automatic IP entry's expiry by exact value in one immediate statement.
+        /// </summary>
+        /// <param name="value">Exact stored IP value.</param>
+        /// <param name="expiresAt">New expiry instant.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>How many rows were updated: 0 when no automatic row matched.</returns>
+        /// <remarks>
+        /// The unique-violation retry path of automatic ban creation. It runs as an immediate
+        /// <c>ExecuteUpdate</c> so a failed staged insert in the same context is never re-saved.
+        /// </remarks>
+        Task<int> RefreshAutoExpiryByValueAsync(
+            string value,
+            DateTimeOffset expiresAt,
+            CancellationToken cancellationToken = default);
+
         /// <summary>Whether the list already holds the value.</summary>
         /// <param name="type">The list to probe.</param>
         /// <param name="value">Value to probe, compared exactly.</param>

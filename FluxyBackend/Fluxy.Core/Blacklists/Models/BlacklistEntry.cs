@@ -50,6 +50,15 @@ namespace Fluxy.Core.Blacklists.Models
         /// </summary>
         public string? Note { get; init; }
 
+        /// <summary>
+        /// Moment a temporary ban stops applying, or null for an entry with no expiry. Manual
+        /// entries never carry an expiry; automatic twenty-four-hour bans do.
+        /// </summary>
+        public DateTimeOffset? ExpiresAt { get; init; }
+
+        /// <summary>Whether the entry was created automatically by the rate-limit ban service.</summary>
+        public required bool IsAuto { get; init; }
+
         /// <summary>When the entry was added. No endpoint of this pass changes it.</summary>
         public required DateTimeOffset CreatedAt { get; init; }
 

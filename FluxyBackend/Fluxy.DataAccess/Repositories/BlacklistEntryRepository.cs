@@ -69,6 +69,8 @@ namespace Fluxy.DataAccess.Repositories
                     Value = entry.Value,
                     BlockedAttempts = entry.BlockedAttempts,
                     Note = entry.Note,
+                    ExpiresAt = entry.ExpiresAt,
+                    IsAuto = entry.IsAuto,
                     CreatedAt = entry.CreatedAt
                 })
                 .Skip((int)Math.Min((long)(page - 1) * pageSize, int.MaxValue))
@@ -98,10 +100,201 @@ namespace Fluxy.DataAccess.Repositories
                     Value = entry.Value,
                     BlockedAttempts = entry.BlockedAttempts,
                     Note = entry.Note,
+                    ExpiresAt = entry.ExpiresAt,
+                    IsAuto = entry.IsAuto,
                     CreatedAt = entry.CreatedAt,
                     UpdatedAt = entry.UpdatedAt
                 })
                 .FirstOrDefaultAsync(cancellationToken);
+
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<BlacklistEntry>> ListActiveAsync(
+            DateTimeOffset now,
+            CancellationToken cancellationToken = default)
+        {
+            var rows = await _context.BlacklistEntries
+                .AsNoTracking()
+                .Where(entry => entry.ExpiresAt == null || entry.ExpiresAt > now)
+                .Select(entry => new BlacklistEntry
+                {
+                    Id = entry.Id,
+                    Type = entry.Type,
+                    Value = entry.Value,
+                    BlockedAttempts = entry.BlockedAttempts,
+                    Note = entry.Note,
+                    ExpiresAt = entry.ExpiresAt,
+                    IsAuto = entry.IsAuto,
+                    CreatedAt = entry.CreatedAt,
+                    UpdatedAt = entry.UpdatedAt
+                })
+                .ToListAsync(cancellationToken);
+
+            return rows;
+        }
+
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<BlacklistEntry>> ListActiveIpEntriesAsync(
+            DateTimeOffset now,
+            CancellationToken cancellationToken = default)
+        {
+            var rows = await _context.BlacklistEntries
+                .AsNoTracking()
+                .Where(entry => entry.Type == BlacklistType.Ip
+                    && (entry.ExpiresAt == null || entry.ExpiresAt > now))
+                .Select(entry => new BlacklistEntry
+                {
+                    Id = entry.Id,
+                    Type = entry.Type,
+                    Value = entry.Value,
+                    BlockedAttempts = entry.BlockedAttempts,
+                    Note = entry.Note,
+                    ExpiresAt = entry.ExpiresAt,
+                    IsAuto = entry.IsAuto,
+                    CreatedAt = entry.CreatedAt,
+                    UpdatedAt = entry.UpdatedAt
+                })
+                .ToListAsync(cancellationToken);
+
+            return rows;
+        }
+
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<BlacklistEntry>> ListIpEntriesAsync(
+            CancellationToken cancellationToken = default)
+        {
+            var rows = await _context.BlacklistEntries
+                .AsNoTracking()
+                .Where(entry => entry.Type == BlacklistType.Ip)
+                .Select(entry => new BlacklistEntry
+                {
+                    Id = entry.Id,
+                    Type = entry.Type,
+                    Value = entry.Value,
+                    BlockedAttempts = entry.BlockedAttempts,
+                    Note = entry.Note,
+                    ExpiresAt = entry.ExpiresAt,
+                    IsAuto = entry.IsAuto,
+                    CreatedAt = entry.CreatedAt,
+                    UpdatedAt = entry.UpdatedAt
+                })
+                .ToListAsync(cancellationToken);
+
+            return rows;
+        }
+
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<BlacklistEntry>> ListExpiredAutoAsync(
+            DateTimeOffset now,
+            CancellationToken cancellationToken = default)
+        {
+            var rows = await _context.BlacklistEntries
+                .AsNoTracking()
+                .Where(entry => entry.IsAuto && entry.ExpiresAt != null && entry.ExpiresAt <= now)
+                .Select(entry => new BlacklistEntry
+                {
+                    Id = entry.Id,
+                    Type = entry.Type,
+                    Value = entry.Value,
+                    BlockedAttempts = entry.BlockedAttempts,
+                    Note = entry.Note,
+                    ExpiresAt = entry.ExpiresAt,
+                    IsAuto = entry.IsAuto,
+                    CreatedAt = entry.CreatedAt,
+                    UpdatedAt = entry.UpdatedAt
+                })
+                .ToListAsync(cancellationToken);
+
+            return rows;
+        }
+
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<BlacklistEntry>> RemoveExpiredAsync(
+            DateTimeOffset now,
+            CancellationToken cancellationToken = default)
+        {
+            var expired = await ListExpiredAutoAsync(now, cancellationToken);
+
+            if (expired.Count == 0)
+            {
+                return expired;
+            }
+
+            // Immediate, list-wide cleanup, like RemoveAllAsync: the rows are already scheduled
+            // for removal and there is nothing else staged around it to roll back.
+            await _context.BlacklistEntries
+                .Where(entry => entry.IsAuto && entry.ExpiresAt != null && entry.ExpiresAt <= now)
+                .ExecuteDeleteAsync(cancellationToken);
+
+            return expired;
+        }
+
+        /// <inheritdoc />
+        public Task<BlacklistEntry?> FindByTypeValueAsync(
+            BlacklistType type,
+            string value,
+            CancellationToken cancellationToken = default)
+            => _context.BlacklistEntries
+                .AsNoTracking()
+                .Where(entry => entry.Type == type && entry.Value == value)
+                .Select(entry => new BlacklistEntry
+                {
+                    Id = entry.Id,
+                    Type = entry.Type,
+                    Value = entry.Value,
+                    BlockedAttempts = entry.BlockedAttempts,
+                    Note = entry.Note,
+                    ExpiresAt = entry.ExpiresAt,
+                    IsAuto = entry.IsAuto,
+                    CreatedAt = entry.CreatedAt,
+                    UpdatedAt = entry.UpdatedAt
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+
+        /// <inheritdoc />
+        public Task IncrementBlockedAttemptsAsync(
+            Guid id,
+            CancellationToken cancellationToken = default)
+            // Atomic increment in one statement: concurrent blocked requests cannot lose a count
+            // by reading and writing the same value back.
+            => _context.BlacklistEntries
+                .Where(entry => entry.Id == id)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(
+                        entry => entry.BlockedAttempts,
+                        entry => entry.BlockedAttempts + 1),
+                    cancellationToken);
+
+        /// <inheritdoc />
+        public async Task<bool> RefreshExpiryAsync(
+            Guid id,
+            DateTimeOffset expiresAt,
+            CancellationToken cancellationToken = default)
+        {
+            var entity = await _context.BlacklistEntries
+                .FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
+
+            if (entity is null)
+            {
+                return false;
+            }
+
+            entity.ExpiresAt = expiresAt;
+
+            return true;
+        }
+
+        /// <inheritdoc />
+        public Task<int> RefreshAutoExpiryByValueAsync(
+            string value,
+            DateTimeOffset expiresAt,
+            CancellationToken cancellationToken = default)
+            => _context.BlacklistEntries
+                .Where(entry => entry.Type == BlacklistType.Ip
+                    && entry.Value == value
+                    && entry.IsAuto)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(entry => entry.ExpiresAt, expiresAt),
+                    cancellationToken);
 
         /// <inheritdoc />
         public Task<bool> IsValueTakenAsync(
@@ -128,10 +321,11 @@ namespace Fluxy.DataAccess.Repositories
                 Type = type,
                 Value = entry.Value,
 
-                // A new entry has blocked nothing yet. This is the only write the column ever
-                // receives in this pass; the enforcement will add to it later.
+                // A new entry has blocked nothing yet; the enforcement increments it later.
                 BlockedAttempts = 0,
-                Note = entry.Note
+                Note = entry.Note,
+                ExpiresAt = entry.ExpiresAt,
+                IsAuto = entry.IsAuto
             };
 
             _context.BlacklistEntries.Add(entity);

@@ -26,6 +26,9 @@ namespace Fluxy.Core.Series.Utils
         /// <summary>Longest IMDb identifier.</summary>
         public const int ImdbIdMaxLength = 32;
 
+        /// <summary>Exact length of a country code: ISO 3166-1 alpha-2.</summary>
+        public const int CountryCodeLength = 2;
+
         /// <summary>Longest synopsis kept in the text column.</summary>
         public const int PlotMaxLength = 4000;
 

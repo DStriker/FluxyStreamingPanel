@@ -28,6 +28,12 @@ namespace Fluxy.Core.Blacklists.ReadModels
         /// <summary>Free-text note, or null when there is none.</summary>
         public string? Note { get; init; }
 
+        /// <summary>Moment a temporary ban stops applying, or null for a manual entry.</summary>
+        public DateTimeOffset? ExpiresAt { get; init; }
+
+        /// <summary>Whether the entry is an automatic temporary ban.</summary>
+        public required bool IsAuto { get; init; }
+
         /// <summary>When the entry was added.</summary>
         public required DateTimeOffset CreatedAt { get; init; }
     }

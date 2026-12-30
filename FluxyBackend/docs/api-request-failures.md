@@ -3,11 +3,15 @@
 ## The API request failure log: every public-API request that was refused
 
 The record of a request the public API turned away - which subscription data asked for what
-content, why it was refused, and from where. **The capture belongs to the future public API and is
-not part of this capability.** What exists here is the storage shape, the closed vocabulary, the
-single permission, a read surface an administrator uses, one whole-table clear, and a Development
-seeder that gives an empty table something to draw. The write-path fence in the middle of this file
-is the point: nothing in this pass records a refusal.
+content, why it was refused, and from where. The shared public-API guard's best-effort
+`IApiRequestFailureRecorder` writes one row per refusal; operators read and wipe the log through
+`admin/api-request-failures` (no per-row write route exists - the guard owns capture). Every
+refusal is also metered (`Fluxy.PublicApi`); a journal write failure is logged and metered and
+never changes the neutral `404`.
+
+In P0 the guard records only refusals on the currently public `/epg` surface: `subscription_data`
+carries the playlist id, `content_kind`/`content_id`/`content_name` stay null, and the GeoIP
+snapshot resolves the client address (`isp` from the organization, upper-case `country_code`).
 
 ### Stored shape — `api_request_failures`
 
@@ -47,7 +51,13 @@ fit cannot drift apart.
 
 ### Reasons — the wire vocabulary
 
-`Fluxy.Core/Requests/Enums/ApiRequestFailureReason.cs` holds six members. The numeric values are
+`Fluxy.Core/Requests/Enums/ApiRequestFailureReason.cs` holds thirteen append-only members: the
+original six (`0..5`: `unknown_id`, `geo_ip_violation`, `auth_failed`, `too_many_connections`,
+`subscription_expired`, `user_blocked`) stay untouched, and the public-API guard's new reasons
+append at the end: `RateLimited = 6` (`rate_limited`), `Blacklisted = 7` (`blacklisted`),
+`UserAgentRequired = 8` (`user_agent_required`), `IpRestricted = 9` (`ip_restricted`),
+`UserAgentRestricted = 10` (`user_agent_restricted`), `CountryRestricted = 11`
+(`country_restricted`) and `IspRestricted = 12` (`isp_restricted`). The numeric values are
 **schema and append-only**: they are already written into rows as a `smallint`, so a member is
 added at the end and never renumbered. The wire name - the filter and the response spelling - is
 snake_case, parsed case-insensitively and whitespace-tolerantly:
@@ -60,13 +70,20 @@ snake_case, parsed case-insensitively and whitespace-tolerantly:
 | `TooManyConnections` | `too_many_connections` | 3 |
 | `SubscriptionExpired` | `subscription_expired` | 4 |
 | `UserBlocked` | `user_blocked` | 5 |
+| `RateLimited` | `rate_limited` | 6 |
+| `Blacklisted` | `blacklisted` | 7 |
+| `UserAgentRequired` | `user_agent_required` | 8 |
+| `IpRestricted` | `ip_restricted` | 9 |
+| `UserAgentRestricted` | `user_agent_restricted` | 10 |
+| `CountryRestricted` | `country_restricted` | 11 |
+| `IspRestricted` | `isp_restricted` | 12 |
 
 `Fluxy.Core/Requests/Utils/ApiRequestFailureReasons.cs` is the single table between the two
 spellings (`TryParseWire`, `WireName`, `All`, and the `UnknownReasonHint` built from `All` rather
 than written out). The reason table lives in Core, not in the transport, because the unit test
-project references Core and Application only. **These six names and values are the fixed vocabulary
-the future public-API writer consumes rather than re-decides**: introducing a capture path must not
-rename `geo_ip_violation` or renumber `user_blocked`.
+project references Core and Application only. **These thirteen names and values are the fixed
+vocabulary the guard recorder consumes rather than re-decides**: the capture path must not rename
+`geo_ip_violation` or renumber `user_blocked`.
 
 ### The permission
 
@@ -80,8 +97,8 @@ carries the area-wide `AdminPolicy`.
 restated rather than assumed. Reading the log is `viewApiRequestFailures`; wiping it destroys the
 same evidence, so it carries the same grant plus a fresh antiforgery pair rather than inventing an
 `editApiRequestFailures` nobody asked to reason about. There is no write permission for this log at
-all: a row is written by the public API's future capture path, never by an operator, and the only
-write this surface performs is the total erase.
+all: a row is written by the public-API guard's recorder, never by an operator, and the only write
+this admin surface performs is the total erase.
 
 **No permission backfill migration.** The catalog is code, and `DefaultUserSeeder` reconciles the
 base groups against it on every boot (`ReconcilePermissionsAsync`), so an installation that
@@ -90,27 +107,29 @@ restarts receives the new bit without a migration. The frontend's own mirror in
 is updated in the same change, because a permission the server knows and the form cannot offer is a
 grant nobody can see.
 
-### The write-path fence
+### Capture path and the admin-route fence
 
-**This capability contains no production write, and that absence is the fence.** A `POST`, a
+**The admin resource has no write route for a row, and that absence is the fence.** A `POST`, a
 `PUT` or a `PATCH` on this resource would be a route with no rule behind it, so those routes are not
 declared at all - and each of them answers `405 method_not_allowed` through the shared status-page
-envelope, proven at the wire by an integration test.
+envelope, proven at the wire by an integration test. The capture is owned by the shared public-API
+guard instead.
 
-- `ApiRequestFailureEntity.ToModel`/`FromModel` exist and are **reserved for the future capture
-  path**; their remarks say so and nothing calls them today (the `ConnectionLogEntity`
-  treatment). They stay beside each other because a mapping written later would be a second
-  opinion about what the columns mean.
-- `IApiRequestFailureRepository.AddRangeAsync` is the one insert intent, and its **only production
-  caller is the Development seeder** (the integration suite's `TestDataSeeder` plants through the
-  same contract). The application layer may not reach an internal persistence type, so the seeder
-  stages through this contract and commits through `IUnitOfWork`.
-- `IApiRequestFailureService` has no `Record`/`Save` method: adding one would be an invitation to
-  build the endpoint the fence exists to prevent.
-
-The future public-API writer consumes the fixed wire names, the append-only reason values and the
-column widths recorded above; it does not re-decide them, and it arrives with its own rules about
-which request was refused.
+- `IApiRequestFailureRecorder` (Core/Requests/Interfaces) is the production capture contract:
+  `ApiRequestFailureRecorder` (Application/Requests/Services) resolves the GeoIP snapshot for the
+  client address, truncates the free-text columns to `ApiRequestFailureListLimits`, stages one row
+  through `IApiRequestFailureRepository.AddAsync`, and commits through `IUnitOfWork`. It is
+  best-effort: a GeoIP, insert or save failure is logged and metered and never changes an intended
+  neutral `404` into a `500`.
+- `IApiRequestFailureRepository.AddAsync` is the production single-row staged insert; its caller
+  is the recorder. `AddRangeAsync` remains the Development seeder's batch insert (the integration
+  suite's `TestDataSeeder` plants through the same contract), and both commit through
+  `IUnitOfWork`.
+- `IApiRequestFailureService` has no `Record`/`Save` method: capture goes through the separate
+  recorder contract, so the admin surface stays read-and-wipe only.
+- `ApiRequestFailureEntity.ToModel`/`FromModel` stay beside each other as the reserved
+  model/entity mapping; the production recorder writes the same `NewApiRequestFailure` column
+  shape through the repository rather than duplicating it.
 
 ### Reading it — `admin/api-request-failures`
 
@@ -177,7 +196,8 @@ the wipe is a `DELETE` on the collection that removes every row regardless of th
 ### The Development seeder
 
 `DevelopmentApiRequestFailureSeeder` fills an empty log with **twelve** trial rows - every one of
-the six reasons, three providers across three countries, and some rows with no subscription data and
+the original six reasons, three providers across three countries, and some rows with no subscription
+data and
 no content snapshot, because the reason select and the two content states have to be exercised.
 
 - **Development only.** It is gated on `IHostEnvironment.IsDevelopment()`; the Testing host the
@@ -202,7 +222,7 @@ from the one menu item appended after the three blacklist entries in the «Чё�
 treatment: the page, the API and the menu entry name one resource the same way.
 
 Five columns in this order: subscription, content (stored name with its muted opaque identifier),
-reason (a tag labelled from the six wire values), network (the shared `ConnectionNetworkCell`,
+reason (a tag labelled from the thirteen wire values), network (the shared `ConnectionNetworkCell`,
 whose click-to-filter writes `ip`/`country`/`isp` exactly as on the connection and user logs) and
 created date. `createdAt` and `reason` are sortable, default `createdAt desc`; the starting widths
 sum to 1190 (`features/api-request-failures/layout.ts`). The toolbar reads: auto-refresh toggle
@@ -221,8 +241,9 @@ Layering follows the usual split: `ApiRequestFailure` in `Fluxy.Core/Requests/Mo
 `ReadModels/`, `ApiRequestFailureReason` / `ApiRequestFailureSortField` /
 `ApiRequestFailureSortOrder` in `Enums/`, `ApiRequestFailureListLimits` /
 `ApiRequestFailureQuery` / `ApiRequestFailureQueryText` / `ApiRequestFailureReasons` in `Utils/`,
-`IApiRequestFailureService` / `IApiRequestFailureSeeder` in `Interfaces/`,
-`IApiRequestFailureRepository` in `Repositories/`; `ApiRequestFailureService` and
+`IApiRequestFailureService` / `IApiRequestFailureSeeder` / `IApiRequestFailureRecorder` in
+`Interfaces/`, `RecordApiRequestFailure` in `Commands/`, `IApiRequestFailureRepository` in
+`Repositories/`; `ApiRequestFailureService`, `ApiRequestFailureRecorder` and
 `DevelopmentApiRequestFailureSeeder` in `Fluxy.Application/Requests/Services/`; the entity,
 configuration and repository in `Fluxy.DataAccess`; the contracts in `Fluxy.API/Contracts/Requests/`;
 `ApiRequestFailuresController` in `Fluxy.API/Controllers/Admin/`; migration
@@ -235,7 +256,7 @@ constants, and every query refusal: page/pageSize/search bounds, an unknown reas
 oversized `ip`/`isp`, an unknown `country`, an unparseable date bound, the inverted range as a valid
 empty query, and the sort spellings) and **282** integration tests green (`ApiRequestFailureTests`
 pins the default newest-first order with its identifier tie-break, every broken parameter refused
-under its own name, all six wire names accepted in any case and composed with the other filters, the
+under its own name, all thirteen wire names accepted in any case and composed with the other filters, the
 exact case-preserved `isp` filter, the inclusive date range with each side optional, the search over
 the three free-text columns, the row contract's stored snapshot and wire reason, the null content
 group, the clear with its CSRF refusal, its filter-ignoring behaviour and its empty-table answer,
