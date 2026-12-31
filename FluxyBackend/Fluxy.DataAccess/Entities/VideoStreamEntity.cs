@@ -36,6 +36,9 @@ namespace Fluxy.DataAccess.Entities
         /// <summary>Whether the stream is broadcasting right now.</summary>
         public VideoStreamStatus Status { get; set; }
 
+        /// <summary>Persisted process identifier while a managed generated process lives, or null.</summary>
+        public int? ProcessPid { get; set; }
+
         /// <summary>The kind of stream, which decides which of the payload rows is used.</summary>
         public VideoStreamType Type { get; set; }
 
@@ -155,6 +158,7 @@ namespace Fluxy.DataAccess.Entities
             Id = Id,
             Name = Name,
             Status = Status,
+            ProcessPid = ProcessPid,
             Type = Type,
             CategoryId = CategoryId,
             CategoryName = categoryName ?? Category?.Name ?? string.Empty,

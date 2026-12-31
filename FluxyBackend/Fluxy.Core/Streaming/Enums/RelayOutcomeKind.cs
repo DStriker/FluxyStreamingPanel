@@ -15,6 +15,9 @@ namespace Fluxy.Core.Streaming.Enums
         Stream = 2,
 
         /// <summary>A valid range the source cannot satisfy, answered as 416.</summary>
-        RangeNotSatisfiable = 3
+        RangeNotSatisfiable = 3,
+
+        /// <summary>The internal relative 302 to a sessionized HLS URL.</summary>
+        SessionRedirect = 4
     }
 }

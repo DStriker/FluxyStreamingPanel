@@ -215,13 +215,213 @@ namespace Fluxy.UnitTests.Streams
             Assert.Single(streams.Added);
         }
 
+        [Fact]
+        public async Task AnOverwriteWhoseRunningProcessCannotBeStoppedIsRefusedWithoutMutation()
+        {
+            var streams = new FakeStreams();
+            var id = Guid.NewGuid();
+            streams.Existing.Add(new VideoStreamImportRow
+            {
+                Id = id,
+                Name = "First",
+                Type = VideoStreamType.Permanent,
+                Status = VideoStreamStatus.Running
+            });
+            var processes = new FakeProcesses { TeardownResult = false };
+            processes.Runtime.Add(id);
+            var service = NewService(streams, new FakeServers(), processes);
+
+            var outcome = await service.ImportAsync(
+                Import(overwriteExistingSettings: true),
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(VideoStreamImportStatus.ProcessUnavailable, outcome.Status);
+            Assert.Empty(streams.Updated);
+            Assert.Empty(streams.Added);
+            Assert.Contains(id, processes.Teardowns);
+            Assert.Empty(processes.Starts);
+            Assert.Contains(id, processes.Runtime);
+        }
+
+        [Fact]
+        public async Task ALaterTeardownFailureRestoresEarlierRowsAlreadyTornDown()
+        {
+            var streams = new FakeStreams();
+            var first = Guid.NewGuid();
+            var second = Guid.NewGuid();
+            streams.Existing.Add(new VideoStreamImportRow
+            {
+                Id = first,
+                Name = "First",
+                Type = VideoStreamType.Permanent,
+                Status = VideoStreamStatus.Running
+            });
+            streams.Existing.Add(new VideoStreamImportRow
+            {
+                Id = second,
+                Name = "Second",
+                Type = VideoStreamType.Permanent,
+                Status = VideoStreamStatus.Running
+            });
+            var processes = new FakeProcesses();
+            processes.Runtime.Add(first);
+            processes.Runtime.Add(second);
+            processes.FailingTeardowns.Add(second);
+            var service = NewService(streams, new FakeServers(), processes);
+
+            var outcome = await service.ImportAsync(
+                Import(overwriteExistingSettings: true),
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(VideoStreamImportStatus.ProcessUnavailable, outcome.Status);
+            Assert.Empty(streams.Updated);
+            Assert.Contains(first, processes.Starts);
+            Assert.DoesNotContain(second, processes.Starts);
+            Assert.Contains(first, processes.Runtime);
+            Assert.Contains(second, processes.Runtime);
+        }
+
+        [Fact]
+        public async Task ALaterTeardownExceptionRestoresEarlierRowsAndRethrows()
+        {
+            var streams = new FakeStreams();
+            var first = Guid.NewGuid();
+            var second = Guid.NewGuid();
+            streams.Existing.Add(new VideoStreamImportRow
+            {
+                Id = first,
+                Name = "First",
+                Type = VideoStreamType.Permanent,
+                Status = VideoStreamStatus.Running
+            });
+            streams.Existing.Add(new VideoStreamImportRow
+            {
+                Id = second,
+                Name = "Second",
+                Type = VideoStreamType.Permanent,
+                Status = VideoStreamStatus.Running
+            });
+            var processes = new FakeProcesses
+            {
+                TeardownError = id => id == second
+                    ? new InvalidOperationException("injected teardown failure")
+                    : null
+            };
+            processes.Runtime.Add(first);
+            processes.Runtime.Add(second);
+            var service = NewService(streams, new FakeServers(), processes);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.ImportAsync(
+                Import(overwriteExistingSettings: true),
+                TestContext.Current.CancellationToken));
+
+            Assert.Contains(first, processes.Starts);
+            Assert.DoesNotContain(second, processes.Starts);
+            Assert.Contains(first, processes.Runtime);
+            Assert.Empty(streams.Updated);
+        }
+
+        [Fact]
+        public async Task AFailedOverwriteSaveRestoresTheTornDownRunningProcess()
+        {
+            var streams = new FakeStreams();
+            var id = Guid.NewGuid();
+            streams.Existing.Add(new VideoStreamImportRow
+            {
+                Id = id,
+                Name = "First",
+                Type = VideoStreamType.Permanent,
+                Status = VideoStreamStatus.Running
+            });
+            var processes = new FakeProcesses();
+            processes.Runtime.Add(id);
+            var unitOfWork = new FakeUnitOfWork
+            {
+                SaveFailure = new Fluxy.Core.Persistence.Exceptions.UniqueViolationException(
+                    Fluxy.Application.Streams.Utils.VideoStreamRules.NameIndexName,
+                    null)
+            };
+            var service = NewService(streams, new FakeServers(), processes, unitOfWork);
+
+            var outcome = await service.ImportAsync(
+                Import(overwriteExistingSettings: true),
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(VideoStreamImportStatus.Conflict, outcome.Status);
+            Assert.Contains(id, processes.Starts);
+        }
+
         private static VideoStreamImportService NewService(
             FakeStreams streams,
-            FakeServers servers) => new(
+            FakeServers servers,
+            FakeProcesses? processes = null,
+            IUnitOfWork? unitOfWork = null) => new(
                 streams,
                 new FakeBouquets(),
                 servers,
-                new FakeUnitOfWork());
+                processes ?? new FakeProcesses(),
+                unitOfWork ?? new FakeUnitOfWork());
+
+        /// <summary>The process supervisor: configured per test for teardown/restore rules.</summary>
+        private sealed class FakeProcesses : Fluxy.Core.Streaming.Interfaces.IStreamProcessSupervisor
+        {
+            public HashSet<Guid> Runtime { get; } = [];
+
+            public List<Guid> Teardowns { get; } = [];
+
+            public List<Guid> Starts { get; } = [];
+
+            public HashSet<Guid> FailingTeardowns { get; } = [];
+
+            public Func<Guid, Exception?>? TeardownError { get; set; }
+
+            public bool TeardownResult { get; set; } = true;
+
+            public Task<Fluxy.Core.Streams.Enums.VideoStreamOutcome> StartAsync(
+                Guid streamId,
+                CancellationToken cancellationToken = default)
+            {
+                Starts.Add(streamId);
+                Runtime.Add(streamId);
+                return Task.FromResult(new Fluxy.Core.Streams.Enums.VideoStreamOutcome
+                {
+                    Action = Fluxy.Core.Streams.Enums.VideoStreamAction.Started,
+                    StreamId = streamId
+                });
+            }
+
+            public Task<Fluxy.Core.Streams.Enums.VideoStreamOutcome> StopAsync(
+                Guid streamId,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<Fluxy.Core.Streams.Enums.VideoStreamOutcome> RestartAsync(
+                Guid streamId,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public bool HasLiveProcess(Guid streamId) => Runtime.Contains(streamId);
+
+            public bool HasRuntime(Guid streamId) => Runtime.Contains(streamId);
+
+            public Task<bool> TeardownAsync(Guid streamId, CancellationToken cancellationToken = default)
+            {
+                Teardowns.Add(streamId);
+
+                if (TeardownError?.Invoke(streamId) is { } error)
+                {
+                    throw error;
+                }
+
+                if (TeardownResult && !FailingTeardowns.Contains(streamId))
+                {
+                    Runtime.Remove(streamId);
+                    return Task.FromResult(true);
+                }
+
+                return Task.FromResult(false);
+            }
+        }
 
         private static NewVideoStreamImport Import(
             VideoStreamType type = VideoStreamType.Permanent,
@@ -329,6 +529,32 @@ namespace Fluxy.UnitTests.Streams
             public Task<VideoStreamStatus?> SetStatusAsync(
                 Guid id,
                 VideoStreamStatus status,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<VideoStreamStatus?> SetRunningWithProcessAsync(
+                Guid id,
+                int? pid,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<VideoStreamStatus?> SetStoppedAsync(
+                Guid id,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<bool> SetProcessPidAsync(
+                Guid id,
+                int? pid,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<bool> ClearActiveSourceAsync(
+                Guid id,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<IReadOnlyList<VideoStreamProcessState>> ReadProcessStatesAsync(
                 CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
 
@@ -501,8 +727,18 @@ namespace Fluxy.UnitTests.Streams
         /// <summary>The unit of work, committing without a failure.</summary>
         private sealed class FakeUnitOfWork : IUnitOfWork
         {
+            public Exception? SaveFailure { get; set; }
+
             public Task SaveChangesAsync(CancellationToken cancellationToken = default)
-                => Task.CompletedTask;
+            {
+                if (SaveFailure is { } failure)
+                {
+                    SaveFailure = null;
+                    throw failure;
+                }
+
+                return Task.CompletedTask;
+            }
 
             public Task<T> ExecuteInTransactionAsync<T>(
                 Func<CancellationToken, Task<T>> work,

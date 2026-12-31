@@ -108,6 +108,15 @@ Two traps that produce false failures:
 
 ### Still true from before
 
+- **FFmpeg 9.1 is a host dependency of P3b** (`Streaming:FfmpegPath`, default `ffmpeg`, exact
+  version `9.1` checked by `<path> -version`; never downloaded, bundled or installed by the app).
+  `Streaming:OutputRoot` (default `streaming`, resolved absolute against the API content root like
+  `Backups:Directory`) holds generated HLS packages, the `.tmp/transcodes` run directories and
+  managed `transcodes/{vod|episodes}/{id}` outputs; it is disposable. Exactly one P3b migration,
+  `AddVideoStreamProcessPid`, adds nullable `video_streams.process_pid` (`Down` drops it); no
+  transcode job table, connection-log column or permission migration is added. Without FFmpeg the
+  APIs start normally and generated starts/restarts/transcodes refuse with clear 503 responses. See
+  [stream-relay-permanent.md](stream-relay-permanent.md).
 - **Database backups ride the container's own client binaries.** Archives live in
   `Fluxy.API/backups/` (gitignored, with a committed `.gitkeep` so the folder exists) and are
   produced by `docker exec <container> pg_dump … -Fc`, which is why `docker.exe` and a running

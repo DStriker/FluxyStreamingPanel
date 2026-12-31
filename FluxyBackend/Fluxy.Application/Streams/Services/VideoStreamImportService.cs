@@ -6,6 +6,7 @@ using Fluxy.Core.Persistence.Interfaces;
 using Fluxy.Core.Persistence.Utils;
 using Fluxy.Core.Servers.ReadModels;
 using Fluxy.Core.Servers.Repositories;
+using Fluxy.Core.Streaming.Interfaces;
 using Fluxy.Core.Streams.Commands;
 using Fluxy.Core.Streams.Enums;
 using Fluxy.Core.Streams.Interfaces;
@@ -13,6 +14,7 @@ using Fluxy.Core.Streams.Outcomes;
 using Fluxy.Core.Streams.Repositories;
 using Fluxy.Core.Streams.Rows;
 using Fluxy.Core.Streams.Utils;
+using Microsoft.Extensions.Logging;
 
 namespace Fluxy.Application.Streams.Services
 {
@@ -42,7 +44,9 @@ namespace Fluxy.Application.Streams.Services
         private readonly IVideoStreamRepository _streams;
         private readonly IBouquetRepository _bouquets;
         private readonly IServerRepository _servers;
+        private readonly IStreamProcessSupervisor _processes;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ILogger<VideoStreamImportService>? _logger;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="VideoStreamImportService"/> class.
@@ -57,17 +61,23 @@ namespace Fluxy.Application.Streams.Services
         /// flag the permanence rule turns on, and reads the same flag for a stored binding an
         /// overwrite would keep.
         /// </param>
+        /// <param name="processes">Supervisor torn down before overwriting a live stream.</param>
         /// <param name="unitOfWork">Commits the batch one operation stages.</param>
+        /// <param name="logger">Optional logger for safe compensation-failure markers.</param>
         public VideoStreamImportService(
             IVideoStreamRepository streams,
             IBouquetRepository bouquets,
             IServerRepository servers,
-            IUnitOfWork unitOfWork)
+            IStreamProcessSupervisor processes,
+            IUnitOfWork unitOfWork,
+            ILogger<VideoStreamImportService>? logger = null)
         {
             _streams = streams;
             _bouquets = bouquets;
             _servers = servers;
+            _processes = processes;
             _unitOfWork = unitOfWork;
+            _logger = logger;
         }
 
         /// <inheritdoc />
@@ -255,6 +265,8 @@ namespace Fluxy.Application.Streams.Services
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var writes = new List<VideoStreamWrite>();
             var updates = new List<VideoStreamBatchUpdate>();
+            var teardownIds = new List<Guid>();
+            var restoreIds = new List<Guid>();
             var skipped = 0;
             var updated = 0;
 
@@ -318,6 +330,32 @@ namespace Fluxy.Application.Streams.Services
                         continue;
                     }
 
+                    if (input.OverwriteExistingSettings && _processes.HasRuntime(row.Id))
+                    {
+                        if (!teardownIds.Contains(row.Id))
+                        {
+                            teardownIds.Add(row.Id);
+                        }
+                    }
+                    else if (row.Type != input.Type
+                        && (IsGeneratedStream(row.Type)
+                            || IsGeneratedStream(input.Type)
+                            || _processes.HasRuntime(row.Id)))
+                    {
+                        if (!teardownIds.Contains(row.Id))
+                        {
+                            teardownIds.Add(row.Id);
+                        }
+                    }
+
+                    if (teardownIds.Contains(row.Id)
+                        && row.Status is VideoStreamStatus.Running
+                        && IsGeneratedStream(row.Type)
+                        && !restoreIds.Contains(row.Id))
+                    {
+                        restoreIds.Add(row.Id);
+                    }
+
                     updates.Add(new VideoStreamBatchUpdate
                     {
                         Id = row.Id,
@@ -344,27 +382,6 @@ namespace Fluxy.Application.Streams.Services
 
             var total = playlist.Entries.Count + playlist.Problems.Count;
 
-            if (writes.Count > 0)
-            {
-                var created = await _streams.AddRangeAsync(writes, cancellationToken);
-
-                // The bouquets the import named go on the rows it created, and only on those:
-                // a skipped or updated entry is a stream that already existed, and an import
-                // is not an edit of somebody else's packaging. Staged in the same unit of work
-                // as the rows themselves, so a batch and its memberships commit together.
-                await BouquetMembership.StageManyAsync(
-                    _bouquets,
-                    ContentType.VideoStream,
-                    created,
-                    input.BouquetIds,
-                    cancellationToken);
-            }
-
-            if (updates.Count > 0)
-            {
-                await _streams.UpdateRangeAsync(updates, cancellationToken);
-            }
-
             if (writes.Count == 0 && updates.Count == 0)
             {
                 return new VideoStreamImportOutcome
@@ -379,26 +396,101 @@ namespace Fluxy.Application.Streams.Services
                 };
             }
 
-            if (await _unitOfWork.TrySaveAsync(cancellationToken) is { } failure)
+            var restoreOnFailure = new List<Guid>();
+
+            foreach (var streamId in teardownIds)
             {
-                // Only the name index is a fact this service can explain. A violation of
-                // either position index is a bug in the list writer and is rethrown, so it
-                // cannot wear the answer about a taken name.
-                if (!failure.IsConstraint(VideoStreamRules.NameIndexName))
+                bool confirmed;
+
+                try
                 {
-                    throw failure;
+                    confirmed = await _processes.TeardownAsync(streamId, cancellationToken);
+                }
+                catch (Exception)
+                {
+                    await TryRestoreRuntimeAsync(restoreOnFailure);
+                    throw;
                 }
 
-                return new VideoStreamImportOutcome
+                if (!confirmed)
                 {
-                    Status = VideoStreamImportStatus.Conflict,
-                    Total = total,
-                    Imported = 0,
-                    Updated = 0,
-                    Skipped = skipped,
-                    Failed = failed,
-                    Problems = Order(problems)
-                };
+                    await TryRestoreRuntimeAsync(restoreOnFailure);
+                    return new VideoStreamImportOutcome
+                    {
+                        Status = VideoStreamImportStatus.ProcessUnavailable,
+                        Total = total,
+                        Imported = 0,
+                        Updated = 0,
+                        Skipped = skipped,
+                        Failed = failed,
+                        Problems = Order(problems)
+                    };
+                }
+
+                if (restoreIds.Contains(streamId))
+                {
+                    restoreOnFailure.Add(streamId);
+                }
+            }
+
+            try
+            {
+                if (writes.Count > 0)
+                {
+                    var created = await _streams.AddRangeAsync(writes, cancellationToken);
+
+                    // The bouquets the import named go on the rows it created, and only on those:
+                    // a skipped or updated entry is a stream that already existed, and an import
+                    // is not an edit of somebody else's packaging. Staged in the same unit of work
+                    // as the rows themselves, so a batch and its memberships commit together.
+                    await BouquetMembership.StageManyAsync(
+                        _bouquets,
+                        ContentType.VideoStream,
+                        created,
+                        input.BouquetIds,
+                        cancellationToken);
+                }
+
+                if (updates.Count > 0)
+                {
+                    await _streams.UpdateRangeAsync(updates, cancellationToken);
+                }
+
+                if (await _unitOfWork.TrySaveAsync(cancellationToken) is { } failure)
+                {
+                    if (restoreOnFailure.Count > 0)
+                    {
+                        await TryRestoreRuntimeAsync(restoreOnFailure);
+                    }
+
+                    // Only the name index is a fact this service can explain. A violation of
+                    // either position index is a bug in the list writer and is rethrown, so it
+                    // cannot wear the answer about a taken name.
+                    if (!failure.IsConstraint(VideoStreamRules.NameIndexName))
+                    {
+                        throw failure;
+                    }
+
+                    return new VideoStreamImportOutcome
+                    {
+                        Status = VideoStreamImportStatus.Conflict,
+                        Total = total,
+                        Imported = 0,
+                        Updated = 0,
+                        Skipped = skipped,
+                        Failed = failed,
+                        Problems = Order(problems)
+                    };
+                }
+            }
+            catch (Exception)
+            {
+                if (restoreOnFailure.Count > 0)
+                {
+                    await TryRestoreRuntimeAsync(restoreOnFailure);
+                }
+
+                throw;
             }
 
             return new VideoStreamImportOutcome
@@ -411,6 +503,32 @@ namespace Fluxy.Application.Streams.Services
                 Failed = failed,
                 Problems = Order(problems)
             };
+        }
+
+        private async Task TryRestoreRuntimeAsync(IReadOnlyList<Guid> restoreIds)
+        {
+            foreach (var streamId in restoreIds)
+            {
+                try
+                {
+                    var outcome = await _processes.StartAsync(streamId, CancellationToken.None);
+
+                    if (outcome.Action is VideoStreamAction.ProcessUnavailable)
+                    {
+                        _logger?.LogWarning(
+                            "Restoring stream {StreamId} after a failed mutation returned {Action}.",
+                            streamId,
+                            outcome.Action);
+                    }
+                }
+                catch (Exception exception)
+                {
+                    _logger?.LogWarning(
+                        "Restoring stream {StreamId} after a failed mutation failed ({ErrorType}).",
+                        streamId,
+                        exception.GetType().Name);
+                }
+            }
         }
 
         /// <summary>Builds the row one surviving group of settings and one entry produce.</summary>
@@ -470,6 +588,12 @@ namespace Fluxy.Application.Streams.Services
                     [field] = sentences
                 }
             };
+
+        private static bool IsGeneratedStream(VideoStreamType type)
+            => type is VideoStreamType.Permanent
+                or VideoStreamType.OnlineSeries
+                or VideoStreamType.VodPlaylist
+                or VideoStreamType.FilePlaylist;
 
         /// <summary>Puts the report in the order the operator will find the lines in the file.</summary>
         private static IReadOnlyList<VideoStreamImportProblem> Order(

@@ -357,6 +357,45 @@ namespace Fluxy.DataAccess.Repositories
             return true;
         }
 
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<Episode>> GetActiveForSeriesAsync(
+            Guid seriesId,
+            CancellationToken cancellationToken = default)
+            => await _context.Episodes
+                .AsNoTracking()
+                .Where(entry => entry.SeriesId == seriesId && entry.Status == EpisodeStatus.Active)
+                .OrderBy(entry => entry.SeasonNumber)
+                .ThenBy(entry => entry.EpisodeNumber)
+                .ThenBy(entry => entry.Id)
+                .Select(entry => entry.ToModel())
+                .ToListAsync(cancellationToken);
+
+        /// <inheritdoc />
+        public async Task<bool> SwitchPlaybackIfUnchangedAsync(
+            Guid seriesId,
+            Guid episodeId,
+            string expectedSource,
+            Guid? expectedProfileId,
+            string newSource,
+            CancellationToken cancellationToken = default)
+        {
+            var affected = await _context.Episodes
+                .Where(episode =>
+                    episode.Id == episodeId
+                    && episode.SeriesId == seriesId
+                    && episode.Source == expectedSource
+                    && _context.Series.Any(series =>
+                        series.Id == seriesId
+                        && series.TranscodingProfileId == expectedProfileId))
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(episode => episode.Source, newSource)
+                        .SetProperty(episode => episode.Type, EpisodeType.Relay),
+                    cancellationToken);
+
+            return affected == 1;
+        }
+
         /// <summary>Builds one tracked row from the values a write resolved.</summary>
         private static EpisodeEntity BuildEntity(EpisodeWrite episode) => new()
         {

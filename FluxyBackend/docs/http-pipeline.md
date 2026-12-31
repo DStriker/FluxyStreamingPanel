@@ -133,6 +133,24 @@ On a loopback client the address is `::1`, so the Redis keys are `fluxy:throttle
 
 Limits are configured under `RateLimit` (`RegisterLimit` 1 per `RegisterWindow` 15 min, `ConfirmLimit` 10 per `ConfirmWindow` 15 min) and validated at startup with `ValidateOnStart()`.
 
+## Streaming hosted services and options (P3b)
+
+`StreamingOptions` is bound from the `Streaming` configuration section; `Program.cs` resolves
+`Streaming:OutputRoot` absolute against the content root (like `Backups:Directory`) and registers
+the singleton instance. `AddApplicationServices` registers the local-first
+`IStreamProcessRunner` (`LocalStreamProcessRunner`), `StreamOutputStore`, `IActiveRelayRegistry`,
+`IHlsSessionRegistry`, the no-op `IArchiveRecordingHook`, the singleton
+`StreamProcessSupervisor`/`IStreamProcessSupervisor`, `HlsSessionSweeper`,
+`TranscodeJobCoordinator`, `TranscodeJobExecutor`, `ITranscodeSourceAcquirer` and the named
+`TranscodeSource` `HttpClient` (manual redirects, no cookies, no decompression). `Program.cs`
+registers `StreamProcessSupervisor`, `HlsSessionSweeper` and `TranscodeJobCoordinator` as hosted
+services over the same singleton instances, so startup reconciliation, HLS idle sweeping and
+transcode stale-temp cleanup/shutdown run in the host lifetime. `StreamRelayController` gains the
+guarded `/live/{access}/{streamId}/hls/{segment}` GET action; no new proxy prefix is added (the
+existing `/live` Vite proxy covers it). FFmpeg 9.1 remains a host executable configured by
+`Streaming:FfmpegPath` — never downloaded, installed or bundled; see
+[stream-relay-permanent.md](stream-relay-permanent.md).
+
 ## Known limits of the current throttling
 
 Deliberate, but written down so nobody re-derives them:

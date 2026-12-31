@@ -8,6 +8,7 @@ using Fluxy.Core.GeoIp.Interfaces;
 using Fluxy.Core.Persistence.Interfaces;
 using Fluxy.Core.Security.Interfaces;
 using Fluxy.Core.Servers.Interfaces;
+using Fluxy.Core.Streaming.Interfaces;
 using Fluxy.Core.Users.Enums;
 using Fluxy.Core.Users.Interfaces;
 using Fluxy.IntegrationTests.Infrastructure.Fakes;
@@ -38,6 +39,7 @@ namespace Fluxy.IntegrationTests.Infrastructure
         private readonly FakeTimeProvider _clock;
         private readonly FakeDatabaseBackupTool _backupTool;
         private readonly string _backupDirectory;
+        private readonly string _streamingOutputDirectory;
         private readonly IReadOnlyDictionary<string, string?> _extraSettings;
         private readonly bool _keepLocalMainProbe;
         private int _localReadings;
@@ -54,7 +56,8 @@ namespace Fluxy.IntegrationTests.Infrastructure
             IReadOnlyDictionary<string, string?>? extraSettings = null,
             FakeDatabaseBackupTool? backupTool = null,
             string? backupDirectory = null,
-            bool keepLocalMainProbe = false)
+            bool keepLocalMainProbe = false,
+            string? streamingOutputDirectory = null)
         {
             _postgresConnectionString = postgresConnectionString;
             _redisConnectionString = redisConnectionString;
@@ -65,6 +68,7 @@ namespace Fluxy.IntegrationTests.Infrastructure
             _clock = clock;
             _backupTool = backupTool ?? new FakeDatabaseBackupTool();
             _backupDirectory = backupDirectory ?? NewBackupDirectory();
+            _streamingOutputDirectory = streamingOutputDirectory ?? NewStreamingDirectory();
             _extraSettings = extraSettings ?? new Dictionary<string, string?>();
             _keepLocalMainProbe = keepLocalMainProbe;
 
@@ -176,6 +180,11 @@ namespace Fluxy.IntegrationTests.Infrastructure
                 // observes which URLs were requested.
                 services.RemoveAll<IEpgSourceFetcher>();
                 services.AddSingleton<IEpgSourceFetcher>(EpgFetcher);
+
+                // The production runner is the local ffmpeg process runner; integration tests
+                // replace it with a fake and never probe or launch a real binary.
+                services.RemoveAll<IStreamProcessRunner>();
+                services.AddSingleton<IStreamProcessRunner>(StreamRunner);
             });
         }
 
@@ -256,6 +265,7 @@ namespace Fluxy.IntegrationTests.Infrastructure
                 ["Backups:ContainerName"] = "postgres",
                 ["Backups:Directory"] = _backupDirectory,
                 ["Backups:TickSeconds"] = "60",
+                ["Streaming:OutputRoot"] = _streamingOutputDirectory,
                 ["Logging:LogLevel:Default"] = "Warning",
                 ["Logging:LogLevel:Microsoft.AspNetCore"] = "Warning"
             };
@@ -279,6 +289,12 @@ namespace Fluxy.IntegrationTests.Infrastructure
 
         /// <summary>The recording host-firewall fake every public-access test observes.</summary>
         public FakeFirewallBlocker FirewallBlocker { get; } = new();
+
+        /// <summary>The fake managed ffmpeg runner every streaming/transcode test observes.</summary>
+        public FakeStreamProcessRunner StreamRunner { get; } = new();
+
+        /// <summary>The resolved streaming output root the host writes under.</summary>
+        public string StreamingOutputDirectory => _streamingOutputDirectory;
 
         /// <summary>
         /// One deterministic reading of "this process", for a factory built with
@@ -315,6 +331,18 @@ namespace Fluxy.IntegrationTests.Infrastructure
             var path = Path.Combine(
                 Path.GetTempPath(),
                 "fluxy-backups-tests-" + Guid.NewGuid().ToString("N"));
+
+            Directory.CreateDirectory(path);
+
+            return path;
+        }
+
+        /// <summary>A fresh streaming output root under the temp path.</summary>
+        private static string NewStreamingDirectory()
+        {
+            var path = Path.Combine(
+                Path.GetTempPath(),
+                "fluxy-streaming-tests-" + Guid.NewGuid().ToString("N"));
 
             Directory.CreateDirectory(path);
 

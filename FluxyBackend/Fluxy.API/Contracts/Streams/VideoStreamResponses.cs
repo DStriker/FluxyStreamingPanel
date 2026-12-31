@@ -38,6 +38,9 @@ namespace Fluxy.API.Contracts.Streams
         /// <summary>Code reported once a stream has been started again.</summary>
         public const string RestartedCode = "video_stream_restarted";
 
+        /// <summary>Code reported when the stream process is unavailable on this server.</summary>
+        public const string ProcessUnavailableCode = "video_stream_process_unavailable";
+
         /// <summary>Code reported when a bulk type change cleared a stream's delay.</summary>
         public const string DelayClearedWarningCode = "video_stream_delay_cleared";
 
@@ -97,6 +100,12 @@ namespace Fluxy.API.Contracts.Streams
                     (StatusCodes.Status400BadRequest,
                         "validation_failed",
                         "Some of the values you entered are not valid."),
+
+                VideoStreamAction.ProcessUnavailable =>
+                    (StatusCodes.Status503ServiceUnavailable,
+                        ProcessUnavailableCode,
+                        "The stream process is unavailable on this server, so the request " +
+                        "could not be completed."),
 
                 // Unreachable: the service reports nothing outside this enum. Thrown rather
                 // than answered as a 200, because a code a client has never seen with a

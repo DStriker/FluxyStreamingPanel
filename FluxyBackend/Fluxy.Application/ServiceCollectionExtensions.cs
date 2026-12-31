@@ -76,6 +76,10 @@ namespace Fluxy.Application
             this IServiceCollection services,
             IConfiguration? configuration = null)
         {
+            // Deployment options of the local ffmpeg foundation. Program replaces this instance
+            // with the resolved one whose OutputRoot is absolute against the API content root.
+            services.AddSingleton(_ => new Fluxy.Core.Streaming.Options.StreamingOptions());
+
             services.AddScoped<IUserSeeder, DefaultUserSeeder>();
             services.AddScoped<IRegistrationService, RegistrationService>();
             services.AddScoped<IAccessChecker, AccessChecker>();
@@ -327,6 +331,33 @@ namespace Fluxy.Application
             services.AddScoped<ISubscriptionConnectionResetService, SubscriptionConnectionResetService>();
             services.AddScoped<StreamRelaySources>();
             services.AddScoped<IStreamRelayService, StreamRelayService>();
+
+            // P3b local ffmpeg foundation: the production runner has no no-op substitute; tests
+            // replace IStreamProcessRunner with a fake. The supervisor, HLS registry, transcode
+            // coordinator and archive no-op hook are process-wide singletons; their hosted
+            // wrappers are registered by Program.
+            services.AddSingleton<IStreamProcessRunner, LocalStreamProcessRunner>();
+            services.AddSingleton<StreamOutputStore>();
+            services.AddSingleton<IArchiveRecordingHook, NullArchiveRecordingHook>();
+            services.AddSingleton<IHlsSessionRegistry, HlsSessionRegistry>();
+            services.AddSingleton<HlsSessionSweeper>();
+            services.AddSingleton<StreamProcessSupervisor>();
+            services.AddSingleton<IStreamProcessSupervisor>(
+                provider => provider.GetRequiredService<StreamProcessSupervisor>());
+            services.AddScoped<StreamProcessSpecBuilder>();
+            services.AddScoped<IGeneratedStreamService, GeneratedStreamService>();
+            services.AddSingleton<TranscodeJobCoordinator>();
+            services.AddSingleton<TranscodeJobExecutor>();
+            services.AddSingleton<ITranscodeSourceAcquirer, TranscodeSourceAcquirer>();
+            services.AddHttpClient(
+                    "TranscodeSource",
+                    client => client.Timeout = Timeout.InfiniteTimeSpan)
+                .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+                {
+                    AllowAutoRedirect = false,
+                    UseCookies = false,
+                    AutomaticDecompression = DecompressionMethods.None
+                });
             services.AddHttpClient(
                     RelayLimits.HttpClientName,
                     client => client.Timeout = Timeout.InfiniteTimeSpan)

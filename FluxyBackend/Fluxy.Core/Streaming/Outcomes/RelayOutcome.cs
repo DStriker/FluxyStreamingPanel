@@ -18,6 +18,9 @@ namespace Fluxy.Core.Streaming.Outcomes
         /// <summary>Absolute http/https destination for a redirect outcome.</summary>
         public string? Location { get; init; }
 
+        /// <summary>Connection row identifier carried by an HLS session redirect.</summary>
+        public Guid? SessionConnectionId { get; init; }
+
         /// <summary>Session owning the upstream/file bytes when streaming.</summary>
         public RelaySession? Session { get; init; }
 
@@ -27,6 +30,10 @@ namespace Fluxy.Core.Streaming.Outcomes
         /// <summary>A neutral refusal with one failure reason.</summary>
         public static RelayOutcome NotFound(ApiRequestFailureReason reason)
             => new() { Kind = RelayOutcomeKind.NotFound, FailureReason = reason };
+
+        /// <summary>A neutral refusal that records no failure row (HLS session/playlist misses).</summary>
+        public static RelayOutcome SilentNotFound()
+            => new() { Kind = RelayOutcomeKind.NotFound, FailureReason = null };
 
         /// <summary>A 302 to the validated absolute destination.</summary>
         public static RelayOutcome Redirect(string location)
@@ -39,5 +46,9 @@ namespace Fluxy.Core.Streaming.Outcomes
         /// <summary>A valid 416 with the validated <c>Content-Range</c>.</summary>
         public static RelayOutcome RangeNotSatisfiable(string contentRange)
             => new() { Kind = RelayOutcomeKind.RangeNotSatisfiable, ContentRange = contentRange };
+
+        /// <summary>The internal relative 302 to the sessionized HLS URL for a connection.</summary>
+        public static RelayOutcome SessionRedirect(Guid connectionId)
+            => new() { Kind = RelayOutcomeKind.SessionRedirect, SessionConnectionId = connectionId };
     }
 }

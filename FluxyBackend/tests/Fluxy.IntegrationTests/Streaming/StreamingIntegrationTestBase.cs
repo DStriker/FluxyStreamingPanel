@@ -1,8 +1,12 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Fluxy.Application.Streaming.Services;
 using Fluxy.Core.Content.Enums;
 using Fluxy.Core.Persistence.Interfaces;
+using Fluxy.Core.Streaming.Options;
+using Fluxy.Core.Streaming.Outcomes;
+using Fluxy.Core.Streams.Models;
 using Fluxy.Core.Series.Commands;
 using Fluxy.Core.Series.Enums;
 using Fluxy.Core.Series.Repositories;
@@ -43,7 +47,12 @@ namespace Fluxy.IntegrationTests.Streaming
             string name,
             VideoStreamType type,
             IReadOnlyList<string> sources,
-            VideoStreamStatus status = VideoStreamStatus.Running)
+            VideoStreamStatus status = VideoStreamStatus.Running,
+            IReadOnlyList<string>? files = null,
+            IReadOnlyList<Guid>? vodItems = null,
+            Guid? seriesId = null,
+            Guid? transcodingProfileId = null,
+            string? restreamUserAgent = null)
         {
             var ct = TestContext.Current.CancellationToken;
             var categoryId = await CreateCategoryAsync(
@@ -63,15 +72,75 @@ namespace Fluxy.IntegrationTests.Streaming
                     CategoryId = categoryId,
                     DelayMinutes = 0,
                     ArchiveDays = 0,
-                    VodItems = [],
+                    VodItems = vodItems ?? [],
                     Sources = sources,
-                    Files = []
+                    Files = files ?? [],
+                    SeriesId = seriesId,
+                    TranscodingProfileId = transcodingProfileId,
+                    RestreamUserAgent = restreamUserAgent
                 },
                 ct);
 
             await unitOfWork.SaveChangesAsync(ct);
 
             return id;
+        }
+
+        protected void EnableFakeFfmpeg()
+            => Fixture.Factory.StreamRunner.Availability = FfmpegAvailability.Ok("9.1");
+
+        protected void WriteFakeHlsPackage(Guid streamId, params byte[][] segments)
+        {
+            using var scope = Fixture.Factory.Services.CreateScope();
+            var store = scope.ServiceProvider.GetRequiredService<StreamOutputStore>();
+            var hls = store.HlsDirectory(streamId);
+            Directory.CreateDirectory(hls);
+            var playlist = new StringBuilder("#EXTM3U\n");
+            var number = 1;
+
+            foreach (var segment in segments)
+            {
+                File.WriteAllBytes(Path.Combine(hls, StreamOutputStore.SegmentName(number)), segment);
+                playlist.Append("#EXTINF:4.0,\n");
+                playlist.Append(StreamOutputStore.SegmentName(number)).Append('\n');
+                number++;
+            }
+
+            File.WriteAllText(store.PlaylistPath(streamId), playlist.ToString());
+        }
+
+        protected async Task<VideoStream?> ReadStreamAsync(Guid streamId)
+        {
+            await using var scope = Fixture.Factory.Services.CreateAsyncScope();
+            var streams = scope.ServiceProvider.GetRequiredService<IVideoStreamRepository>();
+            return await streams.GetAsync(streamId, TestContext.Current.CancellationToken);
+        }
+
+        protected static async Task WaitUntilAsync(
+            Func<Task<bool>> condition,
+            int timeoutMilliseconds = 5000)
+        {
+            var deadline = DateTimeOffset.UtcNow.AddMilliseconds(timeoutMilliseconds);
+
+            while (DateTimeOffset.UtcNow < deadline)
+            {
+                if (await condition())
+                {
+                    return;
+                }
+
+                await Task.Delay(20);
+            }
+
+            Assert.Fail("Condition was not reached in time.");
+        }
+
+        protected async Task<HttpResponseMessage> PostAdminJsonAsync(
+            string path,
+            object body)
+        {
+            var csrf = await GetCsrfTokenAsync();
+            return await PostJsonAsync(path, body, csrf);
         }
 
         protected async Task<Guid> CreateStreamingAudioAsync(
@@ -109,7 +178,8 @@ namespace Fluxy.IntegrationTests.Streaming
             string name,
             VodType type,
             string source,
-            VodStatus status = VodStatus.Active)
+            VodStatus status = VodStatus.Active,
+            Guid? transcodingProfileId = null)
         {
             var ct = TestContext.Current.CancellationToken;
             var categoryId = await CreateCategoryAsync(
@@ -129,7 +199,8 @@ namespace Fluxy.IntegrationTests.Streaming
                     CategoryId = categoryId,
                     Source = source,
                     Cast = [],
-                    Genres = []
+                    Genres = [],
+                    TranscodingProfileId = transcodingProfileId
                 },
                 ct);
 
@@ -247,6 +318,24 @@ namespace Fluxy.IntegrationTests.Streaming
             return id;
         }
 
+        protected IDisposable WithOutputReadyTimeout(int seconds)
+        {
+            var options = Fixture.Factory.Services
+                .GetRequiredService<Fluxy.Core.Streaming.Options.StreamingOptions>();
+            var previous = options.OutputReadyTimeoutSeconds;
+            options.OutputReadyTimeoutSeconds = seconds;
+            return new Restore(() => options.OutputReadyTimeoutSeconds = previous);
+        }
+
+        private sealed class Restore : IDisposable
+        {
+            private readonly Action _action;
+
+            public Restore(Action action) => _action = action;
+
+            public void Dispose() => _action();
+        }
+
         protected async Task<HttpResponseMessage> SendStreamAsync(
             string path,
             string remoteAddress = RemoteAddress,
@@ -298,7 +387,7 @@ namespace Fluxy.IntegrationTests.Streaming
             await using var connection = await Fixture.OpenConnectionAsync();
             await using var command = new NpgsqlCommand(
                 "select id, stream_kind, stream_id, server_id, ip, user_agent, country_code, isp, " +
-                "started_at, ended_at from connection_logs where subscription_id = @subscription_id " +
+                "started_at, ended_at, broadcast_pid from connection_logs where subscription_id = @subscription_id " +
                 "order by started_at, id",
                 connection);
 
@@ -319,7 +408,8 @@ namespace Fluxy.IntegrationTests.Streaming
                     reader.IsDBNull(6) ? null : reader.GetString(6),
                     reader.IsDBNull(7) ? null : reader.GetString(7),
                     reader.GetFieldValue<DateTimeOffset>(8),
-                    reader.IsDBNull(9) ? null : reader.GetFieldValue<DateTimeOffset>(9)));
+                    reader.IsDBNull(9) ? null : reader.GetFieldValue<DateTimeOffset>(9),
+                    reader.IsDBNull(10) ? null : reader.GetInt32(10)));
             }
 
             return rows;

@@ -70,8 +70,8 @@ namespace Fluxy.API.Controllers.Content
         [HttpGet("transcode-formats")]
         [Authorize(Policy = AuthenticationExtensions.ViewVideoOnDemandPolicy)]
         [ProducesResponseType<AdminVodTranscodeAvailabilityResponse>(StatusCodes.Status200OK)]
-        public IActionResult GetFormats()
-            => Ok(ToResponse(_transcodes.GetAvailability()));
+        public async Task<IActionResult> GetFormats(CancellationToken cancellationToken)
+            => Ok(ToResponse(await _transcodes.GetAvailabilityAsync(null, cancellationToken)));
 
         /// <summary>Reports the same availability in the context of one existing video.</summary>
         /// <param name="id">Identifier of the video.</param>
@@ -89,7 +89,7 @@ namespace Fluxy.API.Controllers.Content
                 return Answer(new VodOutcome { Action = VodAction.NotFound, VodId = id });
             }
 
-            return Ok(ToResponse(_transcodes.GetAvailability()));
+            return Ok(ToResponse(await _transcodes.GetAvailabilityAsync(id, cancellationToken)));
         }
 
         /// <summary>
@@ -107,6 +107,8 @@ namespace Fluxy.API.Controllers.Content
         /// </remarks>
         [HttpPost("{id:guid}/transcodes")]
         [Authorize(Policy = AuthenticationExtensions.EditVideoOnDemandPolicy)]
+        [ProducesResponseType<MessageResponse>(StatusCodes.Status202Accepted)]
+        [ProducesResponseType<MessageResponse>(StatusCodes.Status409Conflict)]
         [ProducesResponseType<MessageResponse>(StatusCodes.Status503ServiceUnavailable)]
         [ProducesResponseType<MessageResponse>(StatusCodes.Status400BadRequest)]
         [ProducesResponseType<MessageResponse>(StatusCodes.Status404NotFound)]
@@ -136,7 +138,8 @@ namespace Fluxy.API.Controllers.Content
                     });
             }
 
-            var (status, body) = VodResponses.Describe(_transcodes.Request(id, format.Value));
+            var (status, body) = VodResponses.Describe(
+                await _transcodes.RequestAsync(id, format.Value, cancellationToken));
 
             return new ObjectResult(body) { StatusCode = status };
         }
@@ -145,7 +148,8 @@ namespace Fluxy.API.Controllers.Content
             VodTranscodeAvailability availability) => new()
             {
                 Available = availability.Available,
-                Formats = availability.Formats.Select(format => format.ToString()).ToList()
+                Formats = availability.Formats.Select(format => format.ToString()).ToList(),
+                Job = TranscodeJobResponse.From(availability.Job)
             };
 
         private static IActionResult Answer(VodOutcome outcome)

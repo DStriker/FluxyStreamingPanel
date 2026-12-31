@@ -2,6 +2,7 @@ using System.Buffers;
 using Fluxy.API.Controllers.Support;
 using Fluxy.API.Middleware;
 using Fluxy.Core.PublicAccess.Enums;
+using Fluxy.Core.PublicAccess.Outcomes;
 using Fluxy.Core.Requests.Commands;
 using Fluxy.Core.Requests.Enums;
 using Fluxy.Core.Requests.Interfaces;
@@ -46,6 +47,7 @@ namespace Fluxy.API.Controllers.Streaming
         public const string NotFoundMessage = "There is no playable stream for this request.";
 
         private readonly IStreamRelayService _relay;
+        private readonly IGeneratedStreamService _generated;
         private readonly IApiRequestFailureRecorder _recorder;
         private readonly ILogger<StreamRelayController> _logger;
 
@@ -53,14 +55,17 @@ namespace Fluxy.API.Controllers.Streaming
         /// Initializes a new instance of the <see cref="StreamRelayController"/> class.
         /// </summary>
         /// <param name="relay">Service that resolves and opens the stream.</param>
+        /// <param name="generated">Service that serves generated segments.</param>
         /// <param name="recorder">Best-effort failure journal recorder.</param>
         /// <param name="logger">Logger mid-stream failures are reported to.</param>
         public StreamRelayController(
             IStreamRelayService relay,
+            IGeneratedStreamService generated,
             IApiRequestFailureRecorder recorder,
             ILogger<StreamRelayController> logger)
         {
             _relay = relay;
+            _generated = generated;
             _recorder = recorder;
             _logger = logger;
         }
@@ -127,6 +132,62 @@ namespace Fluxy.API.Controllers.Streaming
                 Request.Headers.Range.ToString(),
                 cancellationToken);
 
+        /// <summary>Serves one generated HLS segment file for a validated session.</summary>
+        /// <param name="access">Route access value (playlist id or MAC).</param>
+        /// <param name="streamId">Generated video stream identifier.</param>
+        /// <param name="segment">Safe <c>seg_NNNNNN.ts</c> name.</param>
+        /// <param name="cancellationToken">Token to cancel the request.</param>
+        [HttpGet("live/{access}/{streamId}/hls/{segment}")]
+        [PublicApiEndpoint(PublicApiAccessKind.PlaylistIdOrMac, NotFoundCode, NotFoundMessage)]
+        public async Task<IActionResult> GetHlsSegment(
+            [FromRoute] string access,
+            [FromRoute] string streamId,
+            [FromRoute] string segment,
+            CancellationToken cancellationToken)
+        {
+            var decision = PublicApiGuardItems.DecisionOf(HttpContext);
+            var (address, subscriptionId) = ResolveGuardContext(decision);
+
+            if (subscriptionId is not { } resolved)
+            {
+                Response.Headers.CacheControl = "no-store";
+                return ApiResults.NotFound(NotFoundCode, NotFoundMessage);
+            }
+
+            RelaySession? session;
+
+            try
+            {
+                session = await _generated.OpenSegmentAsync(
+                    new RelayRequest
+                    {
+                        SubscriptionId = resolved,
+                        TargetKind = RelayTargetKind.Video,
+                        TargetId = streamId ?? string.Empty,
+                        StreamType = "hls",
+                        Session = Request.Query["session"].FirstOrDefault(),
+                        AccessQuery = Request.QueryString.Value,
+                        ClientAddress = address,
+                        UserAgent = Request.Headers["User-Agent"].FirstOrDefault()
+                    },
+                    segment ?? string.Empty,
+                    cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return new EmptyResult();
+            }
+
+            if (session is null)
+            {
+                // Per-segment misses stay a neutral no-store 404 without failure-row amplification.
+                Response.Headers.CacheControl = "no-store";
+                return ApiResults.NotFound(NotFoundCode, NotFoundMessage);
+            }
+
+            return await RelaySessionAsync(session, cancellationToken);
+        }
+
         private async Task<IActionResult> HandleAsync(
             string access,
             RelayTargetKind targetKind,
@@ -136,19 +197,9 @@ namespace Fluxy.API.Controllers.Streaming
             CancellationToken cancellationToken)
         {
             var decision = PublicApiGuardItems.DecisionOf(HttpContext);
-            var address = decision?.ClientAddress;
+            var (address, subscriptionId) = ResolveGuardContext(decision);
 
-            if (string.IsNullOrWhiteSpace(address))
-            {
-                address = HttpContext.Connection.RemoteIpAddress?.ToString();
-            }
-
-            if (string.IsNullOrWhiteSpace(address))
-            {
-                address = "unknown";
-            }
-
-            if (decision?.SubscriptionId is not { } subscriptionId)
+            if (subscriptionId is not { } resolved)
             {
                 // The guard always resolves a subscription for this access kind; a missing item
                 // means the action was somehow reached outside the guard, so answer the neutral
@@ -164,13 +215,15 @@ namespace Fluxy.API.Controllers.Streaming
                 outcome = await _relay.OpenAsync(
                     new RelayRequest
                     {
-                        SubscriptionId = subscriptionId,
+                        SubscriptionId = resolved,
                         TargetKind = targetKind,
                         TargetId = targetId ?? string.Empty,
                         StreamType = streamType,
                         RawRangeHeader = string.IsNullOrWhiteSpace(rawRange) ? null : rawRange,
                         ClientAddress = address,
-                        UserAgent = Request.Headers["User-Agent"].FirstOrDefault()
+                        UserAgent = Request.Headers["User-Agent"].FirstOrDefault(),
+                        Session = Request.Query["session"].FirstOrDefault(),
+                        AccessQuery = Request.QueryString.Value
                     },
                     cancellationToken);
             }
@@ -182,11 +235,14 @@ namespace Fluxy.API.Controllers.Streaming
             switch (outcome.Kind)
             {
                 case RelayOutcomeKind.NotFound:
-                    await RecordFailureAsync(
-                        address,
-                        access,
-                        outcome.FailureReason ?? ApiRequestFailureReason.UnknownId,
-                        cancellationToken);
+                    if (outcome.FailureReason is { } reason)
+                    {
+                        await RecordFailureAsync(
+                            address,
+                            access,
+                            reason,
+                            cancellationToken);
+                    }
 
                     Response.Headers.CacheControl = "no-store";
                     return ApiResults.NotFound(NotFoundCode, NotFoundMessage);
@@ -194,6 +250,12 @@ namespace Fluxy.API.Controllers.Streaming
                 case RelayOutcomeKind.Redirect:
                     Response.Headers.CacheControl = "no-store";
                     Response.Headers.Location = outcome.Location;
+                    Response.StatusCode = StatusCodes.Status302Found;
+                    return new EmptyResult();
+
+                case RelayOutcomeKind.SessionRedirect:
+                    Response.Headers.CacheControl = "no-store";
+                    Response.Headers.Location = BuildSessionLocation(outcome.SessionConnectionId!.Value);
                     Response.StatusCode = StatusCodes.Status302Found;
                     return new EmptyResult();
 
@@ -210,6 +272,50 @@ namespace Fluxy.API.Controllers.Streaming
                     Response.Headers.CacheControl = "no-store";
                     return ApiResults.NotFound(NotFoundCode, NotFoundMessage);
             }
+        }
+
+        private (string Address, Guid? SubscriptionId) ResolveGuardContext(PublicApiGuardDecision? decision)
+        {
+            var address = decision?.ClientAddress;
+
+            if (string.IsNullOrWhiteSpace(address))
+            {
+                address = HttpContext.Connection.RemoteIpAddress?.ToString();
+            }
+
+            if (string.IsNullOrWhiteSpace(address))
+            {
+                address = "unknown";
+            }
+
+            return (address, decision?.SubscriptionId);
+        }
+
+        private string BuildSessionLocation(Guid connectionId)
+        {
+            var path = Request.Path.Value ?? string.Empty;
+            var query = Request.QueryString.Value ?? string.Empty;
+            var pairs = query
+                .TrimStart('?')
+                .Split('&', StringSplitOptions.RemoveEmptyEntries)
+                .Where(pair =>
+                {
+                    var index = pair.IndexOf('=');
+                    var key = index < 0 ? pair : pair[..index];
+
+                    return !string.Equals(
+                        Uri.UnescapeDataString(key),
+                        "session",
+                        StringComparison.OrdinalIgnoreCase);
+                })
+                .ToList();
+
+            if (pairs.Count == 0)
+            {
+                return $"{path}?session={connectionId:D}";
+            }
+
+            return $"{path}?{string.Join("&", pairs)}&session={connectionId:D}";
         }
 
         private async Task<IActionResult> RelaySessionAsync(

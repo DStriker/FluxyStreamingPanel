@@ -40,6 +40,12 @@ namespace Fluxy.API.Contracts.Vod
         /// <summary>Code reported when this installation has no transcoder.</summary>
         public const string TranscodeUnavailableCode = "transcode_not_configured";
 
+        /// <summary>Code reported when a real transcode job was started.</summary>
+        public const string TranscodeStartedCode = "transcode_started";
+
+        /// <summary>Code reported when the item already has a running transcode job.</summary>
+        public const string TranscodeInProgressCode = "transcode_in_progress";
+
         /// <summary>Answer describing <paramref name="outcome"/>.</summary>
         /// <param name="outcome">What the service reported.</param>
         /// <returns>The status, the body, and the rejected fields when the input was the problem.</returns>
@@ -104,6 +110,16 @@ namespace Fluxy.API.Contracts.Vod
                     (StatusCodes.Status400BadRequest,
                         "validation_failed",
                         "Some of the values you entered are not valid."),
+
+                VodTranscodeAction.Started =>
+                    (StatusCodes.Status202Accepted,
+                        TranscodeStartedCode,
+                        "The video has been queued for transcoding."),
+
+                VodTranscodeAction.InProgress =>
+                    (StatusCodes.Status409Conflict,
+                        TranscodeInProgressCode,
+                        "This video already has a transcode job running."),
 
                 // Unreachable, for the same reason the switch above throws.
                 _ => throw new ArgumentOutOfRangeException(

@@ -16,6 +16,9 @@ namespace Fluxy.Core.Streams.Enums
         /// <summary>One of the settings shared by the whole import is invalid.</summary>
         Invalid,
 
+        /// <summary>A running generated stream could not be confirmed stopped; nothing changed.</summary>
+        ProcessUnavailable,
+
         /// <summary>Another request took a name between the check and the write; nothing landed.</summary>
         Conflict,
 

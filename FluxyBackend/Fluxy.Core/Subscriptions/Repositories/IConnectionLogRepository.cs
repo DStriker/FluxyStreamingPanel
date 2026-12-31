@@ -190,6 +190,20 @@ namespace Fluxy.Core.Subscriptions.Repositories
             CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Stamps <c>ended_at</c> on every live connection row of one stream of one kind.
+        /// </summary>
+        /// <param name="kind">Medium the stream rows belong to.</param>
+        /// <param name="streamId">Opaque stream, VOD item or episode identifier.</param>
+        /// <param name="endedAt">Instant the connections ended.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>Number of live rows stamped.</returns>
+        Task<int> EndAllLiveForStreamAsync(
+            ConnectionStreamKind kind,
+            Guid streamId,
+            DateTimeOffset endedAt,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Counts every row of the log.
         /// </summary>
         /// <param name="cancellationToken">Token to cancel the operation.</param>

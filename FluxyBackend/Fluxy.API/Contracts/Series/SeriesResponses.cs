@@ -55,6 +55,12 @@ namespace Fluxy.API.Contracts.Series
         /// <summary>Code reported when this installation has no transcoder.</summary>
         public const string TranscodeUnavailableCode = "transcode_not_configured";
 
+        /// <summary>Code reported when a real transcode job was started.</summary>
+        public const string TranscodeStartedCode = "transcode_started";
+
+        /// <summary>Code reported when the episode already has a running transcode job.</summary>
+        public const string TranscodeInProgressCode = "transcode_in_progress";
+
         /// <summary>Answer describing a series operation.</summary>
         public static (int Status, MessageResponse Body) Describe(SeriesOutcome outcome)
         {
@@ -213,6 +219,16 @@ namespace Fluxy.API.Contracts.Series
                     (StatusCodes.Status400BadRequest,
                         "validation_failed",
                         "Some of the values you entered are not valid."),
+
+                VodTranscodeAction.Started =>
+                    (StatusCodes.Status202Accepted,
+                        TranscodeStartedCode,
+                        "The episode has been queued for transcoding."),
+
+                VodTranscodeAction.InProgress =>
+                    (StatusCodes.Status409Conflict,
+                        TranscodeInProgressCode,
+                        "This episode already has a transcode job running."),
 
                 _ => throw new ArgumentOutOfRangeException(
                     nameof(outcome),

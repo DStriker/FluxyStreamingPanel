@@ -172,6 +172,52 @@ namespace Fluxy.Core.Streams.Repositories
             CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Stages the desired Running state with a PID (or null), clearing the active source.
+        /// </summary>
+        /// <param name="id">Identifier of the stream.</param>
+        /// <param name="pid">Process identifier while a managed process lives, or null.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>The previous status when the row exists, or null when it does not.</returns>
+        Task<VideoStreamStatus?> SetRunningWithProcessAsync(
+            Guid id,
+            int? pid,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>Stages Stopped with no PID and no active source.</summary>
+        /// <param name="id">Identifier of the stream.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>The previous status when the row exists, or null when it does not.</returns>
+        Task<VideoStreamStatus?> SetStoppedAsync(
+            Guid id,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>Stages a persisted process identifier (null clears it).</summary>
+        /// <param name="id">Identifier of the stream.</param>
+        /// <param name="pid">Process identifier, or null.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>False when no row carries the identifier.</returns>
+        Task<bool> SetProcessPidAsync(
+            Guid id,
+            int? pid,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>Stages clearing the reported active source.</summary>
+        /// <param name="id">Identifier of the stream.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>False when no row carries the identifier.</returns>
+        Task<bool> ClearActiveSourceAsync(
+            Guid id,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Reads generated-family rows and any row that still carries a persisted PID, for
+        /// startup reconciliation.
+        /// </summary>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        Task<IReadOnlyList<VideoStreamProcessState>> ReadProcessStatesAsync(
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Counts the video streams by stored status, one group per status that any stream holds.
         /// </summary>
         /// <param name="cancellationToken">Token to cancel the operation.</param>

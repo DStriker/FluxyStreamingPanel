@@ -73,9 +73,16 @@ test.
   still proceeds). Audio has no stream-problem journal (explicit non-goal, structured log only);
   VOD and episode exhaustion also writes no problem row because the table is video-only. See
   [stream-relay.md](stream-relay.md).
-- **The only production writers are the P3a on-demand relay and the Development seeder** (the
-  integration suite's `TestDataSeeder` plants through the same contract). An operator typing a
-  problem by hand would make the journal evidence of nothing.
+- **P3b is the second production producer.** `StreamProcessSupervisor` records fixed generic
+  messages through the same `IStreamProblemService.RecordAsync` path on Permanent source/process
+  failures and playlist retry/restart failures (`Permanent stream source failed.`, `Permanent stream
+  process stopped unexpectedly.`, `No permanent stream source is available.`, `<Kind> stream
+  process stopped unexpectedly.`, `<Kind> stream has no usable source.`); admin stop never records a
+  problem. The archive seam is a no-op and records nothing. See
+  [stream-relay-permanent.md](stream-relay-permanent.md).
+- **The production writers are the P3a on-demand relay, the P3b stream supervisor and the
+  Development seeder** (the integration suite's `TestDataSeeder` plants through the same contract).
+  An operator typing a problem by hand would make the journal evidence of nothing.
 
 ### Reading it — `admin/stream-problems`
 

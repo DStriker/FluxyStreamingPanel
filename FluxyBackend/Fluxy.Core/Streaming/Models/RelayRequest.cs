@@ -31,5 +31,11 @@ namespace Fluxy.Core.Streaming.Models
 
         /// <summary>Raw <c>User-Agent</c> header value, or null when absent.</summary>
         public string? UserAgent { get; init; }
+
+        /// <summary>Raw <c>session</c> query value on an HLS playlist/segment request, or null.</summary>
+        public string? Session { get; init; }
+
+        /// <summary>Raw request query string of the initial HLS entry, used only to preserve access query names.</summary>
+        public string? AccessQuery { get; init; }
     }
 }

@@ -63,11 +63,11 @@ namespace Fluxy.API.Controllers.Content
         [HttpGet("transcode-formats")]
         [Authorize(Policy = AuthenticationExtensions.ViewSeriesPolicy)]
         [ProducesResponseType<AdminEpisodeTranscodeAvailabilityResponse>(StatusCodes.Status200OK)]
-        public IActionResult GetFormats()
+        public async Task<IActionResult> GetFormats(CancellationToken cancellationToken)
         {
             NoStore();
 
-            return Ok(ToResponse(_transcodes.GetAvailability()));
+            return Ok(ToResponse(await _transcodes.GetAvailabilityAsync(null, cancellationToken)));
         }
 
         /// <summary>Reports the same availability in the context of one existing episode.</summary>
@@ -87,12 +87,14 @@ namespace Fluxy.API.Controllers.Content
                 return missing;
             }
 
-            return Ok(ToResponse(_transcodes.GetAvailability()));
+            return Ok(ToResponse(await _transcodes.GetAvailabilityAsync(episodeId, cancellationToken)));
         }
 
         /// <summary>Asks for one episode to be converted to one format.</summary>
         [HttpPost("{seriesId:guid}/episodes/{episodeId:guid}/transcodes")]
         [Authorize(Policy = AuthenticationExtensions.EditSeriesPolicy)]
+        [ProducesResponseType<MessageResponse>(StatusCodes.Status202Accepted)]
+        [ProducesResponseType<MessageResponse>(StatusCodes.Status409Conflict)]
         [ProducesResponseType<MessageResponse>(StatusCodes.Status503ServiceUnavailable)]
         [ProducesResponseType<MessageResponse>(StatusCodes.Status400BadRequest)]
         [ProducesResponseType<MessageResponse>(StatusCodes.Status404NotFound)]
@@ -124,7 +126,7 @@ namespace Fluxy.API.Controllers.Content
             }
 
             var (status, body) = SeriesResponses.Describe(
-                _transcodes.Request(seriesId, episodeId, format.Value));
+                await _transcodes.RequestAsync(seriesId, episodeId, format.Value, cancellationToken));
 
             return new ObjectResult(body) { StatusCode = status };
         }
@@ -166,7 +168,8 @@ namespace Fluxy.API.Controllers.Content
                 Available = availability.Available,
                 Formats = availability.Formats
                     .Select(format => format.ToString())
-                    .ToList()
+                    .ToList(),
+                Job = TranscodeJobResponse.From(availability.Job)
             };
     }
 }

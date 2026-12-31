@@ -109,5 +109,25 @@ namespace Fluxy.Core.Series.Repositories
             Guid seriesId,
             Guid episodeId,
             CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Reads the active episodes of one series ordered by season, episode and id for an
+        /// OnlineSeries broadcast playlist.
+        /// </summary>
+        Task<IReadOnlyList<Episode>> GetActiveForSeriesAsync(
+            Guid seriesId,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Atomically switches episode playback to a managed transcode output only when the
+        /// episode source and its parent series transcoding profile are unchanged.
+        /// </summary>
+        Task<bool> SwitchPlaybackIfUnchangedAsync(
+            Guid seriesId,
+            Guid episodeId,
+            string expectedSource,
+            Guid? expectedProfileId,
+            string newSource,
+            CancellationToken cancellationToken = default);
     }
 }

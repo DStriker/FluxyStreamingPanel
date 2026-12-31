@@ -138,5 +138,22 @@ namespace Fluxy.Core.Vod.Repositories
             Guid id,
             VodStatus status,
             CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Atomically switches playback to a managed transcode output only when the row still
+        /// carries the expected source and transcoding profile.
+        /// </summary>
+        /// <param name="id">Identifier of the item.</param>
+        /// <param name="expectedSource">Source captured when the job started.</param>
+        /// <param name="expectedProfileId">Transcoding profile captured when the job started.</param>
+        /// <param name="newSource">Managed output path to store.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>True when exactly the expected row was updated.</returns>
+        Task<bool> SwitchPlaybackIfUnchangedAsync(
+            Guid id,
+            string expectedSource,
+            Guid? expectedProfileId,
+            string newSource,
+            CancellationToken cancellationToken = default);
     }
 }

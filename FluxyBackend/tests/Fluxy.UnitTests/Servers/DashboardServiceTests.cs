@@ -450,6 +450,13 @@ namespace Fluxy.UnitTests.Servers
                 CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
 
+            public Task<int> EndAllLiveForStreamAsync(
+                Fluxy.Core.Subscriptions.Enums.ConnectionStreamKind kind,
+                Guid streamId,
+                DateTimeOffset endedAt,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
             public Task<int> CountAsync(CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
 
@@ -676,6 +683,32 @@ namespace Fluxy.UnitTests.Servers
                 Guid id,
                 VideoStreamStatus status,
                 CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<VideoStreamStatus?> SetRunningWithProcessAsync(
+                Guid id,
+                int? pid,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<VideoStreamStatus?> SetStoppedAsync(
+                Guid id,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<bool> SetProcessPidAsync(
+                Guid id,
+                int? pid,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<bool> ClearActiveSourceAsync(
+                Guid id,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<IReadOnlyList<Fluxy.Core.Streams.Rows.VideoStreamProcessState>>
+                ReadProcessStatesAsync(CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
         }
 

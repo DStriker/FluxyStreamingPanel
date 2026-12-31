@@ -71,6 +71,11 @@ namespace Fluxy.DataAccess.Configurations
                 .HasConversion<short>()
                 .IsRequired();
 
+            // Nullable integer: only a live managed generated process carries a PID. Internal
+            // persistence; no admin write command names the column.
+            builder.Property(stream => stream.ProcessPid)
+                .HasColumnName("process_pid");
+
             builder.Property(stream => stream.Type)
                 .HasColumnName("stream_type")
                 .HasConversion<short>()

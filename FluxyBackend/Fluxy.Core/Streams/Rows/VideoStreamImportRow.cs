@@ -20,6 +20,9 @@ namespace Fluxy.Core.Streams.Rows
         /// <summary>Kind the stream already is - decides whether a source may be appended.</summary>
         public required VideoStreamType Type { get; init; }
 
+        /// <summary>Stored state of the stream - a running generated row may have a live process.</summary>
+        public VideoStreamStatus Status { get; init; }
+
         /// <summary>
         /// Server the stream is already bound to for transcoding, or null for none.
         /// </summary>

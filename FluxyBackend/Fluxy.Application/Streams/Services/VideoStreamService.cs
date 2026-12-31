@@ -13,9 +13,11 @@ using Fluxy.Core.Streams.Repositories;
 using Fluxy.Core.Streams.Utils;
 using Fluxy.Core.Servers.ReadModels;
 using Fluxy.Core.Servers.Repositories;
+using Fluxy.Core.Streaming.Interfaces;
 using Fluxy.Core.Transcoding.Repositories;
 using Fluxy.Core.Transcoding.Utils;
 using Fluxy.Core.Vod.Repositories;
+using Microsoft.Extensions.Logging;
 using Fluxy.Application.Content.Utils;
 using Fluxy.Application.Streams.Utils;
 
@@ -111,7 +113,9 @@ namespace Fluxy.Application.Streams.Services
         private readonly IBouquetRepository _bouquets;
         private readonly ITranscodingProfileRepository _transcodingProfiles;
         private readonly IServerRepository _servers;
+        private readonly IStreamProcessSupervisor _processes;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ILogger<VideoStreamService>? _logger;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="VideoStreamService"/> class.
@@ -134,7 +138,9 @@ namespace Fluxy.Application.Streams.Services
         /// Repository that answers whether the servers a stream names exist, and reads the one
         /// flag the permanence rule turns on.
         /// </param>
+        /// <param name="processes">Supervisor owning generated stream processes.</param>
         /// <param name="unitOfWork">Commits the changes one operation stages.</param>
+        /// <param name="logger">Optional logger for safe compensation-failure markers.</param>
         public VideoStreamService(
             IVideoStreamRepository streams,
             IEpgSourceRepository epgSources,
@@ -142,7 +148,9 @@ namespace Fluxy.Application.Streams.Services
             IBouquetRepository bouquets,
             ITranscodingProfileRepository transcodingProfiles,
             IServerRepository servers,
-            IUnitOfWork unitOfWork)
+            IStreamProcessSupervisor processes,
+            IUnitOfWork unitOfWork,
+            ILogger<VideoStreamService>? logger = null)
         {
             _streams = streams;
             _epgSources = epgSources;
@@ -150,7 +158,9 @@ namespace Fluxy.Application.Streams.Services
             _bouquets = bouquets;
             _transcodingProfiles = transcodingProfiles;
             _servers = servers;
+            _processes = processes;
             _unitOfWork = unitOfWork;
+            _logger = logger;
         }
 
         /// <inheritdoc />
@@ -575,26 +585,62 @@ namespace Fluxy.Application.Streams.Services
                 transcodingServerId,
                 archiveServerId);
 
-            await _streams.UpdateAsync(id, write, cancellationToken);
+            // A generated-family row whose kind changes must not leave its supervised process
+            // or retry loop running against the old payload; tear it down before the row write,
+            // refuse the write when termination is unconfirmed, and restore the runtime if the
+            // catalogue save itself fails (a name collision or a database error changed nothing).
+            var teardownPerformed = false;
+            var restoreOnFailure = false;
 
-            // Inside the same unit of work as the row itself, so a failure rolls both back.
-            await BouquetMembership.StageAsync(
-                _bouquets,
-                ContentType.VideoStream,
-                id,
-                patch.BouquetIds,
-                cancellationToken);
-
-            if (await SaveAsync(cancellationToken) is { } updateFailure)
+            if (stream.Type != type
+                && (IsGenerated(stream.Type) || IsGenerated(type) || _processes.HasRuntime(id)))
             {
-                // Only the name index may be answered as a name conflict. The other two
-                // unique indexes are on the two position columns, and a violation of either
-                // is this service writing its own lists wrongly - reporting one as "that name
-                // is taken" is how the bug below stayed hidden for as long as it did, and it
-                // sent the search to the uniqueness rule instead of to the write.
-                return updateFailure.IsConstraint(VideoStreamRules.NameIndexName)
-                    ? AlreadyExists(nameof(VideoStreamPatch.Name), id)
-                    : throw updateFailure;
+                if (!await _processes.TeardownAsync(id, cancellationToken))
+                {
+                    return ProcessUnavailable(id);
+                }
+
+                teardownPerformed = true;
+                restoreOnFailure = IsGenerated(stream.Type) && stream.Status is VideoStreamStatus.Running;
+            }
+
+            try
+            {
+                await _streams.UpdateAsync(id, write, cancellationToken);
+
+                // Inside the same unit of work as the row itself, so a failure rolls both back.
+                await BouquetMembership.StageAsync(
+                    _bouquets,
+                    ContentType.VideoStream,
+                    id,
+                    patch.BouquetIds,
+                    cancellationToken);
+
+                if (await SaveAsync(cancellationToken) is { } updateFailure)
+                {
+                    if (teardownPerformed && restoreOnFailure)
+                    {
+                        await TryRestoreRuntimeAsync(id);
+                    }
+
+                    // Only the name index may be answered as a name conflict. The other two
+                    // unique indexes are on the two position columns, and a violation of either
+                    // is this service writing its own lists wrongly - reporting one as "that name
+                    // is taken" is how the bug below stayed hidden for as long as it did, and it
+                    // sent the search to the uniqueness rule instead of to the write.
+                    return updateFailure.IsConstraint(VideoStreamRules.NameIndexName)
+                        ? AlreadyExists(nameof(VideoStreamPatch.Name), id)
+                        : throw updateFailure;
+                }
+            }
+            catch (Exception)
+            {
+                if (teardownPerformed && restoreOnFailure)
+                {
+                    await TryRestoreRuntimeAsync(id);
+                }
+
+                throw;
             }
 
             return new VideoStreamOutcome
@@ -609,16 +655,58 @@ namespace Fluxy.Application.Streams.Services
             Guid id,
             CancellationToken cancellationToken = default)
         {
-            // The two lists go with it through the foreign keys' cascade, so this is one
-            // removal rather than three - and deleting the rows rather than leaving them
-            // behind is what keeps "the rows a stream has are its list" true after the stream
-            // is gone.
-            if (!await _streams.RemoveAsync(id, cancellationToken))
+            var stream = await _streams.GetAsync(id, cancellationToken);
+
+            if (stream is null)
             {
                 return NotFound(id);
             }
 
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            var teardownPerformed = false;
+
+            if (IsGenerated(stream.Type)
+                || _processes.HasRuntime(id)
+                || stream.ProcessPid is not null)
+            {
+                if (!await _processes.TeardownAsync(id, cancellationToken))
+                {
+                    return ProcessUnavailable(id);
+                }
+
+                teardownPerformed = true;
+            }
+
+            var restoreOnFailure = teardownPerformed
+                && IsGenerated(stream.Type)
+                && stream.Status is VideoStreamStatus.Running;
+
+            try
+            {
+                // The two lists go with it through the foreign keys' cascade, so this is one
+                // removal rather than three - and deleting the rows rather than leaving them
+                // behind is what keeps "the rows a stream has are its list" true after the stream
+                // is gone.
+                if (!await _streams.RemoveAsync(id, cancellationToken))
+                {
+                    if (restoreOnFailure)
+                    {
+                        await TryRestoreRuntimeAsync(id);
+                    }
+
+                    return NotFound(id);
+                }
+
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception)
+            {
+                if (restoreOnFailure)
+                {
+                    await TryRestoreRuntimeAsync(id);
+                }
+
+                throw;
+            }
 
             return new VideoStreamOutcome
             {
@@ -627,23 +715,65 @@ namespace Fluxy.Application.Streams.Services
             };
         }
 
+        private async Task TryRestoreRuntimeAsync(Guid id)
+        {
+            try
+            {
+                var outcome = await _processes.StartAsync(id, CancellationToken.None);
+
+                if (outcome.Action is VideoStreamAction.ProcessUnavailable)
+                {
+                    _logger?.LogWarning(
+                        "Restoring stream {StreamId} after a failed catalogue write returned {Action}.",
+                        id,
+                        outcome.Action);
+                }
+            }
+            catch (Exception exception)
+            {
+                _logger?.LogWarning(
+                    "Restoring stream {StreamId} after a failed catalogue write failed ({ErrorType}).",
+                    id,
+                    exception.GetType().Name);
+            }
+        }
+
         /// <inheritdoc />
         public async Task<VideoStreamOutcome> StartAsync(
             Guid id,
             CancellationToken cancellationToken = default)
-            => await SetStatusAsync(id, VideoStreamStatus.Running, VideoStreamAction.Started, cancellationToken);
+            => await IsGeneratedAsync(id, cancellationToken)
+                ? await _processes.StartAsync(id, cancellationToken)
+                : await SetStatusAsync(id, VideoStreamStatus.Running, VideoStreamAction.Started, cancellationToken);
 
         /// <inheritdoc />
         public async Task<VideoStreamOutcome> StopAsync(
             Guid id,
             CancellationToken cancellationToken = default)
-            => await SetStatusAsync(id, VideoStreamStatus.Stopped, VideoStreamAction.Stopped, cancellationToken);
+            => await IsGeneratedAsync(id, cancellationToken)
+                ? await _processes.StopAsync(id, cancellationToken)
+                : await SetStatusAsync(id, VideoStreamStatus.Stopped, VideoStreamAction.Stopped, cancellationToken);
 
         /// <inheritdoc />
         public async Task<VideoStreamOutcome> RestartAsync(
             Guid id,
             CancellationToken cancellationToken = default)
-            => await SetStatusAsync(id, VideoStreamStatus.Running, VideoStreamAction.Restarted, cancellationToken);
+            => await IsGeneratedAsync(id, cancellationToken)
+                ? await _processes.RestartAsync(id, cancellationToken)
+                : await SetStatusAsync(id, VideoStreamStatus.Running, VideoStreamAction.Restarted, cancellationToken);
+
+        private async Task<bool> IsGeneratedAsync(Guid id, CancellationToken cancellationToken)
+        {
+            var stream = await _streams.GetAsync(id, cancellationToken);
+
+            return stream is not null && IsGenerated(stream.Type);
+        }
+
+        private static bool IsGenerated(VideoStreamType type)
+            => type is VideoStreamType.Permanent
+                or VideoStreamType.OnlineSeries
+                or VideoStreamType.VodPlaylist
+                or VideoStreamType.FilePlaylist;
 
         /// <summary>Writes one status to one stream, which is all starting, stopping and restarting do.</summary>
         /// <remarks>
@@ -924,6 +1054,9 @@ namespace Fluxy.Application.Streams.Services
         /// <summary>One field's worth of rejections, keyed by the C# property name.</summary>
         private static Dictionary<string, string[]> Field(string name, string[] sentences)
             => new(StringComparer.Ordinal) { [name] = sentences };
+
+        private static VideoStreamOutcome ProcessUnavailable(Guid id)
+            => new() { Action = VideoStreamAction.ProcessUnavailable, StreamId = id };
 
         private static VideoStreamOutcome NotFound(Guid id)
             => new() { Action = VideoStreamAction.NotFound, StreamId = id };

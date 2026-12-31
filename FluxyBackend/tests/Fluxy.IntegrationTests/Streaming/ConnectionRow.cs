@@ -12,5 +12,6 @@ namespace Fluxy.IntegrationTests.Streaming
         string? CountryCode,
         string? Isp,
         DateTimeOffset StartedAt,
-        DateTimeOffset? EndedAt);
+        DateTimeOffset? EndedAt,
+        int? BroadcastPid);
 }

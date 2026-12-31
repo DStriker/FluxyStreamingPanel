@@ -44,10 +44,18 @@ rather than a missing value.
 
 **The wire names are ffmpeg's own lowercase names**, not the C# member names: `libx264`,
 `libx265`, `libvpx-vp9`, `msmpeg4v2`, `pcm_alaw`, `pcm_mulaw`, plus `veryslow` and `high4.0`.
-`Enum.TryParse` cannot spell them, which is why
-`Controllers/Support/TranscodingProfileTextParser.cs` owns one table per enum and the response
-is written through the same table. The frontend's `src/features/transcoding-profiles/ffmpegOptions.ts`
-mirrors them, and `tests/features/transcoding-profiles/ffmpegOptions.test.ts` pins the sets.
+`Enum.TryParse` cannot spell them, which is why the single table set lives in
+`Fluxy.Core/Transcoding/Utils/TranscodingProfileWireNames.cs`; `Controllers/Support/TranscodingProfileTextParser.cs`
+delegates to it for both parsing and responses, and `FfmpegArgumentBuilder` reads the same table.
+The frontend's `src/features/transcoding-profiles/ffmpegOptions.ts` mirrors them, and
+`tests/features/transcoding-profiles/ffmpegOptions.test.ts` pins the sets.
+
+P3b spends the copy/default/none sentinels in the argument builder: `VideoCodec.Copy`,
+`AudioCodec.Copy`, `TranscodingPreset.Default` and `VideoProfile.None`/null emit **no flag**
+(the documented "pass no flag" values), while every other profile field maps to the ffmpeg flag
+documented in the table above (`-c:v`, `-c:a`, `-preset`, `-profile:v`, `-b:v`/`-b:a`/`-minrate`/
+`-maxrate`/`-bufsize` in `k`, `-crf`, `-vf scale`/`drawbox`, `-aspect`, `-r`, `-ar`, `-ac`,
+`-threads`, logo `-i` + `[0:v][1:v]overlay=0:0` complex graph, and stream `Restream*` input options).
 
 ### The create defaults
 

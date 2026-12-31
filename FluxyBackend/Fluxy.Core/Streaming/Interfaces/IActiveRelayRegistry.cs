@@ -13,9 +13,14 @@ namespace Fluxy.Core.Streaming.Interfaces
         /// <summary>Registers one live relay connection and returns its cancellation token.</summary>
         /// <param name="connectionId">Connection row identifier.</param>
         /// <param name="subscriptionId">Subscription the connection belongs to.</param>
+        /// <param name="streamId">Stream, VOD item or episode the connection delivers.</param>
         /// <param name="cancellationToken">Token cancelled when reset cancels this connection.</param>
         /// <returns>True when the connection was registered.</returns>
-        bool TryRegister(Guid connectionId, Guid subscriptionId, out CancellationToken cancellationToken);
+        bool TryRegister(
+            Guid connectionId,
+            Guid subscriptionId,
+            Guid streamId,
+            out CancellationToken cancellationToken);
 
         /// <summary>Removes a connection registration. Idempotent.</summary>
         /// <param name="connectionId">Connection row identifier.</param>
@@ -25,6 +30,11 @@ namespace Fluxy.Core.Streaming.Interfaces
         /// <param name="subscriptionId">Subscription whose relays are cancelled.</param>
         /// <returns>Number of registrations cancelled.</returns>
         int CancelAllForSubscription(Guid subscriptionId);
+
+        /// <summary>Cancels every live registration for one stream across subscriptions.</summary>
+        /// <param name="streamId">Stream whose connections are cancelled.</param>
+        /// <returns>Number of registrations cancelled.</returns>
+        int CancelForStream(Guid streamId);
 
         /// <summary>
         /// Returns a token that cancels when the connection is cancelled by reset or when the

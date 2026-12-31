@@ -24,5 +24,8 @@ namespace Fluxy.Core.Streaming.Models
 
         /// <summary>Effective active-connection ceiling, or null for unlimited.</summary>
         public int? MaxConnections { get; init; }
+
+        /// <summary>Current generated stream process identifier when known, or null.</summary>
+        public int? BroadcastPid { get; init; }
     }
 }

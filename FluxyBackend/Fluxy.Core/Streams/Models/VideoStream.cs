@@ -44,6 +44,12 @@ namespace Fluxy.Core.Streams.Models
         /// <summary>Whether the stream is broadcasting right now.</summary>
         public required VideoStreamStatus Status { get; init; }
 
+        /// <summary>
+        /// Process identifier of the supervised generated process, or null when no managed
+        /// process is alive. Internal persistence; no operator write names this field.
+        /// </summary>
+        public int? ProcessPid { get; init; }
+
         /// <summary>The kind of stream, which decides which of the payload fields is used.</summary>
         public required VideoStreamType Type { get; init; }
 

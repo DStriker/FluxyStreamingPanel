@@ -1,3 +1,4 @@
+using Fluxy.Core.Streaming.Interfaces;
 using Fluxy.Core.Vod.Enums;
 using Fluxy.Core.Vod.Interfaces;
 using Fluxy.Core.Vod.Outcomes;
@@ -6,25 +7,11 @@ using Fluxy.Core.Vod.ReadModels;
 namespace Fluxy.Application.Vod.Services
 {
     /// <summary>
-    /// The transcoding surface of this pass: the formats the menu offers, and an honest
-    /// refusal because nothing yet encodes a file.
+    /// The VOD transcoding surface: probes FFmpeg 9.1 availability, exposes the latest job
+    /// snapshot and starts real asynchronous jobs through the job coordinator/executor.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The endpoint, the format list and the response table exist so the management screen can
-    /// draw the operation and say why it is unavailable, rather than offering five buttons
-    /// whose every press would be refused by a missing route. When an encoder arrives it
-    /// replaces the body of <see cref="Request"/> and nothing above this class moves.
-    /// </para>
-    /// <para>
-    /// <b>No job row is written.</b> A queued job that no worker would ever pick up is a lie
-    /// the operator would discover only by waiting, and a failed job would be a record of an
-    /// attempt that never started. The truthful answer is the one this class gives.
-    /// </para>
-    /// </remarks>
     public sealed class VodTranscodeService : IVodTranscodeService
     {
-        /// <summary>The five formats the menu offers, in the order it draws them.</summary>
         private static readonly IReadOnlyList<VodTranscodeFormat> Formats =
         [
             VodTranscodeFormat.Mp4,
@@ -34,24 +21,47 @@ namespace Fluxy.Application.Vod.Services
             VodTranscodeFormat.Flv
         ];
 
-        /// <summary>The sentence a format outside the enum gets.</summary>
         private static readonly string[] FormatRule =
             ["The format must be one of: mp4, avi, mkv, mpg, flv."];
 
-        /// <inheritdoc />
-        public VodTranscodeAvailability GetAvailability() => new()
+        private readonly IStreamProcessRunner _runner;
+        private readonly Streaming.Services.TranscodeJobCoordinator _coordinator;
+        private readonly Streaming.Services.TranscodeJobExecutor _executor;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="VodTranscodeService"/> class.
+        /// </summary>
+        public VodTranscodeService(
+            IStreamProcessRunner runner,
+            Streaming.Services.TranscodeJobCoordinator coordinator,
+            Streaming.Services.TranscodeJobExecutor executor)
         {
-            Available = false,
-            Formats = Formats
-        };
+            _runner = runner;
+            _coordinator = coordinator;
+            _executor = executor;
+        }
 
         /// <inheritdoc />
-        public VodTranscodeOutcome Request(Guid vodId, VodTranscodeFormat format)
+        public async Task<VodTranscodeAvailability> GetAvailabilityAsync(
+            Guid? vodId,
+            CancellationToken cancellationToken = default)
         {
-            // The identifier is part of the contract rather than this stub's answer: the real
-            // implementation needs it, and accepting it now keeps the transport unchanged.
-            _ = vodId;
+            var availability = await _runner.CheckAsync(cancellationToken);
 
+            return new VodTranscodeAvailability
+            {
+                Available = availability.Available,
+                Formats = Formats,
+                Job = vodId is { } id ? _coordinator.GetVodJob(id) : null
+            };
+        }
+
+        /// <inheritdoc />
+        public async Task<VodTranscodeOutcome> RequestAsync(
+            Guid vodId,
+            VodTranscodeFormat format,
+            CancellationToken cancellationToken = default)
+        {
             if (!Enum.IsDefined(format))
             {
                 return new VodTranscodeOutcome
@@ -60,16 +70,40 @@ namespace Fluxy.Application.Vod.Services
                     Format = format,
                     Errors = new Dictionary<string, string[]>(StringComparer.Ordinal)
                     {
-                        // The C# name of the request property, so the transport can normalize
-                        // it to the camelCase field the form draws.
                         ["Format"] = FormatRule
                     }
                 };
             }
 
+            var availability = await _runner.CheckAsync(cancellationToken);
+
+            if (!availability.Available)
+            {
+                return new VodTranscodeOutcome
+                {
+                    Action = VodTranscodeAction.Unavailable,
+                    Format = format
+                };
+            }
+
+            var handle = _coordinator.TryStartVod(vodId, format);
+
+            if (handle is null)
+            {
+                return new VodTranscodeOutcome
+                {
+                    Action = VodTranscodeAction.InProgress,
+                    Format = format
+                };
+            }
+
+            _coordinator.Run(
+                handle,
+                token => _executor.ExecuteVodAsync(vodId, format, handle, token));
+
             return new VodTranscodeOutcome
             {
-                Action = VodTranscodeAction.Unavailable,
+                Action = VodTranscodeAction.Started,
                 Format = format
             };
         }

@@ -92,11 +92,11 @@ namespace Fluxy.Application.Streaming.Services
                                 Isp = isp,
                                 StartedAt = now,
                                 EndedAt = null,
-                                BroadcastPid = null
+                                BroadcastPid = request.BroadcastPid
                             },
                             token);
 
-                        if (!_registry.TryRegister(connectionId, request.SubscriptionId, out _))
+                        if (!_registry.TryRegister(connectionId, request.SubscriptionId, request.StreamId, out _))
                         {
                             throw new InvalidOperationException(
                                 "The relay connection identifier is already registered.");
@@ -143,9 +143,9 @@ namespace Fluxy.Application.Streaming.Services
             catch (Exception exception)
             {
                 _logger.LogWarning(
-                    exception,
-                    "Connection log row {ConnectionId} could not be ended during cleanup.",
-                    connectionId);
+                    "Connection log row {ConnectionId} could not be ended during cleanup ({ErrorType}).",
+                    connectionId,
+                    exception.GetType().Name);
             }
         }
 
@@ -174,8 +174,8 @@ namespace Fluxy.Application.Streaming.Services
             catch (Exception exception)
             {
                 _logger.LogWarning(
-                    exception,
-                    "GeoIP could not be resolved while opening a relay connection; the row carries no network fields.");
+                    "GeoIP could not be resolved while opening a relay connection; the row carries no network fields ({ErrorType}).",
+                    exception.GetType().Name);
                 return (null, null);
             }
         }

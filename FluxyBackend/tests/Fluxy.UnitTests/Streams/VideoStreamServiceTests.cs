@@ -1,4 +1,5 @@
 using Fluxy.Application.Streams.Services;
+using Fluxy.Application.Streams.Utils;
 using Fluxy.Core.Content.Commands;
 using Fluxy.Core.Content.Enums;
 using Fluxy.Core.Content.Models;
@@ -9,12 +10,14 @@ using Fluxy.Core.Epg.Enums;
 using Fluxy.Core.Epg.Models;
 using Fluxy.Core.Epg.ReadModels;
 using Fluxy.Core.Epg.Repositories;
+using Fluxy.Core.Persistence.Exceptions;
 using Fluxy.Core.Persistence.Interfaces;
 using Fluxy.Core.Servers.Commands;
 using Fluxy.Core.Servers.Enums;
 using Fluxy.Core.Servers.Models;
 using Fluxy.Core.Servers.ReadModels;
 using Fluxy.Core.Servers.Repositories;
+using Fluxy.Core.Streaming.Interfaces;
 using Fluxy.Core.Streams.Commands;
 using Fluxy.Core.Streams.Enums;
 using Fluxy.Core.Streams.Models;
@@ -223,9 +226,81 @@ namespace Fluxy.UnitTests.Streams
             Assert.Equal(server, streams.Written!.TranscodingServerId);
         }
 
+        [Fact]
+        public async Task ATypeChangeWhoseRunningProcessCannotBeStoppedIsRefusedWithoutMutation()
+        {
+            var id = Guid.NewGuid();
+            var streams = new FakeStreams
+            {
+                Existing = Stored(id) with { Status = VideoStreamStatus.Running }
+            };
+            var processes = new FakeProcesses { HasRuntimeResult = true, TeardownResult = false };
+            var service = NewService(streams, processes: processes);
+
+            var outcome = await service.UpdateAsync(
+                id,
+                new VideoStreamPatch { Type = VideoStreamType.OnDemand },
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(VideoStreamAction.ProcessUnavailable, outcome.Action);
+            Assert.Null(streams.Written);
+            Assert.Contains(id, processes.Teardowns);
+            Assert.Empty(processes.Starts);
+        }
+
+        [Fact]
+        public async Task AFailedTypeChangeSaveRestoresTheTornDownRunningGeneratedProcess()
+        {
+            var id = Guid.NewGuid();
+            var streams = new FakeStreams
+            {
+                Existing = Stored(id) with { Status = VideoStreamStatus.Running }
+            };
+            var processes = new FakeProcesses();
+            var unitOfWork = new FakeUnitOfWork
+            {
+                SaveFailure = new UniqueViolationException(VideoStreamRules.NameIndexName, null)
+            };
+            var service = NewService(streams, processes: processes, unitOfWork: unitOfWork);
+
+            var outcome = await service.UpdateAsync(
+                id,
+                new VideoStreamPatch { Type = VideoStreamType.OnDemand, Name = "Taken" },
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(VideoStreamAction.AlreadyExists, outcome.Action);
+            Assert.NotNull(streams.Written);
+            Assert.Contains(id, processes.Teardowns);
+            Assert.Contains(id, processes.Starts);
+        }
+
+        [Fact]
+        public async Task DeleteRefusesWhenTerminationIsUnconfirmedAndStillTearsDownStaleNonGeneratedPids()
+        {
+            var id = Guid.NewGuid();
+            var streams = new FakeStreams
+            {
+                Existing = Stored(id, VideoStreamType.OnDemand) with { ProcessPid = 4242 }
+            };
+            var processes = new FakeProcesses { TeardownResult = false };
+            var service = NewService(streams, processes: processes);
+
+            var refused = await service.DeleteAsync(id, TestContext.Current.CancellationToken);
+            Assert.Equal(VideoStreamAction.ProcessUnavailable, refused.Action);
+            Assert.Equal(0, streams.RemoveCalls);
+
+            processes.TeardownResult = true;
+            var removed = await service.DeleteAsync(id, TestContext.Current.CancellationToken);
+            Assert.Equal(VideoStreamAction.Removed, removed.Action);
+            Assert.Equal(1, streams.RemoveCalls);
+            Assert.Contains(id, processes.Teardowns);
+        }
+
         private static VideoStreamService NewService(
             FakeStreams streams,
-            FakeServers? servers = null)
+            FakeServers? servers = null,
+            FakeProcesses? processes = null,
+            IUnitOfWork? unitOfWork = null)
             => new(
                 streams,
                 new FakeEpgSources(),
@@ -233,7 +308,8 @@ namespace Fluxy.UnitTests.Streams
                 new FakeBouquets(),
                 new FakeTranscodingProfiles(),
                 servers ?? new FakeServers(),
-                new FakeUnitOfWork());
+                processes ?? new FakeProcesses(),
+                unitOfWork ?? new FakeUnitOfWork());
 
         private static NewVideoStream New(
             VideoStreamType type = VideoStreamType.Permanent,
@@ -266,6 +342,59 @@ namespace Fluxy.UnitTests.Streams
                 Sources = ["https://example.test/source"],
                 Files = []
             };
+
+        /// <summary>The process supervisor: no lifecycle test reaches it here.</summary>
+        private sealed class FakeProcesses : IStreamProcessSupervisor
+        {
+            public List<Guid> Starts { get; } = [];
+
+            public List<Guid> Teardowns { get; } = [];
+
+            public bool HasRuntimeResult { get; set; }
+
+            public bool TeardownResult { get; set; } = true;
+
+            public Task<VideoStreamOutcome> StartAsync(
+                Guid streamId,
+                CancellationToken cancellationToken = default)
+            {
+                Starts.Add(streamId);
+
+                return Task.FromResult(new VideoStreamOutcome
+                {
+                    Action = VideoStreamAction.Started,
+                    StreamId = streamId
+                });
+            }
+
+            public Task<VideoStreamOutcome> StopAsync(
+                Guid streamId,
+                CancellationToken cancellationToken = default)
+                => Task.FromResult(new VideoStreamOutcome
+                {
+                    Action = VideoStreamAction.Stopped,
+                    StreamId = streamId
+                });
+
+            public Task<VideoStreamOutcome> RestartAsync(
+                Guid streamId,
+                CancellationToken cancellationToken = default)
+                => Task.FromResult(new VideoStreamOutcome
+                {
+                    Action = VideoStreamAction.Restarted,
+                    StreamId = streamId
+                });
+
+            public bool HasLiveProcess(Guid streamId) => false;
+
+            public bool HasRuntime(Guid streamId) => HasRuntimeResult;
+
+            public Task<bool> TeardownAsync(Guid streamId, CancellationToken cancellationToken = default)
+            {
+                Teardowns.Add(streamId);
+                return Task.FromResult(TeardownResult);
+            }
+        }
 
         /// <summary>The server repository, answering only the reference probe.</summary>
         private sealed class FakeServers : IServerRepository
@@ -351,6 +480,10 @@ namespace Fluxy.UnitTests.Streams
 
             public VideoStreamWrite? Written { get; private set; }
 
+            public bool Removed { get; set; } = true;
+
+            public int RemoveCalls { get; private set; }
+
             public Task<Guid> AddAsync(
                 VideoStreamWrite stream,
                 CancellationToken cancellationToken = default)
@@ -400,7 +533,7 @@ namespace Fluxy.UnitTests.Streams
                 => throw new NotSupportedException();
 
             public Task<VideoStream?> GetAsync(Guid id, CancellationToken cancellationToken = default)
-                => throw new NotSupportedException();
+                => Task.FromResult(Existing is not null && Existing.Id == id ? Existing : null);
 
             public Task<IReadOnlyList<VideoStreamImportRow>> GetImportRowsAsync(
                 Guid categoryId,
@@ -419,11 +552,40 @@ namespace Fluxy.UnitTests.Streams
                 => throw new NotSupportedException();
 
             public Task<bool> RemoveAsync(Guid id, CancellationToken cancellationToken = default)
-                => throw new NotSupportedException();
+            {
+                RemoveCalls++;
+                return Task.FromResult(Removed);
+            }
 
             public Task<VideoStreamStatus?> SetStatusAsync(
                 Guid id,
                 VideoStreamStatus status,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<VideoStreamStatus?> SetRunningWithProcessAsync(
+                Guid id,
+                int? pid,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<VideoStreamStatus?> SetStoppedAsync(
+                Guid id,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<bool> SetProcessPidAsync(
+                Guid id,
+                int? pid,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<bool> ClearActiveSourceAsync(
+                Guid id,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<IReadOnlyList<VideoStreamProcessState>> ReadProcessStatesAsync(
                 CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
 
@@ -550,6 +712,14 @@ namespace Fluxy.UnitTests.Streams
             public Task<VodStatus?> SetStatusAsync(
                 Guid id,
                 VodStatus status,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<bool> SwitchPlaybackIfUnchangedAsync(
+                Guid id,
+                string expectedSource,
+                Guid? expectedProfileId,
+                string newSource,
                 CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
         }
@@ -693,8 +863,18 @@ namespace Fluxy.UnitTests.Streams
         /// <summary>The unit of work, committing without a failure.</summary>
         private sealed class FakeUnitOfWork : IUnitOfWork
         {
+            public Exception? SaveFailure { get; set; }
+
             public Task SaveChangesAsync(CancellationToken cancellationToken = default)
-                => Task.CompletedTask;
+            {
+                if (SaveFailure is { } failure)
+                {
+                    SaveFailure = null;
+                    throw failure;
+                }
+
+                return Task.CompletedTask;
+            }
 
             public Task<T> ExecuteInTransactionAsync<T>(
                 Func<CancellationToken, Task<T>> work,

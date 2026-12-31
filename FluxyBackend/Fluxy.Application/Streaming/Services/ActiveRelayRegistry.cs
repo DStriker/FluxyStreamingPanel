@@ -20,9 +20,10 @@ namespace Fluxy.Application.Streaming.Services
         public bool TryRegister(
             Guid connectionId,
             Guid subscriptionId,
+            Guid streamId,
             out CancellationToken cancellationToken)
         {
-            var entry = new Entry(subscriptionId);
+            var entry = new Entry(subscriptionId, streamId);
 
             if (!_entries.TryAdd(connectionId, entry))
             {
@@ -66,6 +67,36 @@ namespace Fluxy.Application.Streaming.Services
         }
 
         /// <inheritdoc />
+        public int CancelForStream(Guid streamId)
+        {
+            var cancelled = 0;
+
+            foreach (var pair in _entries)
+            {
+                if (pair.Value.StreamId != streamId)
+                {
+                    continue;
+                }
+
+                var entry = pair.Value;
+
+                if (!_entries.TryRemove(pair.Key, out var removedEntry))
+                {
+                    continue;
+                }
+
+                if (removedEntry.Cancel())
+                {
+                    cancelled++;
+                }
+
+                removedEntry.Dispose();
+            }
+
+            return cancelled;
+        }
+
+        /// <inheritdoc />
         public CancellationToken LinkedToken(Guid connectionId, CancellationToken requestAborted)
         {
             if (!_entries.TryGetValue(connectionId, out var entry))
@@ -90,13 +121,16 @@ namespace Fluxy.Application.Streaming.Services
             private readonly CancellationTokenSource _source = new();
             private int _cancelled;
 
-            public Entry(Guid subscriptionId)
+            public Entry(Guid subscriptionId, Guid streamId)
             {
                 SubscriptionId = subscriptionId;
+                StreamId = streamId;
                 Token = _source.Token;
             }
 
             public Guid SubscriptionId { get; }
+
+            public Guid StreamId { get; }
 
             public CancellationToken Token { get; }
 

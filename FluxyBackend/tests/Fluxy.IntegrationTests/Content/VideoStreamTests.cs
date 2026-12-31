@@ -116,6 +116,7 @@ namespace Fluxy.IntegrationTests.Content
         public async Task StartAndStopChangeOnlyTheStatusAndAreIdempotent()
         {
             await CreateAdminAndSignInAsync();
+            Fixture.Factory.StreamRunner.Availability = Fluxy.Core.Streaming.Outcomes.FfmpegAvailability.Ok("9.1");
             var categoryId = await CreateCategoryAsync("Live", "VideoStream");
             var streamId = await CreateStreamAsync(categoryId, "News");
 
@@ -364,6 +365,7 @@ namespace Fluxy.IntegrationTests.Content
         public async Task BulkTransitionsReportEachStreamAndRestartMarksItRunning()
         {
             await CreateAdminAndSignInAsync();
+            Fixture.Factory.StreamRunner.Availability = Fluxy.Core.Streaming.Outcomes.FfmpegAvailability.Ok("9.1");
             var categoryId = await CreateCategoryAsync("Bulk transitions", "VideoStream");
             var first = await CreateStreamAsync(categoryId, "First");
             var second = await CreateStreamAsync(categoryId, "Second");

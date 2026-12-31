@@ -1,24 +1,17 @@
 using Fluxy.Core.Series.Interfaces;
 using Fluxy.Core.Series.Outcomes;
 using Fluxy.Core.Series.ReadModels;
+using Fluxy.Core.Streaming.Interfaces;
 using Fluxy.Core.Vod.Enums;
 
 namespace Fluxy.Application.Series.Services
 {
     /// <summary>
-    /// The transcoding surface of this pass: the formats the menu offers, and an honest
-    /// refusal because nothing yet encodes a file.
+    /// The episode transcoding surface: probes FFmpeg 9.1 availability, exposes the latest job
+    /// snapshot and starts real asynchronous jobs through the shared coordinator/executor.
     /// </summary>
-    /// <remarks>
-    /// The format and action enums are shared with the on-demand catalogue. The endpoint, the
-    /// format list and the response table exist so the episode table can draw the operation and
-    /// say why it is unavailable, rather than offering buttons whose every press would be
-    /// refused by a missing route. No job row is written: a queued job no worker would pick up
-    /// is a lie the operator would discover only by waiting.
-    /// </remarks>
     public sealed class EpisodeTranscodeService : IEpisodeTranscodeService
     {
-        /// <summary>The five formats the menu offers, in the order it draws them.</summary>
         private static readonly IReadOnlyList<VodTranscodeFormat> Formats =
         [
             VodTranscodeFormat.Mp4,
@@ -28,28 +21,48 @@ namespace Fluxy.Application.Series.Services
             VodTranscodeFormat.Flv
         ];
 
-        /// <summary>The sentence a format outside the enum gets.</summary>
         private static readonly string[] FormatRule =
             ["The format must be one of: mp4, avi, mkv, mpg, flv."];
 
-        /// <inheritdoc />
-        public EpisodeTranscodeAvailability GetAvailability() => new()
+        private readonly IStreamProcessRunner _runner;
+        private readonly Streaming.Services.TranscodeJobCoordinator _coordinator;
+        private readonly Streaming.Services.TranscodeJobExecutor _executor;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="EpisodeTranscodeService"/> class.
+        /// </summary>
+        public EpisodeTranscodeService(
+            IStreamProcessRunner runner,
+            Streaming.Services.TranscodeJobCoordinator coordinator,
+            Streaming.Services.TranscodeJobExecutor executor)
         {
-            Available = false,
-            Formats = Formats
-        };
+            _runner = runner;
+            _coordinator = coordinator;
+            _executor = executor;
+        }
 
         /// <inheritdoc />
-        public EpisodeTranscodeOutcome Request(
+        public async Task<EpisodeTranscodeAvailability> GetAvailabilityAsync(
+            Guid? episodeId,
+            CancellationToken cancellationToken = default)
+        {
+            var availability = await _runner.CheckAsync(cancellationToken);
+
+            return new EpisodeTranscodeAvailability
+            {
+                Available = availability.Available,
+                Formats = Formats,
+                Job = episodeId is { } id ? _coordinator.GetEpisodeJob(id) : null
+            };
+        }
+
+        /// <inheritdoc />
+        public async Task<EpisodeTranscodeOutcome> RequestAsync(
             Guid seriesId,
             Guid episodeId,
-            VodTranscodeFormat format)
+            VodTranscodeFormat format,
+            CancellationToken cancellationToken = default)
         {
-            // The identifiers are part of the contract rather than this stub's answer: the real
-            // implementation needs them, and accepting them now keeps the transport unchanged.
-            _ = seriesId;
-            _ = episodeId;
-
             if (!Enum.IsDefined(format))
             {
                 return new EpisodeTranscodeOutcome
@@ -63,9 +76,35 @@ namespace Fluxy.Application.Series.Services
                 };
             }
 
+            var availability = await _runner.CheckAsync(cancellationToken);
+
+            if (!availability.Available)
+            {
+                return new EpisodeTranscodeOutcome
+                {
+                    Action = VodTranscodeAction.Unavailable,
+                    Format = format
+                };
+            }
+
+            var handle = _coordinator.TryStartEpisode(episodeId, format);
+
+            if (handle is null)
+            {
+                return new EpisodeTranscodeOutcome
+                {
+                    Action = VodTranscodeAction.InProgress,
+                    Format = format
+                };
+            }
+
+            _coordinator.Run(
+                handle,
+                token => _executor.ExecuteEpisodeAsync(seriesId, episodeId, format, handle, token));
+
             return new EpisodeTranscodeOutcome
             {
-                Action = VodTranscodeAction.Unavailable,
+                Action = VodTranscodeAction.Started,
                 Format = format
             };
         }

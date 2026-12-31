@@ -5,8 +5,10 @@ using Fluxy.Application;
 using Fluxy.Application.Backups.Services;
 using Fluxy.Application.Epg.Services;
 using Fluxy.Application.PublicAccess.Services;
+using Fluxy.Application.Streaming.Services;
 using Fluxy.API.Middleware;
 using Fluxy.Core.Backups.Options;
+using Fluxy.Core.Streaming.Options;
 using Fluxy.DataAccess;
 using Microsoft.AspNetCore.HttpLogging;
 
@@ -62,6 +64,37 @@ namespace Fluxy.API
                 Path.Combine(builder.Environment.ContentRootPath, backups.Directory));
 
             builder.Services.AddSingleton(backups);
+
+            // The streaming output root is resolved against the content root here for the same
+            // reason: `streaming` means `Fluxy.API/streaming/` whatever the working directory.
+            // The FFmpeg path stays a configured host executable, never bundled or downloaded.
+            var streaming = builder.Configuration
+                .GetSection(StreamingOptions.SectionName)
+                .Get<StreamingOptions>() ?? new StreamingOptions();
+
+            var outputRoot = string.IsNullOrWhiteSpace(streaming.OutputRoot)
+                ? "streaming"
+                : streaming.OutputRoot.Trim();
+
+            streaming.OutputRoot = Path.GetFullPath(
+                Path.Combine(builder.Environment.ContentRootPath, outputRoot));
+
+            if (string.IsNullOrWhiteSpace(streaming.FfmpegPath))
+            {
+                streaming.FfmpegPath = "ffmpeg";
+            }
+
+            builder.Services.AddSingleton(streaming);
+
+            // Hosted wrappers over the process-wide singletons: startup reconciliation/shutdown of
+            // managed stream processes, the HLS session sweeper and the transcode coordinator's
+            // stale temp cleanup and shutdown cancellation.
+            builder.Services.AddHostedService(
+                provider => provider.GetRequiredService<StreamProcessSupervisor>());
+            builder.Services.AddHostedService(
+                provider => provider.GetRequiredService<HlsSessionSweeper>());
+            builder.Services.AddHostedService(
+                provider => provider.GetRequiredService<TranscodeJobCoordinator>());
 
             // The scheduler is registered beside the services it uses. `AddApplicationServices`
             // deliberately does not register it, because a hosted service belongs to the host's

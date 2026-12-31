@@ -365,6 +365,21 @@ namespace Fluxy.DataAccess.Repositories
                     cancellationToken);
 
         /// <inheritdoc />
+        public Task<int> EndAllLiveForStreamAsync(
+            ConnectionStreamKind kind,
+            Guid streamId,
+            DateTimeOffset endedAt,
+            CancellationToken cancellationToken = default)
+            => _context.ConnectionLogs
+                .Where(log =>
+                    log.StreamKind == kind
+                    && log.StreamId == streamId
+                    && log.EndedAt == null)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(log => log.EndedAt, endedAt),
+                    cancellationToken);
+
+        /// <inheritdoc />
         public Task<int> CountAsync(CancellationToken cancellationToken = default)
             // Unfiltered by design: the seeder asks "has anything ever been captured here", not
             // "does this screen have rows".

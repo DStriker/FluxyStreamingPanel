@@ -1,7 +1,10 @@
+using Fluxy.API.Contracts.Common;
+
 namespace Fluxy.API.Contracts.Vod
 {
     /// <summary>
-    /// Whether this installation can transcode, and the formats the menu offers.
+    /// Whether this installation can transcode, the formats the menu offers and the latest job
+    /// snapshot of one item when one was named.
     /// </summary>
     public sealed record AdminVodTranscodeAvailabilityResponse
     {
@@ -10,5 +13,8 @@ namespace Fluxy.API.Contracts.Vod
 
         /// <summary>Format names, in the order the menu draws them.</summary>
         public required IReadOnlyList<string> Formats { get; init; }
+
+        /// <summary>Latest job snapshot for the named item, or null.</summary>
+        public TranscodeJobResponse? Job { get; init; }
     }
 }

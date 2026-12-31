@@ -29,5 +29,8 @@ namespace Fluxy.Core.Streaming.Models
 
         /// <summary>Stored active source reported by the relay, or null when none is recorded.</summary>
         public string? ActiveSource { get; init; }
+
+        /// <summary>Persisted generated process identifier when known, or null.</summary>
+        public int? ProcessPid { get; init; }
     }
 }

@@ -36,7 +36,10 @@ namespace Fluxy.Core.Streams.Enums
         AlreadyExists,
 
         /// <summary>One of the values did not pass validation; which one is in the errors.</summary>
-        Invalid
+        Invalid,
+
+        /// <summary>The stream process is unavailable on this server.</summary>
+        ProcessUnavailable
     }
 
     /// <summary>

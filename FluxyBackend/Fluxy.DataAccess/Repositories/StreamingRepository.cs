@@ -108,7 +108,7 @@ namespace Fluxy.DataAccess.Repositories
                     && stream.Status == VideoStreamStatus.Running
                     && _context.BouquetVideoStreams.Any(link =>
                         link.VideoStreamId == stream.Id && bouquets.Contains(link.BouquetId)))
-                .Select(stream => new { stream.Id, stream.Type, stream.ActiveSource })
+                .Select(stream => new { stream.Id, stream.Type, stream.ActiveSource, stream.ProcessPid })
                 .FirstOrDefaultAsync(cancellationToken);
 
             if (row is null)
@@ -131,10 +131,14 @@ namespace Fluxy.DataAccess.Repositories
                 {
                     VideoStreamType.OnDemand => RelayDeliveryMode.Relay,
                     VideoStreamType.Redirect => RelayDeliveryMode.Redirect,
+                    VideoStreamType.Permanent or VideoStreamType.OnlineSeries
+                        or VideoStreamType.VodPlaylist or VideoStreamType.FilePlaylist
+                        => RelayDeliveryMode.Generated,
                     _ => RelayDeliveryMode.Deferred
                 },
                 Sources = sources,
-                ActiveSource = row.ActiveSource
+                ActiveSource = row.ActiveSource,
+                ProcessPid = row.ProcessPid
             };
         }
 

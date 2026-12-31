@@ -1,11 +1,13 @@
 # Stream relay on demand (P3a)
 
 The public stream endpoints behind the P0 guard: `/live`, `/audio`, `/vod` and `/series`.
-P3a relays raw source bytes in-process and redirects where configured; it runs **no ffmpeg, no
-transcoding, no HLS packaging/TS conversion, no restream settings and no remote server routing**.
-P3b (`Permanent`, `OnlineSeries`, `VodPlaylist`, `FilePlaylist`) and P3c (`/timeshift`, archive)
-are out of scope and the portal/player UI (P4/P5) is out of scope too. No survey/player/portal
-JavaScript is served here.
+P3a relays raw source bytes in-process and redirects where configured; for raw targets it runs
+**no ffmpeg, no transcoding, no HLS packaging/TS conversion, no restream settings and no remote
+server routing**. P3b (`stream-relay-permanent`) adds real ffmpeg 9.1 processes for video
+`Permanent`, `OnlineSeries`, `VodPlaylist` and `FilePlaylist` and serves their generated HLS/TS
+packages through `/live` — see [stream-relay-permanent.md](stream-relay-permanent.md). P3c
+(`/timeshift`, archive recording/retention/`DelayMinutes`) and the portal/player UI (P4/P5) remain
+out of scope. No survey/player/portal JavaScript is served here.
 
 ## Routes and dual access
 
@@ -15,6 +17,7 @@ class `[Route]` and no `:guid` constraints:
 | Route | Target |
 | --- | --- |
 | `GET /live/{access}/{streamId}/{streamType?}` | configured live video stream |
+| `GET /live/{access}/{streamId}/hls/{segment}` | generated HLS segment for a validated session |
 | `GET /audio/{access}/{streamId}/{streamType?}` | configured live audio stream |
 | `GET /vod/{access}/{vodId}` | on-demand video item |
 | `GET /series/{access}/{episodeId}` | series episode |
@@ -63,9 +66,12 @@ plan is attached, otherwise stored `OutputFormats`) answers `auth_failed` before
 D22 effective type: OnDemand is TS only (`hls` request falls back to `ts` for raw bytes); Redirect
 keeps its original type (`hls` when the first source path ends `.m3u8`, else `ts`); VOD and series
 routes have no stream-type segment. Video `Permanent`, `OnlineSeries`, `VodPlaylist` and
-`FilePlaylist` are recognized as visible kinds and refused neutrally with `auth_failed` after the
-type gate without a connection row, stream problem or bytes (the single service dispatch boundary
-P3b replaces).
+`FilePlaylist` map to `RelayDeliveryMode.Generated = 4` and are served through
+`IGeneratedStreamService` after the same visibility/plan gate: both `ts` and `hls` are supported
+subject to `OutputMpegTs`/`OutputHls` (no fallback for a forbidden type); a Stopped/hidden/foreign
+target stays `unknown_id`, and a visible Running target without ready output ends its opened row
+and answers neutral `404 stream_unavailable`. `Deferred = 3` stays reserved and is emitted by no
+repository path.
 
 ## Connection lifecycle, limits, and kinds
 
@@ -77,7 +83,8 @@ column is an unconstrained `smallint` and existing values 1/2 are unchanged.
 Relay targets open one active row before any bytes: `SubscriptionId`, `StreamKind` (VideoStream,
 AudioStream, Vod, Series), `StreamId` (stream/VOD/episode id), `ServerId = MainServer.Id` (single
 node local/main only; `PreferredServerId` ignored), `Ip`/`UserAgent`/GeoIP country+ISP snapshot,
-`StartedAt`, `EndedAt = null`, `BroadcastPid = null`. Effective max is plan-derived
+`StartedAt`, `EndedAt = null`, `BroadcastPid = current generated stream PID when known (null for
+raw P3a paths)`. Effective max is plan-derived
 (`Derived.MaxConnections`) when a plan is attached, otherwise stored `MaxConnections`; `null` is
 unlimited and a finite ceiling refuses when `current >= max` (`current` counts all live
 `ended_at IS NULL` rows of the subscription across every kind).
@@ -182,21 +189,43 @@ reaches the client. Local paths come only from admin-configured sources. Every s
 `ActiveSource` is admin metadata and no source URL is returned except an intended redirect
 `Location`. Failure descriptions are generic; logs carry ids/reasons, not tokens or sources.
 
+## P3b generated HTTP serving (see stream-relay-permanent.md)
+
+For the four generated video kinds `StreamRelayService` delegates to `GeneratedStreamService`:
+
+- `/live/{access}/{streamId}/ts` opens one connection row, waits `OutputReadyTimeoutSeconds` for a
+  complete listed segment, then streams live MPEG-TS assembled from the HLS segments (chunked, no
+  Content-Length, no `Accept-Ranges`, Range ignored, no-store) and ends on abort/reset/stop/process
+  exit.
+- `/live/{access}/{streamId}/hls` opens one row and registers an HLS session, answering an internal
+  relative `302` with `session=<connectionId>` appended while preserving the existing access query
+  (`play_token`/`token`). Sessionized playlist reloads and the guarded
+  `/live/{access}/{streamId}/hls/{segment}` route validate/touch that same row (never a second
+  slot), rewrite safe `seg_NNNNNN.ts` links, enforce strict regex/path containment and answer
+  no-store; missing/expired sessions and segments are neutral 404 without failure-row amplification.
+  `HlsSessionSweeper` ends idle/cancelled sessions and completes rows idempotently; reset-all and
+  stop/process exit cancel sessions and end rows. Generated rows carry `BroadcastPid`.
+
 ## Layering and verification
 
-Core under `Fluxy.Core/Streaming/` (`Models`, `Enums`, `Outcomes`, `Interfaces`, `Utils`,
+Core under `Fluxy.Core/Streaming/` (`Models`, `Enums`, `Outcomes`, `Interfaces`, `Options`, `Utils`,
 `Repositories`) plus additive `PublicAccess`/`Requests`/`Subscriptions` changes; Application
 services under `Fluxy.Application/Streaming/Services/` (`ActiveRelayRegistry`,
-`RelayConnectionService`, `StreamRelaySources`, `StreamRelayService`,
+`RelayConnectionService`, `StreamRelaySources`, `StreamRelayService`, `GeneratedStreamService`,
+`StreamOutputStore`, `HlsSessionRegistry`, `HlsSessionSweeper`, `StreamProcessSpecBuilder`,
+`StreamProcessSupervisor`, `LocalStreamProcessRunner`, `TranscodeJobCoordinator`,
+`TranscodeSourceAcquirer`, `TranscodeJobExecutor`, `NullArchiveRecordingHook`,
 `SubscriptionConnectionResetService`) wired in `ServiceCollectionExtensions`; DataAccess
 `StreamingRepository` and `ConnectionLogRepository` additions; API `StreamRelayController`, reset
 actions, `ResetSubscriptionConnectionsResponse`.
 
-No database migration is expected or added: `ConnectionStreamKind` and
+P3a added no migration; P3b adds exactly one (`AddVideoStreamProcessPid`, nullable
+`video_streams.process_pid`). `ConnectionStreamKind` and
 `ApiRequestFailureReason.StreamUnavailable = 13` are append-only smallint values and
 `subscriptions.play_token` plus the existing `connection_logs` columns already exist. `dotnet ef
 migrations has-pending-model-changes --project Fluxy.DataAccess` reports no changes. Unit and
-integration suites cover dual access, guard refusals, visibility/P3b boundary, type gates,
+integration suites cover dual access, guard refusals, visibility/type gates,
 relay/failover, ActiveSource, stream problems, Range 200/206/416, redirects, atomic limits and
 concurrent starts, reset ownership/cancellation/idempotence, connection-log kinds/titles,
-no-store and no-leak rules.
+no-store and no-leak rules, plus the P3b generated TS/HLS, session, lifecycle and reconciliation
+suites.

@@ -17,9 +17,9 @@ namespace Fluxy.UnitTests.Streaming
             var second = Guid.NewGuid();
             var other = Guid.NewGuid();
 
-            Assert.True(registry.TryRegister(first, subscriptionA, out var firstToken));
-            Assert.True(registry.TryRegister(second, subscriptionA, out var secondToken));
-            Assert.True(registry.TryRegister(other, subscriptionB, out var otherToken));
+            Assert.True(registry.TryRegister(first, subscriptionA, Guid.NewGuid(), out var firstToken));
+            Assert.True(registry.TryRegister(second, subscriptionA, Guid.NewGuid(), out var secondToken));
+            Assert.True(registry.TryRegister(other, subscriptionB, Guid.NewGuid(), out var otherToken));
             Assert.False(firstToken.IsCancellationRequested);
 
             Assert.Equal(2, registry.CancelAllForSubscription(subscriptionA));
@@ -42,7 +42,7 @@ namespace Fluxy.UnitTests.Streaming
         {
             var registry = new ActiveRelayRegistry();
             var connection = Guid.NewGuid();
-            Assert.True(registry.TryRegister(connection, Guid.NewGuid(), out _));
+            Assert.True(registry.TryRegister(connection, Guid.NewGuid(), Guid.NewGuid(), out _));
 
             using var request = new CancellationTokenSource();
             var linked = registry.LinkedToken(connection, request.Token);
@@ -59,6 +59,21 @@ namespace Fluxy.UnitTests.Streaming
             Assert.True(registry.LinkedToken(Guid.NewGuid(), CancellationToken.None).IsCancellationRequested);
             Assert.Equal(0, registry.CancelAllForSubscription(Guid.NewGuid()));
             registry.Unregister(Guid.NewGuid());
+        }
+
+        [Fact]
+        public void CancelForStreamCancelsAndRemovesEntriesSoTheIdCanBeRegisteredAgain()
+        {
+            var registry = new ActiveRelayRegistry();
+            var connection = Guid.NewGuid();
+            var subscription = Guid.NewGuid();
+            var stream = Guid.NewGuid();
+            Assert.True(registry.TryRegister(connection, subscription, stream, out var token));
+
+            Assert.Equal(1, registry.CancelForStream(stream));
+            Assert.True(token.IsCancellationRequested);
+            Assert.True(registry.TryRegister(connection, subscription, stream, out _));
+            registry.Unregister(connection);
         }
     }
 }

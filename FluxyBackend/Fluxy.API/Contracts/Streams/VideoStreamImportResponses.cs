@@ -67,6 +67,11 @@ namespace Fluxy.API.Contracts.Streams
                         "validation_failed",
                         "Some of the values you entered are not valid."),
 
+                VideoStreamImportStatus.ProcessUnavailable =>
+                    (StatusCodes.Status503ServiceUnavailable,
+                        VideoStreamResponses.ProcessUnavailableCode,
+                        "This server could not stop a running stream for the import. Nothing was imported; try again."),
+
                 VideoStreamImportStatus.Conflict =>
                     (StatusCodes.Status409Conflict,
                         ConflictCode,

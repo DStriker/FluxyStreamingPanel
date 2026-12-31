@@ -443,7 +443,7 @@ namespace Fluxy.IntegrationTests.Content
         }
 
         [Fact]
-        public async Task EpisodeTranscodingIsAnHonestStub()
+        public async Task EpisodeTranscodingIsRefusedWhenFfmpegIsUnavailable()
         {
             await CreateAdminAndSignInAsync();
             var categoryId = await CreateCategoryAsync("Drama");

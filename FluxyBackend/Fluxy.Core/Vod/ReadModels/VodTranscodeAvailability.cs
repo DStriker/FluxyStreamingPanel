@@ -19,5 +19,8 @@ namespace Fluxy.Core.Vod.ReadModels
 
         /// <summary>The formats the request may name, in the order the menu draws them.</summary>
         public required IReadOnlyList<VodTranscodeFormat> Formats { get; init; }
+
+        /// <summary>The latest job snapshot for one item, or null when none exists or no item was named.</summary>
+        public VodTranscodeJob? Job { get; init; }
     }
 }

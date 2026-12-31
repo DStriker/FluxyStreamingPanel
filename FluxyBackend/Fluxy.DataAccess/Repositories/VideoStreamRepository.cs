@@ -228,6 +228,7 @@ namespace Fluxy.DataAccess.Repositories
                     Id = entry.Id,
                     Name = entry.Name,
                     Type = entry.Type,
+                    Status = entry.Status,
                     TranscodingServerId = entry.TranscodingServerId,
                 })
                 .ToListAsync(cancellationToken);
@@ -447,6 +448,98 @@ namespace Fluxy.DataAccess.Repositories
             entity.Status = status;
             return previous;
         }
+
+        /// <inheritdoc />
+        public async Task<VideoStreamStatus?> SetRunningWithProcessAsync(
+            Guid id,
+            int? pid,
+            CancellationToken cancellationToken = default)
+        {
+            var entity = await _context.VideoStreams.FindAsync([id], cancellationToken);
+
+            if (entity is null)
+            {
+                return null;
+            }
+
+            var previous = entity.Status;
+            entity.Status = VideoStreamStatus.Running;
+            entity.ProcessPid = pid;
+            entity.ActiveSource = null;
+            return previous;
+        }
+
+        /// <inheritdoc />
+        public async Task<VideoStreamStatus?> SetStoppedAsync(
+            Guid id,
+            CancellationToken cancellationToken = default)
+        {
+            var entity = await _context.VideoStreams.FindAsync([id], cancellationToken);
+
+            if (entity is null)
+            {
+                return null;
+            }
+
+            var previous = entity.Status;
+            entity.Status = VideoStreamStatus.Stopped;
+            entity.ProcessPid = null;
+            entity.ActiveSource = null;
+            return previous;
+        }
+
+        /// <inheritdoc />
+        public async Task<bool> SetProcessPidAsync(
+            Guid id,
+            int? pid,
+            CancellationToken cancellationToken = default)
+        {
+            var entity = await _context.VideoStreams.FindAsync([id], cancellationToken);
+
+            if (entity is null)
+            {
+                return false;
+            }
+
+            entity.ProcessPid = pid;
+            return true;
+        }
+
+        /// <inheritdoc />
+        public async Task<bool> ClearActiveSourceAsync(
+            Guid id,
+            CancellationToken cancellationToken = default)
+        {
+            var entity = await _context.VideoStreams.FindAsync([id], cancellationToken);
+
+            if (entity is null)
+            {
+                return false;
+            }
+
+            entity.ActiveSource = null;
+            return true;
+        }
+
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<VideoStreamProcessState>> ReadProcessStatesAsync(
+            CancellationToken cancellationToken = default)
+            => await _context.VideoStreams
+                .AsNoTracking()
+                .Where(stream => stream.ProcessPid != null
+                    || stream.Type == VideoStreamType.Permanent
+                    || stream.Type == VideoStreamType.OnlineSeries
+                    || stream.Type == VideoStreamType.VodPlaylist
+                    || stream.Type == VideoStreamType.FilePlaylist)
+                .Select(stream => new VideoStreamProcessState
+                {
+                    Id = stream.Id,
+                    Type = stream.Type,
+                    Status = stream.Status,
+                    ProcessPid = stream.ProcessPid,
+                    ActiveSource = stream.ActiveSource
+                })
+                .ToListAsync(cancellationToken);
 
         /// <inheritdoc />
         public async Task<IReadOnlyList<VideoStreamStatusCountRow>> ReadStatusCountsAsync(

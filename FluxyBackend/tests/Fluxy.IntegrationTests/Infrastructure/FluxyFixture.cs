@@ -1,3 +1,4 @@
+using Fluxy.Application.Streaming.Services;
 using Fluxy.Core.Persistence.Interfaces;
 using Fluxy.IntegrationTests.Infrastructure.Fakes;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -115,6 +116,12 @@ namespace Fluxy.IntegrationTests.Infrastructure
             Factory.StatsProbe.Reset();
             Factory.EpgFetcher.Reset();
             Factory.FirewallBlocker.Reset();
+            Factory.StreamRunner.Reset();
+
+            // Stop every supervised runtime retained from the previous test before the shared
+            // database is truncated, so no background retry loop outlives its test.
+            await Factory.Services.GetRequiredService<StreamProcessSupervisor>()
+                .StopAsync(CancellationToken.None);
 
             // Every test starts at wall clock. Access tokens are minted from the injected fake
             // TimeProvider, while JwtBearer validates their lifetime against real time with
@@ -147,6 +154,43 @@ namespace Fluxy.IntegrationTests.Infrastructure
             // The archives are files, not rows: the truncation above does not touch them, so the
             // directory is emptied here for the same reason. The tool's counters are reset with it.
             ResetBackups();
+
+            // Generated stream/transcode artifacts live on disk too; clear them between tests.
+            ResetStreaming();
+        }
+
+        /// <summary>Empties the streaming output root created by the host.</summary>
+        private void ResetStreaming()
+        {
+            var root = Factory.StreamingOutputDirectory;
+
+            if (!Directory.Exists(root))
+            {
+                Directory.CreateDirectory(root);
+                return;
+            }
+
+            foreach (var directory in Directory.EnumerateDirectories(root))
+            {
+                try
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+
+            foreach (var file in Directory.EnumerateFiles(root))
+            {
+                try
+                {
+                    File.Delete(file);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
         }
 
         /// <summary>Empties the backup directory and the fake tool's state.</summary>
@@ -205,6 +249,12 @@ namespace Fluxy.IntegrationTests.Infrastructure
             if (!string.IsNullOrEmpty(_backupDirectory) && Directory.Exists(_backupDirectory))
             {
                 Directory.Delete(_backupDirectory, recursive: true);
+            }
+
+            if (!string.IsNullOrEmpty(Factory.StreamingOutputDirectory)
+                && Directory.Exists(Factory.StreamingOutputDirectory))
+            {
+                Directory.Delete(Factory.StreamingOutputDirectory, recursive: true);
             }
         }
     }

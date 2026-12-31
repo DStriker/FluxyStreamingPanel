@@ -11,7 +11,10 @@ namespace Fluxy.Core.Streaming.Enums
         /// <summary>The installation answers a 302 to the first configured source.</summary>
         Redirect = 2,
 
-        /// <summary>Recognized but deferred to P3b; refused without a connection or stream problem.</summary>
-        Deferred = 3
+        /// <summary>Recognized but deferred to P3b; reserved and emitted by no repository path.</summary>
+        Deferred = 3,
+
+        /// <summary>Delivered from an ffmpeg-generated HLS/TS package owned by this installation.</summary>
+        Generated = 4
     }
 }

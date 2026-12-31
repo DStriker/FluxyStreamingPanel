@@ -15,6 +15,12 @@ namespace Fluxy.Core.Vod.Enums
         Unavailable,
 
         /// <summary>The requested format names no member of <see cref="VodTranscodeFormat"/>.</summary>
-        Invalid
+        Invalid,
+
+        /// <summary>A real transcode job was started.</summary>
+        Started,
+
+        /// <summary>This item already has a running transcode job.</summary>
+        InProgress
     }
 }

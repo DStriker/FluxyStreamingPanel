@@ -67,7 +67,7 @@ namespace Fluxy.UnitTests.Streaming
         }
 
         [Fact]
-        public async Task PlanEffectiveBouquetsAndDeferredPermanentFamilyAreApplied()
+        public async Task PlanEffectiveBouquetsAndGeneratedTargetsAreDelegatedAfterTheTypeGate()
         {
             var harness = Harness();
             var planBouquet = Guid.NewGuid();
@@ -80,7 +80,7 @@ namespace Fluxy.UnitTests.Streaming
             {
                 Kind = RelayTargetKind.Video,
                 Id = streamId,
-                Mode = RelayDeliveryMode.Deferred,
+                Mode = RelayDeliveryMode.Generated,
                 Sources = ["https://cdn.example/live.ts"]
             };
 
@@ -89,11 +89,15 @@ namespace Fluxy.UnitTests.Streaming
                 TestContext.Current.CancellationToken);
 
             Assert.Equal(RelayOutcomeKind.NotFound, outcome.Kind);
-            Assert.Equal(ApiRequestFailureReason.AuthFailed, outcome.FailureReason);
+            Assert.Equal(ApiRequestFailureReason.StreamUnavailable, outcome.FailureReason);
             Assert.Equal([planBouquet], harness.Streaming.LastBouquetIds);
             Assert.Empty(harness.Connections.Requests);
             Assert.Empty(harness.Problems.Problems);
             Assert.Empty(harness.Streaming.ActiveSourceUpdates);
+            var call = Assert.Single(harness.Generated.Calls);
+            Assert.Equal(streamId, call.Target.Id);
+            Assert.Equal(RelayStreamType.MpegTs, call.StreamType);
+            Assert.Equal(2, call.MaxConnections);
         }
 
         [Fact]
@@ -466,6 +470,7 @@ namespace Fluxy.UnitTests.Streaming
                 environment,
                 time,
                 NullLogger<StreamRelaySources>.Instance);
+            var generated = new FakeGeneratedStreamService();
             var service = new StreamRelayService(
                 subscriptions,
                 streaming,
@@ -473,6 +478,7 @@ namespace Fluxy.UnitTests.Streaming
                 registry,
                 sources,
                 problems,
+                generated,
                 NullLogger<StreamRelayService>.Instance);
 
             return new TestHarness(
@@ -481,6 +487,7 @@ namespace Fluxy.UnitTests.Streaming
                 connections,
                 problems,
                 http,
+                generated,
                 service);
         }
 
@@ -553,6 +560,7 @@ namespace Fluxy.UnitTests.Streaming
             FakeConnectionService Connections,
             FakeStreamProblemService Problems,
             QueueHandler Http,
+            FakeGeneratedStreamService Generated,
             StreamRelayService Service);
 
         private sealed record RequestSnapshot(string? UserAgent, string? Range);
@@ -655,7 +663,7 @@ namespace Fluxy.UnitTests.Streaming
 
                 Requests.Add(request);
                 var id = Guid.NewGuid();
-                _registry.TryRegister(id, request.SubscriptionId, out _);
+                _registry.TryRegister(id, request.SubscriptionId, request.StreamId, out _);
                 return Task.FromResult(RelayConnectionAttempt.Open(id));
             }
 
@@ -665,6 +673,29 @@ namespace Fluxy.UnitTests.Streaming
                 _registry.Unregister(connectionId);
                 return Task.CompletedTask;
             }
+        }
+
+        private sealed class FakeGeneratedStreamService : IGeneratedStreamService
+        {
+            public List<(RelayRequest Request, RelayTarget Target, int? MaxConnections, RelayStreamType StreamType)>
+                Calls { get; } = [];
+
+            public Task<RelayOutcome> OpenAsync(
+                RelayRequest request,
+                RelayTarget target,
+                int? maxConnections,
+                RelayStreamType streamType,
+                CancellationToken cancellationToken = default)
+            {
+                Calls.Add((request, target, maxConnections, streamType));
+                return Task.FromResult(RelayOutcome.NotFound(RelayFailureReasons.StreamUnavailable));
+            }
+
+            public Task<RelaySession?> OpenSegmentAsync(
+                RelayRequest request,
+                string segment,
+                CancellationToken cancellationToken = default)
+                => Task.FromResult<RelaySession?>(null);
         }
 
         private sealed class FakeStreamProblemService : IStreamProblemService

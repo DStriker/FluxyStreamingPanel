@@ -20,10 +20,10 @@ namespace Fluxy.Application.Streaming.Services
     /// active-source update, VOD/series Range streaming and failure mapping.
     /// </summary>
     /// <remarks>
-    /// No ffmpeg, transcoding, HLS packaging or restream settings run here: raw source bytes are
-    /// relayed unchanged. Video Permanent/OnlineSeries/VodPlaylist/FilePlaylist are recognized by
-    /// the visibility lookup as <see cref="RelayDeliveryMode.Deferred"/> and refused neutrally
-    /// after the type gate, without a connection row or stream problem.
+    /// No ffmpeg, transcoding, HLS packaging or restream settings run here for raw targets:
+    /// source bytes are relayed unchanged. Video Permanent/OnlineSeries/VodPlaylist/FilePlaylist
+    /// are resolved as <see cref="RelayDeliveryMode.Generated"/> and delegated to
+    /// <see cref="IGeneratedStreamService"/> after the stream-type gate.
     /// </remarks>
     public sealed class StreamRelayService : IStreamRelayService
     {
@@ -33,6 +33,7 @@ namespace Fluxy.Application.Streaming.Services
         private readonly IActiveRelayRegistry _registry;
         private readonly StreamRelaySources _sources;
         private readonly IStreamProblemService _problems;
+        private readonly IGeneratedStreamService _generated;
         private readonly ILogger<StreamRelayService> _logger;
 
         /// <summary>
@@ -45,6 +46,7 @@ namespace Fluxy.Application.Streaming.Services
             IActiveRelayRegistry registry,
             StreamRelaySources sources,
             IStreamProblemService problems,
+            IGeneratedStreamService generated,
             ILogger<StreamRelayService> logger)
         {
             _subscriptions = subscriptions;
@@ -53,6 +55,7 @@ namespace Fluxy.Application.Streaming.Services
             _registry = registry;
             _sources = sources;
             _problems = problems;
+            _generated = generated;
             _logger = logger;
         }
 
@@ -86,10 +89,11 @@ namespace Fluxy.Application.Streaming.Services
             }
 
             var formats = detail.Derived?.OutputFormats ?? detail.OutputFormats;
+            RelayStreamType requested = default;
 
             if (request.TargetKind is RelayTargetKind.Video or RelayTargetKind.Audio)
             {
-                if (!RelayStreamTypes.TryParse(request.StreamType, out var requested))
+                if (!RelayStreamTypes.TryParse(request.StreamType, out requested))
                 {
                     return RelayOutcome.NotFound(RelayFailureReasons.AuthFailed);
                 }
@@ -133,9 +137,23 @@ namespace Fluxy.Application.Streaming.Services
                 }
             }
 
+            var maxConnections = detail.Derived is not null
+                ? detail.Derived.MaxConnections
+                : detail.MaxConnections;
+
             if (target.Mode is RelayDeliveryMode.Deferred)
             {
                 return RelayOutcome.NotFound(RelayFailureReasons.AuthFailed);
+            }
+
+            if (target.Mode is RelayDeliveryMode.Generated)
+            {
+                return await _generated.OpenAsync(
+                    request,
+                    target,
+                    maxConnections,
+                    requested,
+                    cancellationToken);
             }
 
             if (target.Mode is RelayDeliveryMode.Redirect)
@@ -146,10 +164,6 @@ namespace Fluxy.Application.Streaming.Services
                     ? RelayOutcome.Redirect(destination.AbsoluteUri)
                     : RelayOutcome.NotFound(RelayFailureReasons.StreamUnavailable);
             }
-
-            var maxConnections = detail.Derived is not null
-                ? detail.Derived.MaxConnections
-                : detail.MaxConnections;
 
             var attempt = await _connections.TryOpenAsync(
                 new RelayConnectionRequest
@@ -263,10 +277,10 @@ namespace Fluxy.Application.Streaming.Services
                 {
                     // Best effort: a metadata write failure is logged and never aborts the stream.
                     _logger.LogWarning(
-                        exception,
-                        "ActiveSource for {Kind} stream {StreamId} could not be updated.",
+                        "ActiveSource for {Kind} stream {StreamId} could not be updated ({ErrorType}).",
                         target.Kind,
-                        target.Id);
+                        target.Id,
+                        exception.GetType().Name);
                 }
             }
 
@@ -306,9 +320,9 @@ namespace Fluxy.Application.Streaming.Services
                 {
                     // The refusal still proceeds when the journal write failed.
                     _logger.LogWarning(
-                        exception,
-                        "The stream problem row for video stream {StreamId} could not be recorded.",
-                        target.Id);
+                        "The stream problem row for video stream {StreamId} could not be recorded ({ErrorType}).",
+                        target.Id,
+                        exception.GetType().Name);
                 }
             }
             else
@@ -580,9 +594,9 @@ namespace Fluxy.Application.Streaming.Services
             catch (Exception exception)
             {
                 _logger.LogWarning(
-                    exception,
-                    "Releasing a relay upstream response failed for connection {ConnectionId}.",
-                    connectionId);
+                    "Releasing a relay upstream response failed for connection {ConnectionId} ({ErrorType}).",
+                    connectionId,
+                    exception.GetType().Name);
             }
 
             await _connections.CompleteAsync(connectionId);
@@ -597,9 +611,9 @@ namespace Fluxy.Application.Streaming.Services
             catch (Exception exception)
             {
                 _logger.LogWarning(
-                    exception,
-                    "Releasing a relay file stream failed for connection {ConnectionId}.",
-                    connectionId);
+                    "Releasing a relay file stream failed for connection {ConnectionId} ({ErrorType}).",
+                    connectionId,
+                    exception.GetType().Name);
             }
 
             await _connections.CompleteAsync(connectionId);

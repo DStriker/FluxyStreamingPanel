@@ -519,12 +519,12 @@ namespace Fluxy.IntegrationTests.Streaming
         [InlineData(VideoStreamType.OnlineSeries)]
         [InlineData(VideoStreamType.VodPlaylist)]
         [InlineData(VideoStreamType.FilePlaylist)]
-        public async Task DeferredPermanentFamilyKindsAreAuthFailedWithoutRowOrProblem(VideoStreamType type)
+        public async Task GeneratedPermanentFamilyWithoutReadyOutputEndsRowAsStreamUnavailable(VideoStreamType type)
         {
             var ct = TestContext.Current.CancellationToken;
             var bouquet = await CreateBouquetAsync("B");
             var videoId = await CreateStreamingVideoAsync(
-                "Deferred " + type,
+                "Generated " + type,
                 type,
                 ["https://cdn.example/live.ts"],
                 VideoStreamStatus.Running);
@@ -532,19 +532,27 @@ namespace Fluxy.IntegrationTests.Streaming
             var playlist = NewPlaylistId();
             var subscriptionId = await SeedStreamingSubscriptionAsync(playlist, [bouquet]);
 
-            using var response = await SendStreamAsync(
-                $"/live/{playlist}/{videoId}/ts",
-                cancellationToken: ct);
+            using (WithOutputReadyTimeout(0))
+            {
+                using var response = await SendStreamAsync(
+                    $"/live/{playlist}/{videoId}/ts",
+                    cancellationToken: ct);
 
-            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-            Assert.Equal(StreamNotFoundBody, await ReadBodyAsync(response, ct));
-            Assert.True(response.Headers.CacheControl?.NoStore ?? false);
-            Assert.Equal(0, await CountConnectionRowsAsync(subscriptionId));
+                Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+                Assert.Equal(StreamNotFoundBody, await ReadBodyAsync(response, ct));
+                Assert.True(response.Headers.CacheControl?.NoStore ?? false);
+            }
+
+            var rows = await ReadConnectionRowsAsync(subscriptionId, ct);
+            var row = Assert.Single(rows);
+            Assert.Equal(ConnectionStreamKind.VideoStream, row.StreamKind);
+            Assert.Equal(videoId, row.StreamId);
+            Assert.NotNull(row.EndedAt);
             Assert.Equal(0, await CountStreamProblemsAsync(videoId));
 
             await CreateAdminAndSignInAsync();
             var journal = await ReadApiRequestFailuresAsync(RemoteAddress, ct);
-            Assert.Equal("auth_failed", journal.GetProperty("items")[0].GetProperty("reason").GetString());
+            Assert.Equal("stream_unavailable", journal.GetProperty("items")[0].GetProperty("reason").GetString());
         }
 
         [Fact]

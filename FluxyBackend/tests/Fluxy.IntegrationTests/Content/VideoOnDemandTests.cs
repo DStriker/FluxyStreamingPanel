@@ -390,7 +390,7 @@ namespace Fluxy.IntegrationTests.Content
         }
 
         [Fact]
-        public async Task TranscodingIsAnHonestStub()
+        public async Task TranscodingIsRefusedWhenFfmpegIsUnavailable()
         {
             await CreateAdminAndSignInAsync();
             var categoryId = await CreateCategoryAsync("Films");

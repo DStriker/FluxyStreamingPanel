@@ -2233,6 +2233,10 @@ namespace Fluxy.DataAccess.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
 
+                    b.Property<int?>("ProcessPid")
+                        .HasColumnType("integer")
+                        .HasColumnName("process_pid");
+
                     b.Property<string>("RestreamCookies")
                         .HasColumnType("text")
                         .HasColumnName("restream_cookies");

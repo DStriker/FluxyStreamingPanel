@@ -290,6 +290,28 @@ namespace Fluxy.DataAccess.Repositories
             return previous;
         }
 
+        /// <inheritdoc />
+        public async Task<bool> SwitchPlaybackIfUnchangedAsync(
+            Guid id,
+            string expectedSource,
+            Guid? expectedProfileId,
+            string newSource,
+            CancellationToken cancellationToken = default)
+        {
+            var affected = await _context.VodItems
+                .Where(item =>
+                    item.Id == id
+                    && item.Source == expectedSource
+                    && item.TranscodingProfileId == expectedProfileId)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(item => item.Source, newSource)
+                        .SetProperty(item => item.Type, VodType.Relay),
+                    cancellationToken);
+
+            return affected == 1;
+        }
+
         /// <summary>Builds one tracked row from the values a write resolved.</summary>
         private static VodItemEntity BuildEntity(VodItemWrite item) => new()
         {

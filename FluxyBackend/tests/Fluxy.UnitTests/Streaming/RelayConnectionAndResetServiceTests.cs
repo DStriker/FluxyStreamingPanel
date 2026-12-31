@@ -145,9 +145,9 @@ namespace Fluxy.UnitTests.Streaming
                 Detail = Detail(SubscriptionId, ownerId: Guid.NewGuid(), resellerId: Guid.NewGuid())
             };
             var registry = new ActiveRelayRegistry();
-            Assert.True(registry.TryRegister(firstLive, SubscriptionId, out var firstToken));
-            Assert.True(registry.TryRegister(secondLive, SubscriptionId, out var secondToken));
-            Assert.True(registry.TryRegister(otherLive, OtherSubscriptionId, out var otherToken));
+            Assert.True(registry.TryRegister(firstLive, SubscriptionId, Guid.NewGuid(), out var firstToken));
+            Assert.True(registry.TryRegister(secondLive, SubscriptionId, Guid.NewGuid(), out var secondToken));
+            Assert.True(registry.TryRegister(otherLive, OtherSubscriptionId, Guid.NewGuid(), out var otherToken));
 
             var reset = BuildResetService(logs, subscriptions, registry, out _);
 
@@ -206,8 +206,8 @@ namespace Fluxy.UnitTests.Streaming
                 Detail = Detail(SubscriptionId, ownerId: Guid.NewGuid(), resellerId: Guid.NewGuid())
             };
             var registry = new ActiveRelayRegistry();
-            Assert.True(registry.TryRegister(cleanedByRelay, SubscriptionId, out _));
-            Assert.True(registry.TryRegister(endedByReset, SubscriptionId, out _));
+            Assert.True(registry.TryRegister(cleanedByRelay, SubscriptionId, Guid.NewGuid(), out _));
+            Assert.True(registry.TryRegister(endedByReset, SubscriptionId, Guid.NewGuid(), out _));
             var cleanupAt = Now.AddSeconds(-1);
 
             // Simulate the relay cleanup path (which does not take the subscription lock) stamping
@@ -456,6 +456,23 @@ namespace Fluxy.UnitTests.Streaming
                 BeforeEndAll?.Invoke();
                 var rows = Rows.Where(row =>
                     row.SubscriptionId == subscriptionId && row.EndedAt is null).ToList();
+
+                foreach (var row in rows)
+                {
+                    row.EndedAt = endedAt;
+                }
+
+                return Task.FromResult(rows.Count);
+            }
+
+            public Task<int> EndAllLiveForStreamAsync(
+                ConnectionStreamKind kind,
+                Guid streamId,
+                DateTimeOffset endedAt,
+                CancellationToken cancellationToken = default)
+            {
+                var rows = Rows.Where(row =>
+                    row.StreamKind == kind && row.StreamId == streamId && row.EndedAt is null).ToList();
 
                 foreach (var row in rows)
                 {
