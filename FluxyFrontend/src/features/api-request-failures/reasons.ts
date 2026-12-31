@@ -26,4 +26,5 @@ export const API_REQUEST_FAILURE_REASONS: readonly ApiRequestFailureReason[] = [
   'user_agent_restricted',
   'country_restricted',
   'isp_restricted',
+  'stream_unavailable',
 ]

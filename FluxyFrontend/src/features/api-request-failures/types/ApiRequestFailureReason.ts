@@ -27,3 +27,4 @@ export type ApiRequestFailureReason =
   | 'user_agent_restricted'
   | 'country_restricted'
   | 'isp_restricted'
+  | 'stream_unavailable'

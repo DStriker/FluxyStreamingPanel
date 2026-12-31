@@ -95,13 +95,11 @@ namespace Fluxy.DataAccess.Entities
 
         /// <summary>Builds the business model out of this row.</summary>
         /// <remarks>
-        /// <b>Reserved for the future capture path, which is why nothing calls it today.</b> The
-        /// repository in this pass is read, clear and one insert intent the Development seeder
-        /// uses, so no production read and no endpoint reaches this method. It stays beside
-        /// <see cref="FromModel"/> because the write path that arrives with the relaying process
-        /// will need the same pair every other entity here carries, and a mapping written then
-        /// would be a second opinion about what the columns mean. It is deliberately not wired
-        /// into a write path ahead of that caller.
+        /// <b>Not called by the P3a relay capture path.</b> The relay repository writes rows
+        /// directly from <c>NewConnectionLog</c>, and no HTTP endpoint or current production read
+        /// reaches this helper. It stays beside <see cref="FromModel"/> so a future read/mapping
+        /// caller uses the same pair every other entity carries rather than inventing a second,
+        /// divergent mapping.
         /// </remarks>
         public ConnectionLog ToModel() => new()
         {
@@ -125,12 +123,11 @@ namespace Fluxy.DataAccess.Entities
         /// Copies the changeable fields of the business model onto this row.
         /// </summary>
         /// <remarks>
-        /// <b>Reserved for the future capture path, which is why nothing calls it today.</b> The
-        /// identifier and the audit timestamps are absent, because the first belongs to the row the
-        /// tracker is holding and the second are the context's to stamp. No production endpoint and
-        /// no read path reaches this method in this pass; it is kept so the capture that arrives
-        /// with the relaying process uses the same mapping as <see cref="ToModel"/> rather than
-        /// writing a second, divergent one.
+        /// <b>Not called by the P3a relay capture path.</b> The identifier and the audit
+        /// timestamps are absent, because the first belongs to the row the tracker is holding and
+        /// the second are the context's to stamp. No current production path or HTTP endpoint
+        /// reaches this helper; it is kept so a future mapping caller uses the same pair as
+        /// <see cref="ToModel"/> rather than writing a second, divergent one.
         /// </remarks>
         public void FromModel(ConnectionLog model)
         {

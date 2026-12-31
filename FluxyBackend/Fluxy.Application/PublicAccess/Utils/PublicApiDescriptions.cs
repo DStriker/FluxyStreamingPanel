@@ -24,6 +24,7 @@ namespace Fluxy.Application.PublicAccess.Utils
             ApiRequestFailureReason.UserAgentRestricted => "The client user agent is not allowed by the subscription's user-agent allowlist.",
             ApiRequestFailureReason.CountryRestricted => "The client country does not match the subscription's pinned country.",
             ApiRequestFailureReason.IspRestricted => "The client provider does not match the subscription's pinned provider.",
+            ApiRequestFailureReason.StreamUnavailable => "The requested stream has no working source.",
             _ => "The public API request was refused."
         };
     }

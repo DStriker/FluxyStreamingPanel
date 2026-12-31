@@ -104,6 +104,127 @@ namespace Fluxy.UnitTests.PublicAccess
         }
 
         [Fact]
+        public async Task PlaylistIdOrMacPlaylistFormIgnoresAnyPlayToken()
+        {
+            var repository = new FakeSubscriptionRepository();
+            repository.Seed(Row());
+            var resolver = Build(repository, geo: null);
+
+            var outcome = await resolver.ResolveAsync(
+                Request(
+                    PublicApiAccessKind.PlaylistIdOrMac,
+                    playlistId: PlaylistId,
+                    playToken: "ignored-token"),
+                "203.0.113.5",
+                TestContext.Current.CancellationToken);
+
+            Assert.True(outcome.Allowed);
+            Assert.Equal(PlaylistId, repository.LookedUpPlaylistId);
+            Assert.Null(repository.LookedUpMagMac);
+            Assert.Null(repository.LookedUpPlayToken);
+        }
+
+        [Fact]
+        public async Task PlaylistIdOrMacMacFormRequiresAMatchingTokenLookup()
+        {
+            var repository = new FakeSubscriptionRepository();
+            repository.Seed(Row());
+            var resolver = Build(repository, geo: null);
+
+            var allowed = await resolver.ResolveAsync(
+                Request(
+                    PublicApiAccessKind.PlaylistIdOrMac,
+                    playlistId: "aa-bb-cc-dd-ee-ff",
+                    playToken: " " + PlayToken + " "),
+                "203.0.113.5",
+                TestContext.Current.CancellationToken);
+
+            Assert.True(allowed.Allowed);
+            Assert.Null(repository.LookedUpPlaylistId);
+            Assert.Equal(CanonicalMac, repository.LookedUpMagMac);
+            Assert.Equal(PlayToken, repository.LookedUpPlayToken);
+
+            var wrongOrOldTokenRepository = new FakeSubscriptionRepository();
+            var wrongOrOldToken = Build(wrongOrOldTokenRepository, geo: null).ResolveAsync(
+                Request(
+                    PublicApiAccessKind.PlaylistIdOrMac,
+                    playlistId: CanonicalMac,
+                    playToken: "old-token"),
+                "203.0.113.5",
+                TestContext.Current.CancellationToken);
+
+            var refusal = await wrongOrOldToken;
+            Assert.False(refusal.Allowed);
+            Assert.Equal(ApiRequestFailureReason.AuthFailed, refusal.Reason);
+            Assert.True(refusal.IsInvalidIncomplete);
+            Assert.Equal(CanonicalMac, wrongOrOldTokenRepository.LookedUpMagMac);
+            Assert.Equal("old-token", wrongOrOldTokenRepository.LookedUpPlayToken);
+        }
+
+        [Fact]
+        public async Task PlaylistIdOrMacMissingOrBlankTokenAndMalformedMacClassifyCorrectly()
+        {
+            var repository = new FakeSubscriptionRepository();
+            repository.Seed(Row());
+            var resolver = Build(repository, geo: null);
+
+            foreach (var token in new[] { null, "", "   " })
+            {
+                var missing = await resolver.ResolveAsync(
+                    Request(
+                        PublicApiAccessKind.PlaylistIdOrMac,
+                        playlistId: CanonicalMac,
+                        playToken: token),
+                    "203.0.113.5",
+                    TestContext.Current.CancellationToken);
+
+                Assert.False(missing.Allowed);
+                Assert.Equal(ApiRequestFailureReason.AuthFailed, missing.Reason);
+                Assert.True(missing.IsInvalidIncomplete);
+                Assert.Null(repository.LookedUpMagMac);
+            }
+
+            var malformed = await resolver.ResolveAsync(
+                Request(
+                    PublicApiAccessKind.PlaylistIdOrMac,
+                    playlistId: "not-a-mac",
+                    playToken: PlayToken),
+                "203.0.113.5",
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(ApiRequestFailureReason.UnknownId, malformed.Reason);
+            Assert.True(malformed.IsInvalidIncomplete);
+
+            var blankAccess = await resolver.ResolveAsync(
+                Request(PublicApiAccessKind.PlaylistIdOrMac, playlistId: "  ", playToken: PlayToken),
+                "203.0.113.5",
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(ApiRequestFailureReason.AuthFailed, blankAccess.Reason);
+            Assert.True(blankAccess.IsInvalidIncomplete);
+        }
+
+        [Fact]
+        public async Task PlaylistIdOrMacMacFormStillAppliesStatusAndFlagDenials()
+        {
+            var repository = new FakeSubscriptionRepository();
+            repository.Seed(Row(expireAt: Now.AddSeconds(-1)));
+            var resolver = Build(repository, geo: null);
+
+            var expired = await resolver.ResolveAsync(
+                Request(
+                    PublicApiAccessKind.PlaylistIdOrMac,
+                    playlistId: CanonicalMac,
+                    playToken: PlayToken),
+                "203.0.113.5",
+                TestContext.Current.CancellationToken);
+
+            Assert.False(expired.Allowed);
+            Assert.Equal(ApiRequestFailureReason.SubscriptionExpired, expired.Reason);
+            Assert.False(expired.IsInvalidIncomplete);
+        }
+
+        [Fact]
         public async Task StatusDenialsAreValidIdentityDenials()
         {
             var repository = new FakeSubscriptionRepository();

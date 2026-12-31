@@ -9,6 +9,7 @@ import type {
   ResellerSubscriptionDetail,
   ResellerSubscriptionList,
   ResellerSubscriptionOwner,
+  ResetSubscriptionConnections,
   SubscriptionDetail,
   SubscriptionList,
   SubscriptionStatus,
@@ -242,6 +243,25 @@ export const bulkSubscriptions = ({
   csrfToken: string | null
 }): Promise<import('../../types').BulkOperationResponse> =>
   apiFetch('/admin/subscriptions/bulk', { method: 'POST', body: payload, csrfToken })
+
+/**
+ * Resets every active connection of one subscription:
+ * `POST /admin/subscriptions/{id}/reset-connections`, answered `200 connections_reset` with
+ * `{ code, message, resetCount }`. The write stamps `ended_at` on all live rows of the
+ * subscription and cancels in-process relays, but leaves the subscription itself untouched.
+ */
+export const resetSubscriptionConnections = ({
+  id,
+  csrfToken,
+}: {
+  id: string
+  csrfToken: string | null
+}): Promise<ResetSubscriptionConnections> =>
+  apiFetch(`/admin/subscriptions/${encodeURIComponent(id)}/reset-connections`, {
+    method: 'POST',
+    body: {},
+    csrfToken,
+  })
 
 /*
  * ---------------------------------------------------------------------------------------------
@@ -480,6 +500,20 @@ export const bulkResellerSubscriptions = ({
 }): Promise<ResellerBulkResponse> =>
   apiFetch('/reseller/subscriptions/bulk', { method: 'POST', body: payload, csrfToken })
 
+/** Resets every active connection of one of the caller's own subscriptions: `POST .../reset-connections`. */
+export const resetResellerSubscriptionConnections = ({
+  id,
+  csrfToken,
+}: {
+  id: string
+  csrfToken: string | null
+}): Promise<ResetSubscriptionConnections> =>
+  apiFetch(`/reseller/subscriptions/${encodeURIComponent(id)}/reset-connections`, {
+    method: 'POST',
+    body: {},
+    csrfToken,
+  })
+
 /*
  * The client cabinet's reads and its two bounded writes, beside the admin and reseller ones.
  * The writes are the eight-field PATCH and the playlist-id mint POST below; there is no bulk,
@@ -556,5 +590,19 @@ export const updateClientSubscription = ({
   apiFetch(`/client/subscriptions/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     body: patch,
+    csrfToken,
+  })
+
+/** Resets every active connection of one of the caller's own subscriptions. */
+export const resetClientSubscriptionConnections = ({
+  id,
+  csrfToken,
+}: {
+  id: string
+  csrfToken: string | null
+}): Promise<ResetSubscriptionConnections> =>
+  apiFetch(`/client/subscriptions/${encodeURIComponent(id)}/reset-connections`, {
+    method: 'POST',
+    body: {},
     csrfToken,
   })

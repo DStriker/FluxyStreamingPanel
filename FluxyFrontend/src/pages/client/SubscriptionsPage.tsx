@@ -1,14 +1,20 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Card, Select, Space, Tag, Tooltip, Typography } from 'antd'
+import { App, Card, Select, Space, Tag, Tooltip, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { DownloadOutlined, HistoryOutlined, SettingOutlined } from '@ant-design/icons'
+import {
+  DownloadOutlined,
+  HistoryOutlined,
+  SettingOutlined,
+  StopOutlined,
+} from '@ant-design/icons'
 import { SUBSCRIPTIONS_PAGE_SIZE } from '../../features/subscriptions/api'
 import ClientServiceStrips from '../../features/subscriptions/components/ClientServiceStrips'
 import PlaylistDownloadModal from '../../features/subscriptions/components/PlaylistDownloadModal'
 import { playlistDownloadAvailability } from '../../features/subscriptions/playlistDownload'
 import { useClientSubscriptions } from '../../features/subscriptions/hooks/queries'
+import { useResetClientSubscriptionConnections } from '../../features/subscriptions/hooks/mutations'
 import { SUBSCRIPTION_STATUSES } from '../../features/subscriptions/subscriptionOptions'
 import type { ClientSubscription, SubscriptionStatus } from '../../features/subscriptions/types'
 import { relativeExpiry } from '../../features/client-dashboard/expiry'
@@ -28,6 +34,7 @@ import { useSession } from '../../utils/sessionContext'
 import { tableResults } from '../../utils/tableResults'
 import { enumParam, withFilter } from '../../utils/tableParams'
 import { actionsColumnWidth } from '../../utils/tableWidths'
+import { messageForError } from '../../utils/http'
 
 type ClientSubscriptionColumnKey =
   | 'plan'
@@ -46,7 +53,7 @@ const COLUMN_KEYS: readonly ClientSubscriptionColumnKey[] = [
 
 const CONNECTIONS_WIDTH = 150
 const EXPIRY_WIDTH = 180
-const ACTIONS_WIDTH = actionsColumnWidth(3)
+const ACTIONS_WIDTH = actionsColumnWidth(4)
 const TABLE_WIDTH = 1190
 
 const FIXED_COLUMN_WIDTHS = {
@@ -72,10 +79,12 @@ const COLUMN_WIDTHS_KEY = 'fluxy.client.subscriptions.columnWidths'
  */
 export default function SubscriptionsPage(_props: { sectionKey: string }) {
   const { t, i18n } = useTranslation()
+  const { modal, message } = App.useApp()
   const navigate = useNavigate()
   const session = useSession()
   const [searchParams, setSearchParams] = useSearchParams()
   const [playlistDownloadTarget, setPlaylistDownloadTarget] = useState<ClientSubscription | null>(null)
+  const resetConnections = useResetClientSubscriptionConnections()
 
   const table = useServerTable<ClientSubscription, 'expireAt'>({
     defaultSort: { by: 'expireAt', order: 'asc' },
@@ -118,6 +127,28 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
 
     return relativeExpiry(expireAt, now, locale) ?? formatTimestamp(expireAt, locale, timeZone)
   }
+
+  const confirmResetConnections = (subscription: ClientSubscription) =>
+    modal.confirm({
+      title: t('subscriptions.resetConnectionsConfirmTitle'),
+      content: t('subscriptions.resetConnectionsConfirmBody', {
+        name: subscription.tariffPlanName ?? t('subscriptions.noPlan'),
+        id: subscription.id,
+      }),
+      okText: t('subscriptions.resetConnectionsConfirmOk'),
+      okButtonProps: { danger: true },
+      cancelText: t('actions.cancel'),
+      onOk: async () => {
+        try {
+          const result = await resetConnections.mutateAsync({ id: subscription.id })
+
+          message.success(t('subscriptions.resetConnectionsSuccess', { count: result.resetCount }))
+          void subscriptionsQuery.refetch()
+        } catch (error) {
+          message.error(messageForError(error))
+        }
+      },
+    })
 
   const columns: TableColumnsType<ClientSubscription> = [
     {
@@ -227,6 +258,12 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
             onClick: () => {
               if (downloadAvailability.canDownload) setPlaylistDownloadTarget(subscription)
             },
+          },
+          {
+            key: 'reset-connections',
+            label: t('subscriptions.actions.resetConnections'),
+            icon: <StopOutlined />,
+            onClick: () => confirmResetConnections(subscription),
           },
         ]
 

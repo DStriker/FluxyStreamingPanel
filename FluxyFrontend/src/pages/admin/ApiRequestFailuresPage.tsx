@@ -172,6 +172,7 @@ export default function ApiRequestFailuresPage(_props: { sectionKey: string }) {
     user_agent_restricted: t('apiRequestFailures.reasons.user_agent_restricted'),
     country_restricted: t('apiRequestFailures.reasons.country_restricted'),
     isp_restricted: t('apiRequestFailures.reasons.isp_restricted'),
+    stream_unavailable: t('apiRequestFailures.reasons.stream_unavailable'),
   }
 
   /** The refusal reasons, each with the words this screen speaks for it. */

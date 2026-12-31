@@ -106,7 +106,6 @@ const ru: Translation = {
   clientTariffPlans: { title: 'Тарифные планы' },
   clientConnectionLogs: {
     titles: { live: 'Активные подключения', activity: 'Журнал подключений' },
-    killUnavailable: 'Отключить активные подключения (пока недоступно)',
   },
   clientContent: {
     titles: {
@@ -2925,10 +2924,15 @@ const ru: Translation = {
       // поэтому требует.
       magEvents: 'События MAG',
       sendEvent: 'Отправить событие на устройство',
-      killConnections: 'Отключить активные подключения (пока недоступно)',
+      resetConnections: 'Сбросить активные подключения',
       blockOwner: 'Заблокировать владельца',
       delete: 'Удалить',
     },
+    resetConnectionsConfirmTitle: 'Сбросить активные подключения?',
+    resetConnectionsConfirmBody:
+      'Все активные подключения подписки {{name}} ({{id}}) будут завершены, а действующие потоки — остановлены.',
+    resetConnectionsConfirmOk: 'Сбросить подключения',
+    resetConnectionsSuccess: 'Активных подключений сброшено: {{count}}.',
     // Диалог отправки события, открываемый из строки подписки. Названия событий и правило
     // сообщения повторяют серверные `MagEventRules`.
     sendEvent: {
@@ -3114,6 +3118,9 @@ const ru: Translation = {
     kinds: {
       video: 'Видео',
       audio: 'Аудио',
+      vod: 'VOD',
+      series: 'Сериалы',
+      timeshift: 'Таймшифт',
     },
     // Два селектора панели и поле поиска.
     filterAnyOwner: 'Любой владелец',
@@ -3374,6 +3381,7 @@ const ru: Translation = {
       user_agent_restricted: 'User-Agent запрещён',
       country_restricted: 'Страна запрещена',
       isp_restricted: 'Провайдер запрещён',
+      stream_unavailable: 'Поток недоступен',
     },
   },
   // Журнал проблем видеотрансляций: каждый сбой, о котором сообщил поток, о каком потоке речь и
@@ -3672,7 +3680,6 @@ const ru: Translation = {
       edit: 'Изменить',
       extend: 'Продлить',
       showActivity: 'Показать активность',
-      killConnections: 'Отключить активные подключения (пока недоступно)',
     },
     // Вопросы о продлении. Одиночный называет дату, до которой сдвинется срок, **и** кредиты,
     // которые спишутся; массовый называет правило вместо даты, потому что каждая строка

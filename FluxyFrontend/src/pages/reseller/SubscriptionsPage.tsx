@@ -45,6 +45,7 @@ import {
   useBulkResellerSubscriptions,
   useGenerateResellerPlaylistId,
   useProlongResellerSubscription,
+  useResetResellerSubscriptionConnections,
   useUpdateResellerSubscription,
 } from '../../features/subscriptions/hooks/mutations'
 import { useResellerServerOptions } from '../../features/servers/hooks/queries'
@@ -91,7 +92,7 @@ const COLUMN_KEYS: readonly ResellerSubscriptionColumnKey[] = [
  * same **1230** the admin tables reach. The name column takes the remainder because it is the
  * two-line cell the table is read by; the two connection columns share one width (they are read
  * as one thought, "3 of 5"); the actions column is exactly as wide as the five buttons a row
- * draws (edit, extend, show activity, download playlist, disabled kill).
+ * draws (edit, extend, show activity, download playlist, reset active connections).
  */
 const CONNECTIONS_COLUMN_WIDTH = 134
 const ACTIONS_WIDTH = actionsColumnWidth(5)
@@ -211,6 +212,7 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
 
   const update = useUpdateResellerSubscription()
   const prolong = useProlongResellerSubscription()
+  const resetConnections = useResetResellerSubscriptionConnections()
   const generatePlaylistId = useGenerateResellerPlaylistId()
   const bulk = useBulkResellerSubscriptions()
 
@@ -351,6 +353,32 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
       onOk: run,
     })
   }
+
+  /**
+   * Resets every active connection of one owned subscription after asking, naming the row and
+   * stating that all active connections are ended and any live stream is cancelled.
+   */
+  const confirmResetConnections = (subscription: ResellerSubscription) =>
+    modal.confirm({
+      title: t('subscriptions.resetConnectionsConfirmTitle'),
+      content: t('subscriptions.resetConnectionsConfirmBody', {
+        name: subscription.username,
+        id: subscription.id,
+      }),
+      okText: t('subscriptions.resetConnectionsConfirmOk'),
+      okButtonProps: { danger: true },
+      cancelText: t('actions.cancel'),
+      onOk: async () => {
+        try {
+          const result = await resetConnections.mutateAsync({ id: subscription.id })
+
+          message.success(t('subscriptions.resetConnectionsSuccess', { count: result.resetCount }))
+          void subscriptionsQuery.refetch()
+        } catch (error) {
+          message.error(messageForError(error))
+        }
+      },
+    })
 
   /**
    * The actions one row's service strips perform. No `magEvents`/`sendEvent`: the reseller has no
@@ -632,8 +660,8 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
     },
     {
       // Exactly the five row actions this surface has: edit, extend, show activity, download
-      // playlist and the kill stub. No block-owner and no delete - they are absences, not
-      // disabled buttons.
+      // playlist and reset active connections. No block-owner and no delete - they are absences,
+      // not disabled buttons.
       title: t('resellerSubscriptions.columns.actions'),
       key: 'actions',
       width: widths.actions,
@@ -684,11 +712,14 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
               if (downloadAvailability.canDownload) setPlaylistDownloadTarget(subscription)
             },
           },
+          // Resetting ends every active connection of the caller's own row; the role gate is the
+          // class policy and ownership is enforced by the server.
           {
-            key: 'kill',
-            label: t('resellerSubscriptions.actions.killConnections'),
+            key: 'reset-connections',
+            label: t('subscriptions.actions.resetConnections'),
             icon: <StopOutlined />,
-            disabled: true,
+            disabled: !canEdit || busy,
+            onClick: () => confirmResetConnections(subscription),
           },
         ]
 

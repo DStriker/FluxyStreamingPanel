@@ -41,5 +41,7 @@ export const reasonTone = (
     case 'country_restricted':
     case 'isp_restricted':
       return 'warning'
+    case 'stream_unavailable':
+      return 'warning'
   }
 }

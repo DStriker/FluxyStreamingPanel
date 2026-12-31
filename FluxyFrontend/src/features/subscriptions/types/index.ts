@@ -8,6 +8,7 @@
  * silently, because `t()` and a `map` over nothing both compile.
  */
 export type { Subscription } from './Subscription'
+export type { ResetSubscriptionConnections } from './ResetSubscriptionConnections'
 export type { SubscriptionList } from './SubscriptionList'
 export type { SubscriptionDetail } from './SubscriptionDetail'
 export type { SubscriptionDerived } from './SubscriptionDerived'

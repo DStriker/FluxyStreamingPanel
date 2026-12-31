@@ -1,9 +1,9 @@
 /**
- * Which medium a connection delivered, spelled the way the endpoint's `kind` parameter spells
- * it.
+ * Which medium or content family a connection delivered, spelled the way the endpoint's `kind`
+ * parameter spells it.
  *
- * Two members and no third: a connection is a video stream or an audio stream, and the screen
- * draws one of them at a time - the titles live in two tables, so a list that mixed them would
- * have to join both to say what was being watched.
+ * The five members follow the server's append-only `ConnectionStreamKind`: live video and audio
+ * connections, on-demand videos, series episodes and the timeshift archive. The connection-log
+ * kind selector offers all five; the stream title lookup resolves each from its own table.
  */
-export type ConnectionStreamKind = 'video' | 'audio'
+export type ConnectionStreamKind = 'video' | 'audio' | 'vod' | 'series' | 'timeshift'

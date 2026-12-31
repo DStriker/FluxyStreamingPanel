@@ -66,7 +66,14 @@ test.
 - `StreamProblemEntity.ToModel`/`FromModel` exist and are **reserved for the future producer**; their
   remarks say so and nothing calls them today. They stay beside each other because a mapping written
   later would be a second opinion about what the columns mean.
-- **The only production writers are the future producer and the Development seeder** (the
+- **P3a is the first production producer.** The on-demand stream relay calls
+  `IStreamProblemService.RecordAsync` with the generic message `No on-demand source answered.`
+  when every configured source of a visible `Running` video `OnDemand` stream fails before bytes;
+  the write is best-effort (a failure is logged and the neutral `404 stream_unavailable` refusal
+  still proceeds). Audio has no stream-problem journal (explicit non-goal, structured log only);
+  VOD and episode exhaustion also writes no problem row because the table is video-only. See
+  [stream-relay.md](stream-relay.md).
+- **The only production writers are the P3a on-demand relay and the Development seeder** (the
   integration suite's `TestDataSeeder` plants through the same contract). An operator typing a
   problem by hand would make the journal evidence of nothing.
 

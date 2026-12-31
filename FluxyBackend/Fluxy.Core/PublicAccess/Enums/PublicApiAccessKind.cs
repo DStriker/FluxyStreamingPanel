@@ -21,6 +21,12 @@ namespace Fluxy.Core.PublicAccess.Enums
         Mac = 2,
 
         /// <summary>The request names a play token.</summary>
-        PlayToken = 3
+        PlayToken = 3,
+
+        /// <summary>
+        /// The request names either a playlist identifier (32 lower-case hex digits) or a MAG MAC
+        /// address accompanied by a <c>play_token</c> query value.
+        /// </summary>
+        PlaylistIdOrMac = 4
     }
 }

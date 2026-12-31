@@ -104,7 +104,6 @@ const en = {
   clientTariffPlans: { title: 'Tariff plans' },
   clientConnectionLogs: {
     titles: { live: 'Active connections', activity: 'Connection logs' },
-    killUnavailable: 'Kill active connections (not available yet)',
   },
   clientContent: {
     titles: {
@@ -2944,10 +2943,15 @@ const en = {
       // the subscription surface holds, so it is.
       magEvents: 'MAG events',
       sendEvent: 'Send an event to the device',
-      killConnections: 'Kill active connections (not available yet)',
+      resetConnections: 'Reset active connections',
       blockOwner: 'Block the owner',
       delete: 'Delete',
     },
+    resetConnectionsConfirmTitle: 'Reset active connections?',
+    resetConnectionsConfirmBody:
+      'All active connections of the subscription {{name}} ({{id}}) will be ended and any live streams will be cancelled.',
+    resetConnectionsConfirmOk: 'Reset connections',
+    resetConnectionsSuccess: '{{count}} active connections were reset.',
     // The send-event dialog, opened from one subscription's row. Its event names and its
     // message rule mirror the server's `MagEventRules`.
     sendEvent: {
@@ -3137,6 +3141,9 @@ const en = {
     kinds: {
       video: 'Video',
       audio: 'Audio',
+      vod: 'VOD',
+      series: 'Series',
+      timeshift: 'Timeshift',
     },
     // The toolbar's two pickers and the search box.
     filterAnyOwner: 'Any owner',
@@ -3396,6 +3403,7 @@ const en = {
       user_agent_restricted: 'User agent restricted',
       country_restricted: 'Country restricted',
       isp_restricted: 'Provider restricted',
+      stream_unavailable: 'Stream unavailable',
     },
   },
   // The stream producers' problem log: every failure a stream reported, which stream it was
@@ -3698,7 +3706,6 @@ const en = {
       edit: 'Edit',
       extend: 'Extend',
       showActivity: 'Show activity',
-      killConnections: 'Kill active connections (not available yet)',
     },
     // The prolongation questions. The single-row one names the date it moves to **and** the credit
     // it charges; the bulk one names the rule instead of a date, because each row is extended by

@@ -22,6 +22,15 @@ namespace Fluxy.Core.Subscriptions.Enums
         VideoStream = 1,
 
         /// <summary>A live audio stream, resolved against the <c>audio_streams</c> table.</summary>
-        AudioStream = 2
+        AudioStream = 2,
+
+        /// <summary>An on-demand video stream, resolved against the <c>vod_items</c> table.</summary>
+        Vod = 3,
+
+        /// <summary>A series episode stream, resolved against the <c>series_episodes</c> table.</summary>
+        Series = 4,
+
+        /// <summary>A timeshift stream, reserved for the archive subsystem.</summary>
+        Timeshift = 5
     }
 }

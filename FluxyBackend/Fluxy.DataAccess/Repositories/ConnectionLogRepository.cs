@@ -294,6 +294,77 @@ namespace Fluxy.DataAccess.Repositories
         }
 
         /// <inheritdoc />
+        public Task<Guid> AddAsync(NewConnectionLog log, CancellationToken cancellationToken = default)
+        {
+            var entity = new ConnectionLogEntity
+            {
+                SubscriptionId = log.SubscriptionId,
+                StreamKind = log.StreamKind,
+                StreamId = log.StreamId,
+                ServerId = log.ServerId,
+                Ip = log.Ip,
+                UserAgent = log.UserAgent,
+                CountryCode = log.CountryCode,
+                Isp = log.Isp,
+                StartedAt = log.StartedAt,
+                EndedAt = log.EndedAt,
+                BroadcastPid = log.BroadcastPid
+            };
+
+            _context.ConnectionLogs.Add(entity);
+
+            return Task.FromResult(entity.Id);
+        }
+
+        /// <inheritdoc />
+        public Task<int> CountLiveForSubscriptionAsync(
+            Guid subscriptionId,
+            CancellationToken cancellationToken = default)
+            => _context.ConnectionLogs
+                .AsNoTracking()
+                .CountAsync(
+                    log => log.SubscriptionId == subscriptionId && log.EndedAt == null,
+                    cancellationToken);
+
+        /// <inheritdoc />
+        public async Task LockSubscriptionForUpdateAsync(
+            Guid subscriptionId,
+            CancellationToken cancellationToken = default)
+        {
+            // Parameterized raw SQL: {0} becomes a provider parameter, never interpolation. The
+            // scalar projection uses the Value column name EF requires for a scalar query.
+            await _context.Database
+                .SqlQueryRaw<Guid>(
+                    "SELECT id AS \"Value\" FROM subscriptions WHERE id = {0} FOR UPDATE",
+                    subscriptionId)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
+        /// <inheritdoc />
+        public Task<int> EndConnectionAsync(
+            Guid connectionId,
+            DateTimeOffset endedAt,
+            CancellationToken cancellationToken = default)
+            => _context.ConnectionLogs
+                .Where(log => log.Id == connectionId && log.EndedAt == null)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(log => log.EndedAt, endedAt),
+                    cancellationToken);
+
+        /// <inheritdoc />
+        public Task<int> EndAllLiveForSubscriptionAsync(
+            Guid subscriptionId,
+            DateTimeOffset endedAt,
+            CancellationToken cancellationToken = default)
+            => _context.ConnectionLogs
+                .Where(log =>
+                    log.SubscriptionId == subscriptionId
+                    && log.EndedAt == null)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(log => log.EndedAt, endedAt),
+                    cancellationToken);
+
+        /// <inheritdoc />
         public Task<int> CountAsync(CancellationToken cancellationToken = default)
             // Unfiltered by design: the seeder asks "has anything ever been captured here", not
             // "does this screen have rows".
@@ -437,26 +508,23 @@ namespace Fluxy.DataAccess.Repositories
                 return [];
             }
 
-            // Both titles live in two tables; each page's identifiers are read as a keyed set
-            // rather than one lookup per row, the same shape the paged log's title read uses.
-            var videoTitles = await ReadTitlesAsync(
-                ConnectionStreamKind.VideoStream,
-                rows.Where(row => row.StreamKind == ConnectionStreamKind.VideoStream)
-                    .Select(row => row.StreamId),
-                cancellationToken);
+            // One title read per kind the page actually carries: the titles live in different
+            // tables (episodes + series, VOD items, video or audio streams), and the page's
+            // identifiers are known once the page has been cut.
+            var titlesByKind = new Dictionary<ConnectionStreamKind, IReadOnlyDictionary<Guid, string>>();
 
-            var audioTitles = await ReadTitlesAsync(
-                ConnectionStreamKind.AudioStream,
-                rows.Where(row => row.StreamKind == ConnectionStreamKind.AudioStream)
-                    .Select(row => row.StreamId),
-                cancellationToken);
+            foreach (var kind in rows.Select(row => row.StreamKind).Distinct())
+            {
+                titlesByKind[kind] = await ReadTitlesAsync(
+                    kind,
+                    rows.Where(row => row.StreamKind == kind).Select(row => row.StreamId),
+                    cancellationToken);
+            }
 
             return rows
                 .Select(row =>
                 {
-                    var titles = row.StreamKind == ConnectionStreamKind.AudioStream
-                        ? audioTitles
-                        : videoTitles;
+                    var titles = titlesByKind[row.StreamKind];
 
                     return new ClientRecentConnectionItem
                     {
@@ -490,23 +558,63 @@ namespace Fluxy.DataAccess.Repositories
                 return new Dictionary<Guid, string>();
             }
 
-            // One IN query per medium rather than a join: the two titles live in two tables, and
-            // the page's identifiers are known once the page has been cut. The same shape the
-            // accounts table uses for the visits of its page.
-            if (streamKind is ConnectionStreamKind.AudioStream)
+            // One IN query per medium rather than a join: the titles live in different tables,
+            // and the page's identifiers are known once the page has been cut. The series title
+            // is the episode name, else the series name with its season/episode tag.
+            switch (streamKind)
             {
-                return await _context.AudioStreams
-                    .AsNoTracking()
-                    .Where(stream => wanted.Contains(stream.Id))
-                    .Select(stream => new { stream.Id, stream.Name })
-                    .ToDictionaryAsync(row => row.Id, row => row.Name, cancellationToken);
-            }
+                case ConnectionStreamKind.AudioStream:
+                    return await _context.AudioStreams
+                        .AsNoTracking()
+                        .Where(stream => wanted.Contains(stream.Id))
+                        .Select(stream => new { stream.Id, stream.Name })
+                        .ToDictionaryAsync(row => row.Id, row => row.Name, cancellationToken);
 
-            return await _context.VideoStreams
-                .AsNoTracking()
-                .Where(stream => wanted.Contains(stream.Id))
-                .Select(stream => new { stream.Id, stream.Name })
-                .ToDictionaryAsync(row => row.Id, row => row.Name, cancellationToken);
+                case ConnectionStreamKind.Vod:
+                    return await _context.VodItems
+                        .AsNoTracking()
+                        .Where(item => wanted.Contains(item.Id))
+                        .Select(item => new { item.Id, item.Name })
+                        .ToDictionaryAsync(row => row.Id, row => row.Name, cancellationToken);
+
+                case ConnectionStreamKind.Series:
+                {
+                    var episodes = await _context.Episodes
+                        .AsNoTracking()
+                        .Where(episode => wanted.Contains(episode.Id))
+                        .Join(
+                            _context.Series.AsNoTracking(),
+                            episode => episode.SeriesId,
+                            series => series.Id,
+                            (episode, series) => new
+                            {
+                                episode.Id,
+                                episode.Name,
+                                episode.SeasonNumber,
+                                episode.EpisodeNumber,
+                                SeriesName = series.Name
+                            })
+                        .ToListAsync(cancellationToken);
+
+                    return episodes.ToDictionary(
+                        row => row.Id,
+                        row => !string.IsNullOrWhiteSpace(row.Name)
+                            ? row.Name!
+                            : Fluxy.Core.Series.Utils.EpisodeNameBuilder.Build(
+                                row.SeriesName,
+                                row.SeasonNumber,
+                                row.EpisodeNumber,
+                                addSeasonNumber: true,
+                                addEpisodeNumber: true));
+                }
+
+                default:
+                    return await _context.VideoStreams
+                        .AsNoTracking()
+                        .Where(stream => wanted.Contains(stream.Id))
+                        .Select(stream => new { stream.Id, stream.Name })
+                        .ToDictionaryAsync(row => row.Id, row => row.Name, cancellationToken);
+            }
         }
 
         /// <summary>

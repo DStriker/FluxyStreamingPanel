@@ -45,13 +45,16 @@ namespace Fluxy.Core.Subscriptions.Utils
             "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK"
         ];
 
-        /// <summary>Turns <c>video</c> / <c>audio</c> into the medium it names, or null.</summary>
+        /// <summary>Turns a stream-kind name into the member it names, or null.</summary>
         /// <param name="value">Value from a query string.</param>
         public static ConnectionStreamKind? ParseStreamKind(string? value) =>
             value?.Trim().ToLowerInvariant() switch
             {
                 "video" => ConnectionStreamKind.VideoStream,
                 "audio" => ConnectionStreamKind.AudioStream,
+                "vod" => ConnectionStreamKind.Vod,
+                "series" => ConnectionStreamKind.Series,
+                "timeshift" => ConnectionStreamKind.Timeshift,
                 _ => null
             };
 
@@ -156,6 +159,9 @@ namespace Fluxy.Core.Subscriptions.Utils
         {
             ConnectionStreamKind.VideoStream => "video",
             ConnectionStreamKind.AudioStream => "audio",
+            ConnectionStreamKind.Vod => "vod",
+            ConnectionStreamKind.Series => "series",
+            ConnectionStreamKind.Timeshift => "timeshift",
             _ => throw new ArgumentOutOfRangeException(
                 nameof(kind),
                 kind,

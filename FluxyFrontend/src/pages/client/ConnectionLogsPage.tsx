@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Button, Card, DatePicker, Segmented, Space, Tag, Typography } from 'antd'
+import { App, Button, Card, DatePicker, Segmented, Space, Tag, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { Dayjs } from 'dayjs'
 import { useTranslation } from 'react-i18next'
@@ -27,6 +27,7 @@ import type { ClientConnectionLogColumnKey } from '../../features/connection-log
 import ConnectionNetworkCell from '../../features/connection-logs/components/ConnectionNetworkCell'
 import UserAgentCell from '../../components/table/UserAgentCell'
 import { useClientConnectionLogs } from '../../features/connection-logs/hooks/queries'
+import { useResetClientSubscriptionConnections } from '../../features/subscriptions/hooks/mutations'
 import { useProfile } from '../../features/profile/hooks/queries'
 import { clientSubscriptionPath } from '../../features/client-dashboard/links'
 import { ResetColumnWidths, RowActions, ServerTable, TableSearch } from '../../components/table'
@@ -36,11 +37,12 @@ import { areaForRole } from '../../utils/session'
 import { useSession } from '../../utils/sessionContext'
 import { formatDay, formatTimestamp } from '../../utils/dateFormat'
 import { hinted } from '../../utils/hinted'
+import { messageForError } from '../../utils/http'
 import { enumParam, withFilter } from '../../utils/tableParams'
 import { tableResults } from '../../utils/tableResults'
 
 const AUTO_REFRESH_MS = 30_000
-const KINDS: readonly ConnectionStreamKind[] = ['video', 'audio']
+const KINDS: readonly ConnectionStreamKind[] = ['video', 'audio', 'vod', 'series', 'timeshift']
 
 type ClientConnectionLogMode = 'live' | 'activity'
 
@@ -101,6 +103,7 @@ export default function ConnectionLogsPage({ sectionKey }: { sectionKey: string 
 
 function ClientConnectionLogScreen({ mode }: { mode: ClientConnectionLogMode }) {
   const { t, i18n } = useTranslation()
+  const { modal, message } = App.useApp()
   const navigate = useNavigate()
   const session = useSession()
   const spec = MODE_SPECS[mode]
@@ -139,6 +142,7 @@ function ClientConnectionLogScreen({ mode }: { mode: ClientConnectionLogMode }) 
   const timeZone = profileQuery.data?.timeZone ?? null
   const locale = i18n.resolvedLanguage ?? i18n.language
   const area = session ? areaForRole(session.role) : ''
+  const resetConnections = useResetClientSubscriptionConnections()
 
   const { widths, tableWidth, atDefaults, reset, resizer: handleFor } =
     useColumnWidths<ClientConnectionLogColumnKey>({
@@ -183,6 +187,28 @@ function ClientConnectionLogScreen({ mode }: { mode: ClientConnectionLogMode }) 
       key,
       t('connectionLogs.resizeColumn', { column: t(`connectionLogs.columns.${key}`) }),
     )
+
+  const confirmResetConnections = (log: ClientConnectionLog) =>
+    modal.confirm({
+      title: t('subscriptions.resetConnectionsConfirmTitle'),
+      content: t('subscriptions.resetConnectionsConfirmBody', {
+        name: log.subscriptionId.slice(0, 8),
+        id: log.subscriptionId,
+      }),
+      okText: t('subscriptions.resetConnectionsConfirmOk'),
+      okButtonProps: { danger: true },
+      cancelText: t('actions.cancel'),
+      onOk: async () => {
+        try {
+          const result = await resetConnections.mutateAsync({ id: log.subscriptionId })
+
+          message.success(t('subscriptions.resetConnectionsSuccess', { count: result.resetCount }))
+          void logsQuery.refetch()
+        } catch (error) {
+          message.error(messageForError(error))
+        }
+      },
+    })
 
   const subscriptionCell = (log: ClientConnectionLog) => (
     <Typography.Link onClick={() => navigate(clientSubscriptionPath(area, log.subscriptionId))}>
@@ -284,13 +310,15 @@ function ClientConnectionLogScreen({ mode }: { mode: ClientConnectionLogMode }) 
             key: 'actions',
             width: widths.actions,
             onHeaderCell: () => resizer('actions'),
-            render: () => {
+            render: (_, log) => {
+              // Resetting acts on the caller's own subscription, so the client surface needs no
+              // permission check; the server narrows ownership by the token subject.
               const actions: RowAction[] = [
                 {
-                  key: 'kill',
-                  label: t('clientConnectionLogs.killUnavailable'),
+                  key: 'reset-connections',
+                  label: t('subscriptions.actions.resetConnections'),
                   icon: <StopOutlined />,
-                  disabled: true,
+                  onClick: () => confirmResetConnections(log),
                 },
               ]
 
@@ -349,10 +377,11 @@ function ClientConnectionLogScreen({ mode }: { mode: ClientConnectionLogMode }) 
   const refreshTip = `${t(autoRefresh ? 'connectionLogs.pauseRefresh' : 'connectionLogs.resumeRefresh')} (${t('connectionLogs.autoRefreshHint', { seconds: AUTO_REFRESH_MS / 1000 })})`
 
   const kindOptions = useMemo(
-    () => [
-      { value: 'video', label: t('connectionLogs.kinds.video') },
-      { value: 'audio', label: t('connectionLogs.kinds.audio') },
-    ],
+    () =>
+      KINDS.map((value) => ({
+        value,
+        label: t(`connectionLogs.kinds.${value}`),
+      })),
     [t],
   )
 
@@ -379,12 +408,6 @@ function ClientConnectionLogScreen({ mode }: { mode: ClientConnectionLogMode }) 
             placeholderKey="connectionLogs.searchPlaceholder"
             width={190}
           />
-          <Segmented
-            aria-label={t('connectionLogs.kindLabel')}
-            value={kind}
-            options={kindOptions}
-            onChange={(value) => chooseKind(value as ConnectionStreamKind)}
-          />
           <ResetColumnWidths
             label={t('connectionLogs.resetWidths')}
             disabled={atDefaults}
@@ -393,6 +416,15 @@ function ClientConnectionLogScreen({ mode }: { mode: ClientConnectionLogMode }) 
         </Space>
       }
     >
+      <div style={{ marginBottom: 12 }}>
+        <Segmented
+          aria-label={t('connectionLogs.kindLabel')}
+          value={kind}
+          options={kindOptions}
+          onChange={(value) => chooseKind(value as ConnectionStreamKind)}
+        />
+      </div>
+
       {spec.showsStartRange && (
         <div style={{ marginBottom: 12 }}>
           <DatePicker.RangePicker

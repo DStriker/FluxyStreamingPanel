@@ -172,7 +172,10 @@ namespace Fluxy.Core.Subscriptions.Utils
 
             if (wantedKind is null)
             {
-                errors["kind"] = ["The stream kind must be either video or audio."];
+                errors["kind"] =
+                [
+                    "The stream kind must be one of: video, audio, vod, series, timeshift."
+                ];
             }
 
             var wantedLiveOnly = IsBlank(state)

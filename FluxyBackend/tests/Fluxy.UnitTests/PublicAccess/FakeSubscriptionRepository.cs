@@ -131,7 +131,7 @@ namespace Fluxy.UnitTests.PublicAccess
             => throw new NotSupportedException();
 
         public Task<SubscriptionDetail?> GetAsync(Guid id, CancellationToken cancellationToken = default)
-            => Task.FromResult(Detail);
+            => Task.FromResult(Detail is not null && Detail.Id == id ? Detail : null);
 
         public Task<Subscription?> FindForUpdateAsync(Guid id, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();

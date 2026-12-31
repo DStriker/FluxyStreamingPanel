@@ -10,13 +10,14 @@ namespace Fluxy.Core.Subscriptions.Repositories
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Read, count, insert for the trial seeder, and clear.</b> Nothing in this pass captures
-    /// a connection: the process that relays the stream will own the write path, and it is not
-    /// this endpoint. The one insert intent here exists for the Development trial seeder, whose
-    /// rows must point at real subscriptions and streams - the foreign key is there to prevent a
-    /// fabricated identifier, so the seeder cannot plant rows through raw SQL the way a test
-    /// fixture can. It is storage plumbing, not capture logic: it applies no rule about which
-    /// allowance was spent or which moment a row opens, and no production endpoint reaches it.
+    /// <b>Reads, relay capture writes, lifecycle operations and clear.</b> The P3a relay capture
+    /// path writes through <see cref="AddAsync"/>, checks and serializes through
+    /// <see cref="CountLiveForSubscriptionAsync"/> and <see cref="LockSubscriptionForUpdateAsync"/>,
+    /// and ends rows through <see cref="EndConnectionAsync"/> and
+    /// <see cref="EndAllLiveForSubscriptionAsync"/>. The batch insert
+    /// <see cref="AddRangeAsync"/> remains the Development trial seeder's storage plumbing: rows
+    /// must point at real subscriptions and streams because the foreign key refuses fabricated
+    /// identifiers, and no production endpoint reaches that batch method.
     /// </para>
     /// <para>
     /// <b>The dashboard adds grouped reads.</b> <see cref="ReadLiveServerCountsAsync"/> and
@@ -114,18 +115,78 @@ namespace Fluxy.Core.Subscriptions.Repositories
         /// screen is demonstrated with must name real subscriptions and streams - the foreign key
         /// on <c>subscription_id</c> refuses a fabricated identifier, and the title the page draws
         /// is resolved from a real stream row - and a seeder in the application layer may not
-        /// reach an internal persistence type to write one.
+        /// reach an internal persistence type to write one. The production relay capture path
+        /// uses the single-row <see cref="AddAsync"/> and the lifecycle operations below.
         /// </para>
         /// <para>
         /// <b>It is storage plumbing, not capture.</b> No rule lives here about which allowance
         /// was spent, which session opened the connection or which moment it ended; those belong
-        /// to the relaying process, whose write path arrives with it. There is no production
-        /// endpoint behind this method, and a request cannot reach it.
+        /// to the relaying service. No production endpoint behind this batch method reaches it.
         /// </para>
         /// </remarks>
         /// <returns>The number of rows staged. The caller commits them.</returns>
         Task<int> AddRangeAsync(
             IReadOnlyList<NewConnectionLog> logs,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Stages one new connection row and answers its identifier.
+        /// </summary>
+        /// <param name="log">Values the row is written with.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <remarks>
+        /// The relay engine's write path. Staged rather than saved, so the caller commits the
+        /// insert, the slot count and the registry registration inside its transaction.
+        /// </remarks>
+        /// <returns>The generated connection identifier.</returns>
+        Task<Guid> AddAsync(NewConnectionLog log, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Counts the live (<c>ended_at IS NULL</c>) connections of one subscription across every
+        /// kind.
+        /// </summary>
+        /// <param name="subscriptionId">Subscription whose live rows are counted.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        Task<int> CountLiveForSubscriptionAsync(
+            Guid subscriptionId,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Acquires the per-subscription row lock that serializes connection opens and resets.
+        /// </summary>
+        /// <param name="subscriptionId">Subscription row to lock.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <remarks>
+        /// Runs a parameterized <c>SELECT id FROM subscriptions WHERE id = @id FOR UPDATE</c>
+        /// inside the caller's transaction. Every open and every reset takes the same lock, so a
+        /// concurrent open cannot slip between a reset's count/end/cancel steps.
+        /// </remarks>
+        Task LockSubscriptionForUpdateAsync(
+            Guid subscriptionId,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Stamps <c>ended_at</c> on one live connection row, idempotently.
+        /// </summary>
+        /// <param name="connectionId">Connection row identifier.</param>
+        /// <param name="endedAt">Instant the connection ended.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>One when the row was live and stamped, zero when it was already ended or missing.</returns>
+        Task<int> EndConnectionAsync(
+            Guid connectionId,
+            DateTimeOffset endedAt,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Stamps <c>ended_at</c> on every live connection row of one subscription, all kinds.
+        /// </summary>
+        /// <param name="subscriptionId">Subscription whose live rows are ended.</param>
+        /// <param name="endedAt">Instant the connections ended.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>Number of live rows stamped.</returns>
+        Task<int> EndAllLiveForSubscriptionAsync(
+            Guid subscriptionId,
+            DateTimeOffset endedAt,
             CancellationToken cancellationToken = default);
 
         /// <summary>

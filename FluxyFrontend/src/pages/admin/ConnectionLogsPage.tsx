@@ -27,6 +27,7 @@ import type { ConnectionLogColumnKey } from '../../features/connection-logs/layo
 import ConnectionNetworkCell from '../../features/connection-logs/components/ConnectionNetworkCell'
 import UserAgentCell from '../../components/table/UserAgentCell'
 import { useClearConnectionLogs } from '../../features/connection-logs/hooks/mutations'
+import { useResetSubscriptionConnections } from '../../features/subscriptions/hooks/mutations'
 import { useConnectionLogs } from '../../features/connection-logs/hooks/queries'
 import { useAllServers } from '../../features/servers/hooks/queries'
 import { useAudioStreams } from '../../features/audio-streams/hooks/queries'
@@ -48,8 +49,8 @@ import { dashedCell } from '../../utils/tableCells'
 /** How often the table re-reads itself while the toggle below is on, in milliseconds. */
 const AUTO_REFRESH_MS = 30_000
 
-/** The two media the screen offers, in the order the segmented control draws them. */
-const KINDS: readonly ConnectionStreamKind[] = ['video', 'audio']
+/** The content families the screen offers, in the order the segmented control draws them. */
+const KINDS: readonly ConnectionStreamKind[] = ['video', 'audio', 'vod', 'series', 'timeshift']
 
 /**
  * The two modes of this page, keyed by the menu item that opens them.
@@ -330,6 +331,7 @@ function ConnectionLogScreen({ mode }: { mode: ConnectionLogMode }) {
     })
 
   const clearLogs = useClearConnectionLogs()
+  const resetConnections = useResetSubscriptionConnections()
 
   /**
    * The timer that keeps a live screen honest about sessions ending.
@@ -418,6 +420,28 @@ function ConnectionLogScreen({ mode }: { mode: ConnectionLogMode }) {
   const resizer = (key: ConnectionLogColumnKey): ResizableHeaderCellProps =>
     handleFor(key, t('connectionLogs.resizeColumn', { column: t(`connectionLogs.columns.${key}`) }))
 
+  const confirmResetConnections = (log: ConnectionLog) =>
+    modal.confirm({
+      title: t('subscriptions.resetConnectionsConfirmTitle'),
+      content: t('subscriptions.resetConnectionsConfirmBody', {
+        name: log.username,
+        id: log.subscriptionId,
+      }),
+      okText: t('subscriptions.resetConnectionsConfirmOk'),
+      okButtonProps: { danger: true },
+      cancelText: t('actions.cancel'),
+      onOk: async () => {
+        try {
+          const result = await resetConnections.mutateAsync({ id: log.subscriptionId })
+
+          message.success(t('subscriptions.resetConnectionsSuccess', { count: result.resetCount }))
+          void logsQuery.refetch()
+        } catch (error) {
+          message.error(messageForError(error))
+        }
+      },
+    })
+
   /**
    * The subscription cell: the identifier, as a link into its edit form.
    *
@@ -447,6 +471,12 @@ function ConnectionLogScreen({ mode }: { mode: ConnectionLogMode }) {
    */
   const streamCell = (log: ConnectionLog) => {
     if (log.streamTitle === null) return dashedCell(null)
+
+    // Only live video/audio streams have a source catalogue screen to link to; VOD, series and
+    // timeshift titles are shown as plain text.
+    if (log.streamKind !== 'video' && log.streamKind !== 'audio') {
+      return <span>{log.streamTitle}</span>
+    }
 
     const path = log.streamKind === 'audio' ? 'audio-streams' : 'video-streams'
 
@@ -568,17 +598,16 @@ function ConnectionLogScreen({ mode }: { mode: ConnectionLogMode }) {
             key: 'actions',
             width: widths.actions,
             onHeaderCell: () => resizer('actions'),
-            render: () => {
-              // The streaming subsystem that would terminate a connection does not exist yet: a
-              // greyed button with a sentence says that before the click, where a live button
-              // answering 404 would only say something failed after it. The same wording the
-              // subscriptions row uses for its own stub.
+            render: (_, log) => {
               const actions: RowAction[] = [
                 {
-                  key: 'kill',
-                  label: t('subscriptions.actions.killConnections'),
+                  key: 'reset-connections',
+                  label: canEdit
+                    ? t('subscriptions.actions.resetConnections')
+                    : t('subscriptions.noPermission'),
                   icon: <StopOutlined />,
-                  disabled: true,
+                  disabled: !canEdit,
+                  onClick: () => confirmResetConnections(log),
                 },
               ]
 
@@ -739,26 +768,19 @@ function ConnectionLogScreen({ mode }: { mode: ConnectionLogMode }) {
             optionFilterProp="label"
             onChange={(value) => choose('ownerId', value)}
           />
-          <Select
-            allowClear
-            showSearch
-            aria-label={t('connectionLogs.filterAnyStream')}
-            style={{ width: 160 }}
-            value={filters.streamId ?? undefined}
-            options={streamOptions}
-            placeholder={t('connectionLogs.filterAnyStream')}
-            optionFilterProp="label"
-            onChange={(value) => choose('streamId', value)}
-          />
-          <Segmented
-            aria-label={t('connectionLogs.kindLabel')}
-            value={kind}
-            options={[
-              { value: 'video', label: t('connectionLogs.kinds.video') },
-              { value: 'audio', label: t('connectionLogs.kinds.audio') },
-            ]}
-            onChange={(value) => chooseKind(value as ConnectionStreamKind)}
-          />
+          {(kind === 'video' || kind === 'audio') && (
+            <Select
+              allowClear
+              showSearch
+              aria-label={t('connectionLogs.filterAnyStream')}
+              style={{ width: 160 }}
+              value={filters.streamId ?? undefined}
+              options={streamOptions}
+              placeholder={t('connectionLogs.filterAnyStream')}
+              optionFilterProp="label"
+              onChange={(value) => choose('streamId', value)}
+            />
+          )}
           <ResetColumnWidths
             label={t('connectionLogs.resetWidths')}
             disabled={atDefaults}
@@ -793,6 +815,20 @@ function ConnectionLogScreen({ mode }: { mode: ConnectionLogMode }) {
           derived from the address rather than held in state, so a drill-down link that already
           carries a range arrives showing it; the conversion to the account's zone lives in
           `startRange.ts`. */}
+      {/* The kind selector is a long filter control, so it lives on its own row in the card body
+          above the tag row and the table rather than squeezing the card title in the head. */}
+      <div style={{ marginBottom: 12 }}>
+        <Segmented
+          aria-label={t('connectionLogs.kindLabel')}
+          value={kind}
+          options={KINDS.map((value) => ({
+            value,
+            label: t(`connectionLogs.kinds.${value}`),
+          }))}
+          onChange={(value) => chooseKind(value as ConnectionStreamKind)}
+        />
+      </div>
+
       {spec.showsStartRange && (
         <div style={{ marginBottom: 12 }}>
           <DatePicker.RangePicker

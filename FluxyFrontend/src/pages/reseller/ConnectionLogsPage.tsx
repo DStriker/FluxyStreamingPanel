@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Button, Card, DatePicker, Segmented, Select, Space, Tag, Typography } from 'antd'
+import { App, Button, Card, DatePicker, Segmented, Select, Space, Tag, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import type { Dayjs } from 'dayjs'
 import { useTranslation } from 'react-i18next'
@@ -27,6 +27,7 @@ import ConnectionNetworkCell from '../../features/connection-logs/components/Con
 import UserAgentCell from '../../components/table/UserAgentCell'
 import { useResellerConnectionLogs } from '../../features/connection-logs/hooks/queries'
 import { useResellerSubscriptionOwners } from '../../features/subscriptions/hooks/queries'
+import { useResetResellerSubscriptionConnections } from '../../features/subscriptions/hooks/mutations'
 import { useProfile } from '../../features/profile/hooks/queries'
 import { ResetColumnWidths, RowActions, ServerTable, TableSearch } from '../../components/table'
 import type { ResizableHeaderCellProps, RowAction } from '../../components/table'
@@ -35,14 +36,15 @@ import { areaForRole } from '../../utils/session'
 import { useSession } from '../../utils/sessionContext'
 import { formatDay, formatTimestamp } from '../../utils/dateFormat'
 import { hinted } from '../../utils/hinted'
+import { messageForError } from '../../utils/http'
 import { enumParam, withFilter } from '../../utils/tableParams'
 import { tableResults } from '../../utils/tableResults'
 
 /** How often the table re-reads itself while the toggle below is on, in milliseconds. */
 const AUTO_REFRESH_MS = 30_000
 
-/** The two media the screen offers, in the order the segmented control draws them. */
-const KINDS: readonly ConnectionStreamKind[] = ['video', 'audio']
+/** The content families the screen offers, in the order the segmented control draws them. */
+const KINDS: readonly ConnectionStreamKind[] = ['video', 'audio', 'vod', 'series', 'timeshift']
 
 /**
  * The two modes of this page, keyed by the menu item that opens them - the admin page's own map,
@@ -133,6 +135,7 @@ export default function ConnectionLogsPage({ sectionKey }: { sectionKey: string 
 
 function ConnectionLogScreen({ mode }: { mode: ConnectionLogMode }) {
   const { t, i18n } = useTranslation()
+  const { modal, message } = App.useApp()
   const navigate = useNavigate()
   const session = useSession()
 
@@ -176,6 +179,7 @@ function ConnectionLogScreen({ mode }: { mode: ConnectionLogMode }) {
   const profileQuery = useProfile()
   const timeZone = profileQuery.data?.timeZone ?? null
   const locale = i18n.resolvedLanguage ?? i18n.language
+  const resetConnections = useResetResellerSubscriptionConnections()
 
   // The owner picker: restricted to the owners of the caller's own subscriptions, which is exactly
   // the set a reseller connection can belong to.
@@ -228,6 +232,28 @@ function ConnectionLogScreen({ mode }: { mode: ConnectionLogMode }) {
 
   const resizer = (key: ConnectionLogColumnKey): ResizableHeaderCellProps =>
     handleFor(key, t('connectionLogs.resizeColumn', { column: t(`connectionLogs.columns.${key}`) }))
+
+  const confirmResetConnections = (log: ConnectionLog) =>
+    modal.confirm({
+      title: t('subscriptions.resetConnectionsConfirmTitle'),
+      content: t('subscriptions.resetConnectionsConfirmBody', {
+        name: log.username,
+        id: log.subscriptionId,
+      }),
+      okText: t('subscriptions.resetConnectionsConfirmOk'),
+      okButtonProps: { danger: true },
+      cancelText: t('actions.cancel'),
+      onOk: async () => {
+        try {
+          const result = await resetConnections.mutateAsync({ id: log.subscriptionId })
+
+          message.success(t('subscriptions.resetConnectionsSuccess', { count: result.resetCount }))
+          void logsQuery.refetch()
+        } catch (error) {
+          message.error(messageForError(error))
+        }
+      },
+    })
 
   /** The subscription cell: the identifier, linked to its reseller edit form. */
   const subscriptionCell = (log: ConnectionLog) => (
@@ -343,16 +369,16 @@ function ConnectionLogScreen({ mode }: { mode: ConnectionLogMode }) {
             key: 'actions',
             width: widths.actions,
             onHeaderCell: () => resizer('actions'),
-            render: () => {
-              // The streaming subsystem that would terminate a connection does not exist yet: a
-              // greyed button with a sentence says that before the click. The same wording the
-              // subscriptions row uses for its own stub.
+            render: (_, log) => {
+              // The reset lives on the subscription resource, so the confirmation names the
+              // subscription behind this row; the role gate is the class policy and ownership is
+              // enforced by the server.
               const actions: RowAction[] = [
                 {
-                  key: 'kill',
-                  label: t('subscriptions.actions.killConnections'),
+                  key: 'reset-connections',
+                  label: t('subscriptions.actions.resetConnections'),
                   icon: <StopOutlined />,
-                  disabled: true,
+                  onClick: () => confirmResetConnections(log),
                 },
               ]
 
@@ -454,15 +480,6 @@ function ConnectionLogScreen({ mode }: { mode: ConnectionLogMode }) {
             optionFilterProp="label"
             onChange={(value) => choose('ownerId', value)}
           />
-          <Segmented
-            aria-label={t('connectionLogs.kindLabel')}
-            value={kind}
-            options={[
-              { value: 'video', label: t('connectionLogs.kinds.video') },
-              { value: 'audio', label: t('connectionLogs.kinds.audio') },
-            ]}
-            onChange={(value) => chooseKind(value as ConnectionStreamKind)}
-          />
           <ResetColumnWidths
             label={t('connectionLogs.resetWidths')}
             disabled={atDefaults}
@@ -473,6 +490,18 @@ function ConnectionLogScreen({ mode }: { mode: ConnectionLogMode }) {
     >
       {/* The start-time range is the activity view's alone and a row of its own: too wide for the
           card head. The live view draws no control and sends neither bound. */}
+      <div style={{ marginBottom: 12 }}>
+        <Segmented
+          aria-label={t('connectionLogs.kindLabel')}
+          value={kind}
+          options={KINDS.map((value) => ({
+            value,
+            label: t(`connectionLogs.kinds.${value}`),
+          }))}
+          onChange={(value) => chooseKind(value as ConnectionStreamKind)}
+        />
+      </div>
+
       {spec.showsStartRange && (
         <div style={{ marginBottom: 12 }}>
           <DatePicker.RangePicker

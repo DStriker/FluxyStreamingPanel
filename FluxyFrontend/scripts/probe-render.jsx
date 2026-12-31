@@ -5874,9 +5874,19 @@ async function main() {
     ...resellerRowActionsBlock.matchAll(/key: '([a-z-]+)',/g),
   ].map((match) => match[1])
   check(
-    'the reseller row actions run edit, extend, show-activity, download-playlist, kill',
-    resellerActionKeys.join(',') === 'edit,extend,show-activity,download-playlist,kill' &&
-      /key: 'kill'[\s\S]{0,220}?disabled: true/.test(resellerSubscriptionsPageSource) &&
+    'the reseller row actions run edit, extend, show-activity, download-playlist, reset-connections',
+    resellerActionKeys.join(',') ===
+      'edit,extend,show-activity,download-playlist,reset-connections' &&
+      /key: 'reset-connections'[\s\S]{0,320}?subscriptions\.actions\.resetConnections/.test(
+        resellerSubscriptionsPageSource,
+      ) &&
+      /useResetResellerSubscriptionConnections/.test(resellerSubscriptionsPageSource) &&
+      /resetConnectionsConfirmTitle/.test(resellerSubscriptionsPageSource) &&
+      /resetConnections\.mutateAsync\(\{ id: subscription\.id \}\)/.test(
+        resellerSubscriptionsPageSource,
+      ) &&
+      /resetConnectionsSuccess/.test(resellerSubscriptionsPageSource) &&
+      !/key: 'kill'/.test(resellerSubscriptionsPageSource) &&
       // The refused actions are absent as action keys, not merely un-commented: a disabled block
       // or delete button would still be a control the requirement says must not exist.
       !/key: 'block-owner'/.test(resellerSubscriptionsPageSource) &&
@@ -6052,6 +6062,28 @@ async function main() {
     `rendered ${resellerActivityHtml.length} bytes`,
   )
 
+  const resellerConnectionLogsPageSource = readFileSync(
+    'src/pages/reseller/ConnectionLogsPage.tsx',
+    'utf8',
+  )
+  check(
+    'the reseller live log offers all five kind labels and the reset-all action wired to its own mutation',
+    ['video', 'audio', 'vod', 'series', 'timeshift'].every((kind) => {
+      const en = i18n.getResource('en', 'translation', `connectionLogs.kinds.${kind}`)
+      return Boolean(en) && resellerLiveHtml.includes(`>${en}<`)
+    }) &&
+      resellerConnectionLogsPageSource.includes('useResetResellerSubscriptionConnections') &&
+      resellerConnectionLogsPageSource.includes("key: 'reset-connections'") &&
+      resellerConnectionLogsPageSource.includes("t('subscriptions.actions.resetConnections')") &&
+      /onClick: \(\) => confirmResetConnections\(log\)/.test(resellerConnectionLogsPageSource) &&
+      /resetConnections\.mutateAsync\(\{ id: log\.subscriptionId \}\)/.test(
+        resellerConnectionLogsPageSource,
+      ) &&
+      /subscriptions\.resetConnectionsConfirmTitle/.test(resellerConnectionLogsPageSource) &&
+      !/killConnections/.test(resellerConnectionLogsPageSource),
+    'reseller kind labels or the reset-all action and its confirmation are missing',
+  )
+
   {
     let resellerUnknownKeyThrew = false
     try {
@@ -6203,10 +6235,10 @@ async function main() {
   )
 
   check(
-    'the activity log draws no actions column and no kill stub at all',
+    'the activity log draws no actions column and no reset action at all',
     activityLogsHtml.includes('>Ended<') &&
       !activityLogsHtml.includes('>Actions<') &&
-      !activityLogsHtml.includes('Kill active connections (not available yet)') &&
+      !activityLogsHtml.includes('Reset active connections') &&
       liveLogsHtml.includes('>Actions<'),
     `activity actions: ${activityLogsHtml.includes('>Actions<')}, live actions: ${liveLogsHtml.includes('>Actions<')}`,
   )
@@ -6231,11 +6263,30 @@ async function main() {
     'utf8',
   )
   check(
-    'the live log draws the kill stub disabled with its reason, and the activity log has no actions column',
+    'the live log draws the reset-all action gated by editSubscriptions, and the activity log has no actions column',
     /spec\.showsEnd\s*\n?\s*\?\s*\[\]/.test(connectionLogsPageSource) &&
-      connectionLogsPageSource.includes("label: t('subscriptions.actions.killConnections')") &&
-      /key: 'kill',[\s\S]{0,200}?disabled: true/.test(connectionLogsPageSource),
-    'the mode gate, the reason or the disabled state is missing from the actions column',
+      connectionLogsPageSource.includes("key: 'reset-connections'") &&
+      connectionLogsPageSource.includes("t('subscriptions.actions.resetConnections')") &&
+      /disabled: !canEdit/.test(connectionLogsPageSource) &&
+      /onClick: \(\) => confirmResetConnections\(log\)/.test(connectionLogsPageSource) &&
+      /useResetSubscriptionConnections/.test(connectionLogsPageSource) &&
+      /subscriptions\.resetConnectionsConfirmTitle/.test(connectionLogsPageSource) &&
+      /resetConnectionsSuccess/.test(connectionLogsPageSource) &&
+      !/subscriptions\.actions\.killConnections/.test(connectionLogsPageSource),
+    'the mode gate, the reset action or its permission gate is missing from the actions column',
+  )
+
+  check(
+    'the connection-log kind selector offers all five kinds with translated labels',
+    ['video', 'audio', 'vod', 'series', 'timeshift'].every((kind) => {
+      const en = i18n.getResource('en', 'translation', `connectionLogs.kinds.${kind}`)
+      const ru = i18n.getResource('ru', 'translation', `connectionLogs.kinds.${kind}`)
+
+      return Boolean(en) && Boolean(ru) && liveLogsHtml.includes(`>${en}<`)
+    }),
+    `kind labels: ${['video', 'audio', 'vod', 'series', 'timeshift']
+      .map((kind) => i18n.getResource('en', 'translation', `connectionLogs.kinds.${kind}`))
+      .join(', ')}`,
   )
 
   // The "Live" tag: a row whose end time is null must not draw a dash in the end cell. No row is
@@ -6278,6 +6329,9 @@ async function main() {
       liveLogsHtml.includes('Any stream') &&
       liveLogsHtml.includes('>Video<') &&
       liveLogsHtml.includes('>Audio<') &&
+      liveLogsHtml.includes('>VOD<') &&
+      liveLogsHtml.includes('>Series<') &&
+      liveLogsHtml.includes('>Timeshift<') &&
       liveLogsHtml.includes('Search by IP address, user agent or provider') &&
       liveLogsHtml.includes('Reset widths') &&
       liveLogsHtml.includes('Clear all logs'),
@@ -6327,7 +6381,6 @@ async function main() {
     ['search', liveLogsHtml.indexOf('Search by IP address, user agent or provider')],
     ['owner', liveLogsHtml.indexOf('Any owner')],
     ['stream', liveLogsHtml.indexOf('Any stream')],
-    ['medium', liveLogsHtml.indexOf('>Video<')],
     ['width reset', liveLogsHtml.indexOf('Reset widths')],
     ['clear', liveLogsHtml.indexOf('Clear all logs')],
   ]
@@ -6335,8 +6388,10 @@ async function main() {
     ([, position], index) => position >= 0 && (index === 0 || position > logToolbar[index - 1][1]),
   )
   check(
-    'the connection-log toolbar runs auto-refresh, search, owner, stream, medium, width reset, clear',
-    logToolbarOrdered,
+    'the connection-log toolbar runs auto-refresh, search, owner, stream, width reset, clear and the kind selector sits in its own body row',
+    logToolbarOrdered &&
+      liveLogsHtml.indexOf('>Video<') > liveLogsHtml.indexOf('ant-card-body') &&
+      liveLogsHtml.indexOf('>Video<') < liveLogsHtml.indexOf('ant-table'),
     logToolbar.map(([name, position]) => `${name}@${position}`).join(', '),
   )
 
@@ -6502,9 +6557,18 @@ async function main() {
     ...rowActionsBlock.matchAll(/key: '([a-z-]+)',/g),
   ].map((match) => match[1])
   check(
-    'the subscription row actions run edit, prolong, show-activity, download-playlist, kill, block-owner, delete',
+    'the subscription row actions run edit, prolong, show-activity, download-playlist, reset-connections, block-owner, delete',
     subscriptionActionKeys.join(',') ===
-      'edit,prolong,show-activity,download-playlist,kill,block-owner,delete',
+      'edit,prolong,show-activity,download-playlist,reset-connections,block-owner,delete' &&
+      /key: 'reset-connections'[\s\S]{0,520}?subscriptions\.actions\.resetConnections/.test(
+        subscriptionsPageSource,
+      ) &&
+      /useResetSubscriptionConnections/.test(subscriptionsPageSource) &&
+      /subscriptions\.resetConnectionsConfirmTitle/.test(subscriptionsPageSource) &&
+      /resetConnections\.mutateAsync\(\{ id: subscription\.id \}\)/.test(
+        subscriptionsPageSource,
+      ) &&
+      /resetConnectionsSuccess/.test(subscriptionsPageSource),
     `actions: ${subscriptionActionKeys.join(', ') || 'none found'}`,
   )
 
@@ -7808,9 +7872,9 @@ async function main() {
   // The thirteen reasons as a runtime vocabulary, and the tag tone as a function: no row
   // reaches a static render, so a wrong colour would keep compiling.
   check(
-    'the failed-request reason vocabulary is all thirteen wire names, in server order',
+    'the failed-request reason vocabulary is all fourteen wire names, in server order',
     API_REQUEST_FAILURE_REASONS.join(',') ===
-      'unknown_id,geo_ip_violation,auth_failed,too_many_connections,subscription_expired,user_blocked,rate_limited,blacklisted,user_agent_required,ip_restricted,user_agent_restricted,country_restricted,isp_restricted',
+      'unknown_id,geo_ip_violation,auth_failed,too_many_connections,subscription_expired,user_blocked,rate_limited,blacklisted,user_agent_required,ip_restricted,user_agent_restricted,country_restricted,isp_restricted,stream_unavailable',
     API_REQUEST_FAILURE_REASONS.join(', '),
   )
 
@@ -7822,7 +7886,8 @@ async function main() {
       reasonTone('auth_failed') === 'error' &&
       reasonTone('geo_ip_violation') === 'warning' &&
       reasonTone('too_many_connections') === 'processing' &&
-      reasonTone('user_blocked') === 'default',
+      reasonTone('user_blocked') === 'default' &&
+      reasonTone('stream_unavailable') === 'warning',
     API_REQUEST_FAILURE_REASONS.map((reason) => `${reason}:${reasonTone(reason)}`).join(', '),
   )
 
@@ -7898,7 +7963,7 @@ async function main() {
           i18n.getResource('en', 'translation', `apiRequestFailures.reasons.${reason}`) &&
           i18n.getResource('ru', 'translation', `apiRequestFailures.reasons.${reason}`),
       ) &&
-      API_REQUEST_FAILURE_REASONS.length === 13,
+      API_REQUEST_FAILURE_REASONS.length === 14,
     `en ${i18n.getResource('en', 'translation', 'nav.items.apiRequestFailures')}, ru ${i18n.getResource('ru', 'translation', 'nav.items.apiRequestFailures')}, ${API_REQUEST_FAILURE_REASONS.length} reasons`,
   )
 
@@ -10246,7 +10311,7 @@ async function main() {
     `columns=${clientColWidths(clientSubscriptionsHtml).join('+')}=${clientColTotal(clientSubscriptionsHtml)}`,
   )
   check(
-    'the client subscriptions page has read-only service subrows, no owner or plan filters and the client/read hooks only',
+    'the client subscriptions page has read-only service subrows, no owner or plan filters and only its own reset write',
     clientSubscriptionsPageSource.includes('useClientSubscriptions') &&
       clientSubscriptionsPageSource.includes('getClientSubscriptions') === false &&
       clientSubscriptionsPageSource.includes('fluxy.client.subscriptions.columnWidths') &&
@@ -10256,10 +10321,11 @@ async function main() {
       clientSubscriptionsPageSource.includes('clientLiveConnectionsPath') &&
       clientSubscriptionsPageSource.includes('clientConnectionLogsPath') &&
       clientSubscriptionsPageSource.includes('clientSubscriptionPath') &&
+      clientSubscriptionsPageSource.includes('useResetClientSubscriptionConnections') &&
       !/\b(useResellerSubscriptions|useSubscriptions|SubscriptionSubrows|useBulkResellerSubscriptions|rowSelection|PlusOutlined|useBulkSubscriptions)\b/.test(
         clientSubscriptionsPageSource,
       ) &&
-      !/\/admin\b|\/reseller\b|hooks\/mutations|useMutation|mutateAsync/.test(
+      !/\/admin\b|\/reseller\b|useUpdateClientSubscription|useGenerateClientPlaylistId|useMutation/.test(
         stripSourceComments(clientSubscriptionsPageSource),
       ),
     'client subscriptions reads, read-only subrows and no owner/bulk/add controls',
@@ -10267,10 +10333,31 @@ async function main() {
 
   const clientSubscriptionWidths = clientColWidths(clientSubscriptionsHtml)
   check(
-    'the client subscriptions actions column is exactly as wide as the three buttons a row draws',
-    clientSubscriptionsPageSource.includes('actionsColumnWidth(3)') &&
-      clientSubscriptionWidths[4] === actionsColumnWidth(3),
-    `actions column ${clientSubscriptionWidths[4]}, actionsColumnWidth(3) = ${actionsColumnWidth(3)}`,
+    'the client subscriptions actions column is exactly as wide as the four buttons a row draws',
+    clientSubscriptionsPageSource.includes('actionsColumnWidth(4)') &&
+      clientSubscriptionWidths[4] === actionsColumnWidth(4),
+    `actions column ${clientSubscriptionWidths[4]}, actionsColumnWidth(4) = ${actionsColumnWidth(4)}`,
+  )
+
+  const clientSubscriptionActionsBlock =
+    /const actions: RowAction\[\] = \[([\s\S]*?)return <RowActions actions=\{actions\} \/>/
+      .exec(clientSubscriptionsPageSource)?.[1] ?? ''
+  const clientSubscriptionActionKeys = [
+    ...clientSubscriptionActionsBlock.matchAll(/key: '([a-z-]+)',/g),
+  ].map((match) => match[1])
+  check(
+    'the client subscription row actions run settings, logs, download-playlist, reset-connections',
+    clientSubscriptionActionKeys.join(',') ===
+      'settings,logs,download-playlist,reset-connections' &&
+      /key: 'reset-connections'[\s\S]{0,260}?t\('subscriptions\.actions\.resetConnections'\)[\s\S]{0,120}?<StopOutlined \/>[\s\S]{0,180}?onClick: \(\) => confirmResetConnections\(subscription\)/.test(
+        clientSubscriptionsPageSource,
+      ) &&
+      /resetConnections\.mutateAsync\(\{ id: subscription\.id \}\)/.test(
+        clientSubscriptionsPageSource,
+      ) &&
+      /subscriptions\.resetConnectionsConfirmTitle/.test(clientSubscriptionsPageSource) &&
+      /resetConnectionsSuccess/.test(clientSubscriptionsPageSource),
+    `actions: ${clientSubscriptionActionKeys.join(', ') || 'none found'}`,
   )
   check(
     'the client subscriptions page wires the shared playlist download modal and its disabled hints',
@@ -10533,14 +10620,22 @@ async function main() {
     `activity columns=${clientActivityLogWidths.join('+')}=${clientColTotal(clientActivityLogsHtml)}; picker@${clientActivityLogsHtml.indexOf('ant-picker-range')}`,
   )
   check(
-    'the client connection log reads only the client hook, keeps filters in the address, draws a disabled kill stub via hinted RowActions and has no owner/stream/server selector or clear',
+    'the client connection log reads only the client hook, keeps filters in the address, draws the reset-all action via hinted RowActions and has no owner/stream/server selector or clear',
     clientConnectionLogsPageSource.includes('useClientConnectionLogs') &&
       clientConnectionLogsPageSource.includes('useSearchParams') &&
       clientConnectionLogsPageSource.includes('withFilter') &&
       clientConnectionLogsPageSource.includes('startRangeForMode') &&
       clientConnectionLogsPageSource.includes('subscriptionId') &&
-      clientConnectionLogsPageSource.includes('clientConnectionLogs.killUnavailable') &&
-      clientConnectionLogsPageSource.includes('disabled: true') &&
+      clientConnectionLogsPageSource.includes('useResetClientSubscriptionConnections') &&
+      clientConnectionLogsPageSource.includes("key: 'reset-connections'") &&
+      clientConnectionLogsPageSource.includes("t('subscriptions.actions.resetConnections')") &&
+      /onClick: \(\) => confirmResetConnections\(log\)/.test(clientConnectionLogsPageSource) &&
+      /resetConnections\.mutateAsync\(\{ id: log\.subscriptionId \}\)/.test(
+        clientConnectionLogsPageSource,
+      ) &&
+      /subscriptions\.resetConnectionsConfirmTitle/.test(clientConnectionLogsPageSource) &&
+      !/clientConnectionLogs\.killUnavailable/.test(clientConnectionLogsPageSource) &&
+      !/disabled: true/.test(stripSourceComments(clientConnectionLogsPageSource)) &&
       clientConnectionLogsPageSource.includes('RowActions') &&
       clientConnectionLogsPageSource.includes('CLIENT_COLUMN_WIDTHS_KEYS') &&
       clientConnectionLogsPageSource.includes("'clientNav.items.clientLiveConnections'") &&
@@ -10548,10 +10643,21 @@ async function main() {
       !/\b(useResellerConnectionLogs|useConnectionLogs|useResellerSubscriptionOwners|ownerId|streamId|serverId|Select|ClearOutlined)\b/.test(
         stripSourceComments(clientConnectionLogsPageSource),
       ) &&
-      !/\/admin\b|\/reseller\b|hooks\/mutations|useMutation|mutateAsync|apiFetch/.test(
+      !/\/admin\b|\/reseller\b|useMutation|apiFetch/.test(
         stripSourceComments(clientConnectionLogsPageSource),
       ),
-    'client connection log hook, address filters, disabled kill stub via hinted RowActions, no selectors/clear',
+    'client connection log hook, address filters, reset action via hinted RowActions, no selectors/clear',
+  )
+
+  check(
+    'the client connection-log kind selector offers all five kinds with translated labels',
+    ['video', 'audio', 'vod', 'series', 'timeshift'].every((kind) => {
+      const en = i18n.getResource('en', 'translation', `connectionLogs.kinds.${kind}`)
+      const ru = i18n.getResource('ru', 'translation', `connectionLogs.kinds.${kind}`)
+
+      return Boolean(en) && Boolean(ru) && clientLiveLogsHtml.includes(`>${en}<`)
+    }),
+    'the client kind selector is missing one of the five translated labels',
   )
 
   // Content catalogues: five read-only active pages plus the episodes child.
@@ -11237,7 +11343,15 @@ async function main() {
       clientApiProblems.push('subscriptions/api.ts: mint hook in api module')
     }
   }
-  const clientWriteTail = tailFrom(clientSubscriptionApiSource, 'export const updateClientSubscription')
+  const clientWriteTailAll = stripSourceComments(
+    tailFrom(clientSubscriptionApiSource, 'export const updateClientSubscription'),
+  )
+  const clientResetApiMarker = 'export const resetClientSubscriptionConnections'
+  const clientResetApiAt = clientWriteTailAll.indexOf(clientResetApiMarker)
+  const clientWriteTail =
+    clientResetApiAt === -1 ? clientWriteTailAll : clientWriteTailAll.slice(0, clientResetApiAt)
+  const clientResetApiTail =
+    clientResetApiAt === -1 ? '' : clientWriteTailAll.slice(clientResetApiAt)
   if (clientWriteTail.length === 0) {
     clientApiProblems.push('subscriptions/api.ts: updateClientSubscription missing')
   }
@@ -11261,6 +11375,35 @@ async function main() {
   }
   if (/\b(useMutation|useWrite|mutateAsync)\b/.test(clientWriteTail)) {
     clientApiProblems.push('subscriptions/api.ts: write hook in api module')
+  }
+  if (clientResetApiTail.length === 0) {
+    clientApiProblems.push('subscriptions/api.ts: resetClientSubscriptionConnections missing')
+  } else {
+    if (
+      !clientResetApiTail.includes(
+        '/client/subscriptions/${encodeURIComponent(id)}/reset-connections',
+      )
+    ) {
+      clientApiProblems.push('subscriptions/api.ts: client reset path missing')
+    }
+    if (!clientResetApiTail.includes("method: 'POST'")) {
+      clientApiProblems.push('subscriptions/api.ts: client reset is not POST')
+    }
+    if (!clientResetApiTail.includes('csrfToken') || !clientResetApiTail.includes('body: {}')) {
+      clientApiProblems.push('subscriptions/api.ts: client reset lacks token/body')
+    }
+    if ((clientResetApiTail.match(/apiFetch\(/g) ?? []).length !== 1) {
+      clientApiProblems.push('subscriptions/api.ts: expected exactly one client reset apiFetch')
+    }
+    if (/\/admin\b|\/reseller\b/.test(clientResetApiTail)) {
+      clientApiProblems.push('subscriptions/api.ts: client reset reaches admin/reseller')
+    }
+    if ((clientResetApiTail.match(/method:\s*['"](?!POST)/g) ?? []).length !== 0) {
+      clientApiProblems.push('subscriptions/api.ts: extra client reset method')
+    }
+    if (/\b(useMutation|useWrite|mutateAsync)\b/.test(clientResetApiTail)) {
+      clientApiProblems.push('subscriptions/api.ts: reset hook in api module')
+    }
   }
   const clientHookExpectations = [
     ['src/features/client-dashboard/hooks/queries.ts', 'export const useClientDashboard', 'useQuery'],
@@ -11292,7 +11435,10 @@ async function main() {
   const clientMutationExports = [
     ...clientSubscriptionMutationsSource.matchAll(/export const (use\w*Client\w*) =/g),
   ].map((match) => match[1])
-  if (clientMutationExports.join(',') !== 'useGenerateClientPlaylistId,useUpdateClientSubscription') {
+  if (
+    clientMutationExports.join(',') !==
+    'useGenerateClientPlaylistId,useUpdateClientSubscription,useResetClientSubscriptionConnections'
+  ) {
     clientApiProblems.push(
       `subscriptions/hooks/mutations.ts: client mutation hooks = ${clientMutationExports.join(', ') || 'none'}`,
     )
@@ -11311,10 +11457,16 @@ async function main() {
   ) {
     clientApiProblems.push('subscriptions/hooks/mutations.ts: client mint hook is not one useWrite')
   }
-  const clientMutationTail = tailFrom(
+  const clientMutationTailAll = tailFrom(
     clientSubscriptionMutationsSource,
     'export const useUpdateClientSubscription',
   )
+  const clientResetHookMarker = 'export const useResetClientSubscriptionConnections'
+  const clientResetHookAt = clientMutationTailAll.indexOf(clientResetHookMarker)
+  const clientMutationTail =
+    clientResetHookAt === -1 ? clientMutationTailAll : clientMutationTailAll.slice(0, clientResetHookAt)
+  const clientResetHookTail =
+    clientResetHookAt === -1 ? '' : clientMutationTailAll.slice(clientResetHookAt)
   if (
     !clientMutationTail.includes('useWrite(updateClientSubscription)') ||
     (clientMutationTail.match(/useWrite\(/g) ?? []).length !== 1 ||
@@ -11322,11 +11474,18 @@ async function main() {
   ) {
     clientApiProblems.push('subscriptions/hooks/mutations.ts: client mutation hook is not one useWrite')
   }
+  if (
+    !clientResetHookTail.includes('useWrite(resetClientSubscriptionConnections)') ||
+    (clientResetHookTail.match(/useWrite\(/g) ?? []).length !== 1 ||
+    /\/admin\b|\/reseller\b|\buseMutation\b|\bmutateAsync\b/.test(clientResetHookTail)
+  ) {
+    clientApiProblems.push('subscriptions/hooks/mutations.ts: client reset hook is not one useWrite')
+  }
   check(
-    'every client read targets /client, only the client PATCH and playlist mint POST plus their two mutation hooks are client writes, every client query hook is useQuery, and no admin/reseller endpoint or extra mutation exists',
+    'every client read targets /client, only the client PATCH, playlist mint POST and reset-all POST plus their three mutation hooks are client writes, every client query hook is useQuery, and no admin/reseller endpoint or extra mutation exists',
     clientApiProblems.length === 0,
     clientApiProblems.join('; ') ||
-      `${clientApiExpectations.length} client API reads, 1 client PATCH + 1 client mint POST and ${clientHookExpectations.length} client query hooks verified`,
+      `${clientApiExpectations.length} client API reads, 1 client PATCH + 1 client mint POST + 1 client reset POST and ${clientHookExpectations.length} client query hooks verified`,
   )
 
   const clientUiFiles = [
@@ -11350,13 +11509,23 @@ async function main() {
     'src/features/subscriptions/components/ClientServiceStrips.tsx',
     'src/features/servers/types/ClientServerOption.ts',
   ]
+  const clientResetSurfacePages = new Set([
+    'src/pages/client/SubscriptionsPage.tsx',
+    'src/pages/client/ConnectionLogsPage.tsx',
+  ])
   const clientUiProblems = []
   for (const file of clientUiFiles) {
     const clean = stripSourceComments(readFileSync(file, 'utf8'))
     if (/\/admin\b|\/reseller\b|pages\/admin|pages\/reseller|features\/dashboard|reseller-dashboard/.test(clean)) {
       clientUiProblems.push(`${file}: admin/reseller reference`)
     }
-    if (/hooks\/mutations|\buseMutation\b|\bmutateAsync\b|\buseWrite\b|\bapiFetch\b|\bcsrfToken\b/.test(clean)) {
+    const mutationSurface = clientResetSurfacePages.has(file)
+      ? clean
+          .replace(/useResetClientSubscriptionConnections/g, '')
+          .replace(/hooks\/mutations/g, '')
+          .replace(/resetConnections\.mutateAsync\(/g, '')
+      : clean
+    if (/hooks\/mutations|\buseMutation\b|\bmutateAsync\b|\buseWrite\b|\bapiFetch\b|\bcsrfToken\b/.test(mutationSurface)) {
       clientUiProblems.push(`${file}: mutation surface`)
     }
     if (/\b(isCountryLock|isStbLock)\b/.test(clean)) {

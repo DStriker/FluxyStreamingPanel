@@ -10,6 +10,9 @@ import {
   patchSubscription,
   prolongResellerSubscription,
   prolongSubscription,
+  resetClientSubscriptionConnections,
+  resetResellerSubscriptionConnections,
+  resetSubscriptionConnections,
   updateClientSubscription,
   updateResellerSubscription,
   updateSubscription,
@@ -31,6 +34,9 @@ export const useBulkSubscriptions = () => useWrite(bulkSubscriptions)
 
 /** Extends one subscription's period. The row action and the bulk `prolong` both answer it. */
 export const useProlongSubscription = () => useWrite(prolongSubscription)
+
+/** Resets every active connection of one admin-visible subscription, ending live rows. */
+export const useResetSubscriptionConnections = () => useWrite(resetSubscriptionConnections)
 
 /**
  * Changes one service field of a subscription.
@@ -62,6 +68,8 @@ export const useUpdateResellerSubscription = () => useWrite(updateResellerSubscr
 export const useProlongResellerSubscription = () => useWrite(prolongResellerSubscription)
 export const useGenerateResellerPlaylistId = () => useWrite(generateResellerPlaylistId)
 export const useBulkResellerSubscriptions = () => useWrite(bulkResellerSubscriptions)
+export const useResetResellerSubscriptionConnections = () =>
+  useWrite(resetResellerSubscriptionConnections)
 
 /**
  * The client cabinet's bounded writes: the playlist-id mint POST and the eight-field PATCH.
@@ -69,3 +77,5 @@ export const useBulkResellerSubscriptions = () => useWrite(bulkResellerSubscript
  */
 export const useGenerateClientPlaylistId = () => useWrite(generateClientPlaylistId)
 export const useUpdateClientSubscription = () => useWrite(updateClientSubscription)
+export const useResetClientSubscriptionConnections = () =>
+  useWrite(resetClientSubscriptionConnections)

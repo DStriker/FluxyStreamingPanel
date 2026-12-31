@@ -66,15 +66,26 @@ namespace Fluxy.API.Middleware
             var request = new PublicApiGuardRequest
             {
                 AccessKind = accessKind,
-                PlaylistId = accessKind is PublicApiAccessKind.PlaylistId
-                    ? ReadValue(context, "playlistId")
-                    : null,
+                PlaylistId = accessKind switch
+                {
+                    PublicApiAccessKind.PlaylistId => ReadValue(context, "playlistId"),
+                    PublicApiAccessKind.PlaylistIdOrMac =>
+                        ReadValue(context, "access")
+                        ?? ReadValue(context, "playlistId")
+                        ?? ReadValue(context, "mac"),
+                    _ => null
+                },
                 MagMac = accessKind is PublicApiAccessKind.Mac
                     ? ReadValue(context, "mac")
                     : null,
-                PlayToken = accessKind is PublicApiAccessKind.PlayToken
-                    ? ReadQuery(context, "token") ?? ReadQuery(context, "play_token")
-                    : null,
+                PlayToken = accessKind switch
+                {
+                    PublicApiAccessKind.PlayToken =>
+                        ReadQuery(context, "token") ?? ReadQuery(context, "play_token"),
+                    PublicApiAccessKind.PlaylistIdOrMac =>
+                        ReadQuery(context, "play_token") ?? ReadQuery(context, "token"),
+                    _ => null
+                },
                 RemoteAddress = context.Connection.RemoteIpAddress?.ToString(),
                 ForwardedFor = ReadForwardedFor(context),
                 UserAgent = context.Request.Headers["User-Agent"].FirstOrDefault(),

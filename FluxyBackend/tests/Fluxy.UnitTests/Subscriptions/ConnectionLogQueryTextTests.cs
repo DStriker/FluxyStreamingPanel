@@ -19,9 +19,15 @@ namespace Fluxy.UnitTests.Subscriptions
         [Theory]
         [InlineData("video", ConnectionStreamKind.VideoStream)]
         [InlineData("audio", ConnectionStreamKind.AudioStream)]
+        [InlineData("vod", ConnectionStreamKind.Vod)]
+        [InlineData("series", ConnectionStreamKind.Series)]
+        [InlineData("timeshift", ConnectionStreamKind.Timeshift)]
         [InlineData("VIDEO", ConnectionStreamKind.VideoStream)]
         [InlineData("Audio", ConnectionStreamKind.AudioStream)]
         [InlineData("  audio  ", ConnectionStreamKind.AudioStream)]
+        [InlineData("VOD", ConnectionStreamKind.Vod)]
+        [InlineData("Series", ConnectionStreamKind.Series)]
+        [InlineData(" TimeShift ", ConnectionStreamKind.Timeshift)]
         public void AKindIsReadWithoutRegardToCaseOrSurroundingSpace(
             string text,
             ConnectionStreamKind expected)
@@ -128,6 +134,9 @@ namespace Fluxy.UnitTests.Subscriptions
         [Theory]
         [InlineData(ConnectionStreamKind.VideoStream, "video")]
         [InlineData(ConnectionStreamKind.AudioStream, "audio")]
+        [InlineData(ConnectionStreamKind.Vod, "vod")]
+        [InlineData(ConnectionStreamKind.Series, "series")]
+        [InlineData(ConnectionStreamKind.Timeshift, "timeshift")]
         public void TheNameOfAKindIsTheSpellingTheFilterAccepts(
             ConnectionStreamKind kind,
             string expected)

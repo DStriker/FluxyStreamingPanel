@@ -127,6 +127,54 @@ namespace Fluxy.Application.PublicAccess.Services
                     break;
                 }
 
+                case PublicApiAccessKind.PlaylistIdOrMac:
+                {
+                    // The access segment carries either form: a 32-hex lower-case playlist id
+                    // (which ignores any play token) or a MAG MAC that requires a matching
+                    // play_token query value. A MAC form that names no row is indistinguishable
+                    // from a wrong token, so both answer AuthFailed rather than UnknownId.
+                    var access = request.PlaylistId;
+                    if (string.IsNullOrWhiteSpace(access))
+                    {
+                        return PublicApiAccessOutcome.Invalid(ApiRequestFailureReason.AuthFailed);
+                    }
+
+                    if (SubscriptionNormalizer.IsPlaylistId(access))
+                    {
+                        row = await _subscriptions.GetPublicAccessAsync(
+                            access,
+                            magMac: null,
+                            playToken: null,
+                            cancellationToken);
+                        break;
+                    }
+
+                    var mac = SubscriptionNormalizer.NormalizeMac(access);
+                    if (mac is null)
+                    {
+                        return PublicApiAccessOutcome.Invalid(ApiRequestFailureReason.UnknownId);
+                    }
+
+                    var token = request.PlayToken?.Trim();
+                    if (string.IsNullOrEmpty(token))
+                    {
+                        return PublicApiAccessOutcome.Invalid(ApiRequestFailureReason.AuthFailed);
+                    }
+
+                    row = await _subscriptions.GetPublicAccessAsync(
+                        playlistId: null,
+                        mac,
+                        token,
+                        cancellationToken);
+
+                    if (row is null)
+                    {
+                        return PublicApiAccessOutcome.Invalid(ApiRequestFailureReason.AuthFailed);
+                    }
+
+                    break;
+                }
+
                 default:
                     throw new ArgumentOutOfRangeException(
                         nameof(request),

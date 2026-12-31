@@ -1,8 +1,10 @@
 using System.Text.Json;
 using Fluxy.API.Contracts.ClientSubscriptions;
 using Fluxy.API.Contracts.Common;
+using Fluxy.API.Contracts.Subscriptions;
 using Fluxy.API.Controllers.Support;
 using Fluxy.API.Extensions;
+using Fluxy.Core.Streaming.Interfaces;
 using Fluxy.Core.Subscriptions.Commands;
 using Fluxy.Core.Subscriptions.Enums;
 using Fluxy.Core.Subscriptions.Interfaces;
@@ -55,20 +57,24 @@ namespace Fluxy.API.Controllers.Client
             "The status must be one of: active, trial, blocked, expired.";
 
         private readonly IClientSubscriptionService _subscriptions;
+        private readonly ISubscriptionConnectionResetService _connectionReset;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ClientSubscriptionsController"/> class.
         /// </summary>
         /// <param name="subscriptions">Service that reads the caller's own rows.</param>
+        /// <param name="connectionReset">Service that resets the active connections of one owned row.</param>
         /// <param name="antiforgery">Service that builds and checks the CSRF token.</param>
         /// <param name="logger">Logger the refusals worth remembering are reported to.</param>
         public ClientSubscriptionsController(
             IClientSubscriptionService subscriptions,
+            ISubscriptionConnectionResetService connectionReset,
             IAntiforgery antiforgery,
             ILogger<ClientSubscriptionsController> logger)
             : base(antiforgery, logger)
         {
             _subscriptions = subscriptions;
+            _connectionReset = connectionReset;
         }
 
         /// <summary>Reports one page of the caller's own subscriptions.</summary>
@@ -270,6 +276,66 @@ namespace Fluxy.API.Controllers.Client
             var (status, responseBody) = ClientSubscriptionResponses.Describe(outcome);
 
             return new ObjectResult(responseBody) { StatusCode = status };
+        }
+
+        /// <summary>
+        /// Resets every active connection of one of the caller's own subscriptions.
+        /// </summary>
+        /// <param name="id">Identifier of the subscription, in the path.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>
+        /// 200 <c>connections_reset</c> with the reset count, 400 <c>csrf_invalid</c>, or the same
+        /// 404 <c>subscription_not_found</c> for a foreign and a missing row alike.
+        /// </returns>
+        /// <remarks>
+        /// The class carries the client role policy with no stacked permission; ownership is
+        /// narrowed in the reset service by <c>UserId == subject</c>. Per-connection kill remains
+        /// a 405 fence on the connection-log resource; reset-all lives on the subscription.
+        /// </remarks>
+        [HttpPost("{id:guid}/reset-connections")]
+        [ProducesResponseType<ResetSubscriptionConnectionsResponse>(StatusCodes.Status200OK)]
+        [ProducesResponseType<MessageResponse>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<MessageResponse>(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType<MessageResponse>(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> ResetConnections(
+            [FromRoute] Guid id,
+            CancellationToken cancellationToken)
+        {
+            if (await RejectsCsrfAsync() is { } csrfFailure)
+            {
+                return csrfFailure;
+            }
+
+            if (User.UserId() is not { } subject)
+            {
+                return ApiResults.Anonymous();
+            }
+
+            NoStore();
+
+            var outcome = await _connectionReset.ResetAsync(
+                id,
+                resellerId: null,
+                ownerId: subject,
+                cancellationToken);
+
+            if (!outcome.Found)
+            {
+                return ApiResults.NotFound(
+                    "subscription_not_found",
+                    "There is no subscription with that identifier.");
+            }
+
+            var message = outcome.ResetCount == 1
+                ? "1 active connection was reset."
+                : $"{outcome.ResetCount} active connections were reset.";
+
+            return Ok(new ResetSubscriptionConnectionsResponse
+            {
+                Code = "connections_reset",
+                Message = message,
+                ResetCount = outcome.ResetCount
+            });
         }
 
         /// <summary>

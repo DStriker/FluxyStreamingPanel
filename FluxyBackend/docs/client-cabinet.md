@@ -16,8 +16,9 @@ Ownership is always the token subject: `Subscription.UserId == sub`, never a que
 owner/creator/group or `ResellerId`. A foreign or missing subscription answers the same
 `404 subscription_not_found`; a connection-log query naming a foreign or missing
 `subscriptionId` answers an empty page with `total: 0`. Every read is `Cache-Control: no-store`
-and GET-only. The only subscription writes are `PATCH /client/subscriptions/{id}` and the
-`POST /client/subscriptions/playlist-id` mint (which writes nothing); every other write,
+and GET-only. The subscription writes are `PATCH /client/subscriptions/{id}`, the
+`POST /client/subscriptions/playlist-id` mint (which writes nothing) and the
+`POST /client/subscriptions/{id}/reset-connections` reset-all; every other write,
 collection method, bulk/prolong path and per-row non-PATCH method is an explicit
 `405 method_not_allowed` fence that reads no body or identifier and requires no CSRF.
 
@@ -30,9 +31,10 @@ collection method, bulk/prolong path and per-row non-PATCH method is an explicit
 | `GET /client/subscriptions/{id}` | own subscription: plan name, expiry, state, present service identifiers, allowlists, preferred server id/name, enforced `isIspLock` and server-authoritative `identifierEditing` capability |
 | `PATCH /client/subscriptions/{id}` | replace an existing editable service identifier, edit the two allowlists, set/clear the preferred server and toggle `isIspLock`; eight-field exact allowlist |
 | `POST /client/subscriptions/playlist-id` | mint a fresh unused 32-lowercase-hex playlist id for the settings screen; writes no subscription |
+| `POST /client/subscriptions/{id}/reset-connections` | CSRF; role-only ownership `UserId == subject`; cancels in-process relays and stamps `ended_at` on every live connection row of the own subscription; `200 { code: "connections_reset", message, resetCount }`, `404 subscription_not_found` for foreign/missing, no-store; idempotent |
 | `GET /client/servers/options` | bare `[{ id, name }]` preferred-server picker ordered by name; no admin-only fields |
 | `GET /client/tariff-plans` | plans available to the caller's group; `search`, `sortBy=name` only, server-paged |
-| `GET /client/connection-logs` | own connection log for the requested medium; `kind`, `state`, `search`, `subscriptionId`, `ip`, `country`, `isp`, `userAgent`, inclusive `startedFrom`/`startedTo`, `sortBy=startedAt|endedAt` |
+| `GET /client/connection-logs` | own connection log for the requested `kind` (`video` \| `audio` \| `vod` \| `series` \| `timeshift`); `state`, `search`, `subscriptionId`, `ip`, `country`, `isp`, `userAgent`, inclusive `startedFrom`/`startedTo`, `sortBy=startedAt|endedAt` |
 | `GET /client/video-streams` | active video streams, four-field catalogue, `search`, `sortBy=name|category` |
 | `GET /client/audio-streams` | active audio streams, same four-field catalogue |
 | `GET /client/video-on-demand` | active on-demand items, four-field catalogue |

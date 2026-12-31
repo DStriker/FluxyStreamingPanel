@@ -18,6 +18,7 @@ using Fluxy.Core.Series.Repositories;
 using Fluxy.Core.Servers.Interfaces;
 using Fluxy.Core.Servers.Repositories;
 using Fluxy.Core.Settings.Repositories;
+using Fluxy.Core.Streaming.Repositories;
 using Fluxy.Core.Streams.Repositories;
 using Fluxy.Core.Subscriptions.Repositories;
 using Fluxy.Core.Tickets.Repositories;
@@ -133,6 +134,7 @@ namespace Fluxy.DataAccess
             services.AddScoped<IServerRepository, ServerRepository>();
             services.AddScoped<IPlayerApiRepository, PlayerApiRepository>();
             services.AddScoped<IPlaylistRepository, PlaylistRepository>();
+            services.AddScoped<IStreamingRepository, StreamingRepository>();
             services.AddScoped<IApplicationSettingsRepository, ApplicationSettingsRepository>();
             services.AddScoped<IMagSettingsRepository, MagSettingsRepository>();
 

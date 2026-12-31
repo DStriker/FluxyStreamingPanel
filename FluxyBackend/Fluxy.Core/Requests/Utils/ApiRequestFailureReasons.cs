@@ -45,7 +45,8 @@ namespace Fluxy.Core.Requests.Utils
             ApiRequestFailureReason.IpRestricted,
             ApiRequestFailureReason.UserAgentRestricted,
             ApiRequestFailureReason.CountryRestricted,
-            ApiRequestFailureReason.IspRestricted
+            ApiRequestFailureReason.IspRestricted,
+            ApiRequestFailureReason.StreamUnavailable
         ];
 
         /// <summary>
@@ -78,6 +79,7 @@ namespace Fluxy.Core.Requests.Utils
             ApiRequestFailureReason.UserAgentRestricted => "user_agent_restricted",
             ApiRequestFailureReason.CountryRestricted => "country_restricted",
             ApiRequestFailureReason.IspRestricted => "isp_restricted",
+            ApiRequestFailureReason.StreamUnavailable => "stream_unavailable",
             _ => throw new ArgumentOutOfRangeException(
                 nameof(reason),
                 reason,

@@ -19,6 +19,7 @@ using Fluxy.Application.Servers.Services;
 using Fluxy.Application.Servers.Utils;
 using Fluxy.Application.Series.Services;
 using Fluxy.Application.Settings.Services;
+using Fluxy.Application.Streaming.Services;
 using Fluxy.Application.Streams.Services;
 using Fluxy.Application.Subscriptions.Services;
 using Fluxy.Application.Tickets.Services;
@@ -43,6 +44,8 @@ using Fluxy.Core.Security.Interfaces;
 using Fluxy.Core.Series.Interfaces;
 using Fluxy.Core.Servers.Interfaces;
 using Fluxy.Core.Settings.Interfaces;
+using Fluxy.Core.Streaming.Interfaces;
+using Fluxy.Core.Streaming.Utils;
 using Fluxy.Core.Streams.Interfaces;
 using Fluxy.Core.Subscriptions.Interfaces;
 using Fluxy.Core.Tickets.Interfaces;
@@ -312,6 +315,27 @@ namespace Fluxy.Application
             // subscription and content through the request-scoped repositories and renders
             // through the singleton Redis cache.
             services.AddScoped<IPlaylistService, PlaylistService>();
+
+            // The on-demand stream relay: the registry is a process-wide singleton because reset
+            // cancels the tokens of live relays that belong to other requests; the services that
+            // read through repositories, open rows, and run the relay are scoped like every other
+            // request-bound service. The named client leaves redirects to the bounded manual
+            // policy, stores no cookies, performs no decompression, and has no body timeout: the
+            // per-source response-headers timeout lives in the source helper.
+            services.AddSingleton<IActiveRelayRegistry, ActiveRelayRegistry>();
+            services.AddScoped<IRelayConnectionService, RelayConnectionService>();
+            services.AddScoped<ISubscriptionConnectionResetService, SubscriptionConnectionResetService>();
+            services.AddScoped<StreamRelaySources>();
+            services.AddScoped<IStreamRelayService, StreamRelayService>();
+            services.AddHttpClient(
+                    RelayLimits.HttpClientName,
+                    client => client.Timeout = Timeout.InfiniteTimeSpan)
+                .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+                {
+                    AllowAutoRedirect = false,
+                    UseCookies = false,
+                    AutomaticDecompression = DecompressionMethods.None
+                });
 
             // Trial rows for that log, in Development only and only into an empty table. It needs no
             // prerequisite of the installation - every column is a snapshot and no foreign key

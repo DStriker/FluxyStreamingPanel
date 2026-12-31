@@ -58,6 +58,7 @@ import {
   useGeneratePlaylistId,
   usePatchSubscription,
   useProlongSubscription,
+  useResetSubscriptionConnections,
 } from '../../features/subscriptions/hooks/mutations'
 import { useSubscriptions } from '../../features/subscriptions/hooks/queries'
 import { useTariffPlans } from '../../features/tariff-plans/hooks/queries'
@@ -320,6 +321,7 @@ export default function SubscriptionsPage(_props: SubscriptionsPageProps) {
   const bulk = useBulkSubscriptions()
 
   const prolong = useProlongSubscription()
+  const resetConnections = useResetSubscriptionConnections()
 
   const { busyId, runAction, confirmDelete: askDelete } = useRowAction<Subscription>({
     refetch: () => void subscriptionsQuery.refetch(),
@@ -420,6 +422,32 @@ export default function SubscriptionsPage(_props: SubscriptionsPageProps) {
       bodyKey: 'subscriptions.deleteConfirmBody',
       okKey: 'subscriptions.deleteConfirmOk',
       run: () => removeSubscription.mutateAsync({ id: subscription.id }),
+    })
+
+  /**
+   * Resets every active connection of one subscription after asking, naming the row and stating
+   * that all live connections are ended and any in-flight stream is cancelled.
+   */
+  const confirmResetConnections = (subscription: Subscription) =>
+    modal.confirm({
+      title: t('subscriptions.resetConnectionsConfirmTitle'),
+      content: t('subscriptions.resetConnectionsConfirmBody', {
+        name: subscription.username,
+        id: subscription.id,
+      }),
+      okText: t('subscriptions.resetConnectionsConfirmOk'),
+      okButtonProps: { danger: true },
+      cancelText: t('actions.cancel'),
+      onOk: async () => {
+        try {
+          const result = await resetConnections.mutateAsync({ id: subscription.id })
+
+          message.success(t('subscriptions.resetConnectionsSuccess', { count: result.resetCount }))
+          void subscriptionsQuery.refetch()
+        } catch (error) {
+          message.error(messageForError(error))
+        }
+      },
     })
 
   /**
@@ -995,7 +1023,7 @@ export default function SubscriptionsPage(_props: SubscriptionsPageProps) {
       render: (value: string | null) => dashedCell(value),
     },
     {
-      // Edit, prolong, show-activity, download-playlist, kill, block-owner and delete.
+      // Edit, prolong, show-activity, download-playlist, reset-connections, block-owner and delete.
       title: t('subscriptions.columns.actions'),
       key: 'actions',
       width: widths.actions,
@@ -1055,14 +1083,17 @@ export default function SubscriptionsPage(_props: SubscriptionsPageProps) {
               if (downloadAvailability.canDownload) setPlaylistDownloadTarget(subscription)
             },
           },
-          // The streaming subsystem that would terminate connections does not exist yet: a greyed
-          // button with a sentence says that before the click, where a live button answering 404
-          // would only say something failed after it.
+          // Resetting ends every active connection of the subscription and cancels in-flight
+          // relays. It changes what the subscription surface holds, so an operator without
+          // `editSubscriptions` sees it disabled with the permission sentence as its hint.
           {
-            key: 'kill',
-            label: t('subscriptions.actions.killConnections'),
+            key: 'reset-connections',
+            label: canEdit
+              ? t('subscriptions.actions.resetConnections')
+              : t('subscriptions.noPermission'),
             icon: <StopOutlined />,
-            disabled: true,
+            disabled: !canEdit || busy,
+            onClick: () => confirmResetConnections(subscription),
           },
           {
             key: 'block-owner',

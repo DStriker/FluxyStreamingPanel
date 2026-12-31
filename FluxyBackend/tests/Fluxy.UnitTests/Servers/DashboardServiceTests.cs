@@ -423,6 +423,33 @@ namespace Fluxy.UnitTests.Servers
                 CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
 
+            public Task<Guid> AddAsync(
+                Fluxy.Core.Subscriptions.Commands.NewConnectionLog log,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<int> CountLiveForSubscriptionAsync(
+                Guid subscriptionId,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task LockSubscriptionForUpdateAsync(
+                Guid subscriptionId,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<int> EndConnectionAsync(
+                Guid connectionId,
+                DateTimeOffset endedAt,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<int> EndAllLiveForSubscriptionAsync(
+                Guid subscriptionId,
+                DateTimeOffset endedAt,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
             public Task<int> CountAsync(CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
 

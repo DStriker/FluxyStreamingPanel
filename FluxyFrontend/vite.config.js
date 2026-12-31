@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import basicSsl from '@vitejs/plugin-basic-ssl'
+import { proxyBypass } from './scripts/vite-proxy-core.mjs'
 
 export default defineConfig(({ mode }) => {
   // Read without the VITE_ prefix restriction only for clarity: the variable is dev-only
@@ -33,15 +34,29 @@ export default defineConfig(({ mode }) => {
   // and a **200**, so `res.ok` is true, the JSON parse yields null and the call reads as a
   // successful empty answer rather than as a miss. Nothing reports it. When a controller
   // lands outside `/auth`, add its prefix here in the same commit.
-  const backendPaths = ['/auth', '/admin', '/reseller', '/client', '/epg', '/player_api', '/playlist']
+  const backendPaths = [
+    '/auth',
+    '/admin',
+    '/reseller',
+    '/client',
+    '/epg',
+    '/player_api',
+    '/playlist',
+    '/live',
+    '/audio',
+    '/vod',
+    '/series',
+  ]
 
-  // `/playlist/...` is a public download prefix, not a SPA area: a browser tab opened by the
-  // panel's «Download playlist» action sends `Accept: text/html`, and the shared
-  // `wantsDocument` split would bypass the proxy and answer with the SPA shell instead of the
-  // attachment. The prefix is therefore a plain pass-through in development too, exactly as a
-  // production reverse proxy forwards it (see `FluxyBackend/docs/http-pipeline.md`).
-  const plainPassThroughPaths = new Set(['/playlist'])
-
+  // `/playlist/...`, `/live/...`, `/audio/...`, `/vod/...` and `/series/...` are public
+  // download/stream prefixes, not SPA areas: a browser tab or player opened by the panel's
+  // download/stream links may send `Accept: text/html`, and the shared `wantsDocument` split
+  // would bypass the proxy and answer with the SPA shell instead of the attachment or stream.
+  // Those prefixes are therefore plain pass-throughs in development and preview, exactly as a
+  // production reverse proxy forwards them (see `FluxyBackend/docs/http-pipeline.md`). The
+  // pass-through list and bypass decision live in `scripts/vite-proxy-core.mjs` so Vitest pins
+  // them without starting Vite.
+  //
   // `/admin`, `/reseller` and `/client` are the three prefixes that each name something on
   // both sides: the backend's API (`/admin/users`, `/reseller/dashboard`, `/client/subscriptions`,
   // ...) and this SPA's own areas - `/admin/dashboard`, `/admin/profile`, `/admin/users*`,
@@ -62,17 +77,13 @@ export default defineConfig(({ mode }) => {
   // `text/html` means document" would hand HTML to the API and JSON to the router, silently
   // and in the worst possible direction. A deployment serving both from one origin has to
   // make the same split in its reverse proxy: `Accept: text/html` → the SPA, else → the app.
-  const wantsDocument = (req) => (req.headers.accept ?? '').includes('text/html')
-
   const proxy = Object.fromEntries(
     backendPaths.map((path) => [
       path,
       {
         target,
         headers: { 'X-Forwarded-Proto': 'https' },
-        bypass: plainPassThroughPaths.has(path)
-          ? undefined
-          : (req) => (wantsDocument(req) ? req.url ?? '/' : undefined),
+        bypass: (req) => proxyBypass(path, req),
       },
     ]),
   )

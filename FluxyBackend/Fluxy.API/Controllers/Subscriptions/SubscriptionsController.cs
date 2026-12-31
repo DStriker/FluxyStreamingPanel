@@ -2,6 +2,7 @@ using Fluxy.API.Contracts.Common;
 using Fluxy.API.Contracts.Subscriptions;
 using Fluxy.API.Controllers.Support;
 using Fluxy.API.Extensions;
+using Fluxy.Core.Streaming.Interfaces;
 using Fluxy.Core.Subscriptions.Commands;
 using Fluxy.Core.Subscriptions.Enums;
 using Fluxy.Core.Subscriptions.Interfaces;
@@ -76,20 +77,24 @@ namespace Fluxy.API.Controllers.Subscriptions
             "Every identifier must be the uuid of an existing bouquet.";
 
         private readonly ISubscriptionService _subscriptions;
+        private readonly ISubscriptionConnectionResetService _connectionReset;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="SubscriptionsController"/> class.
         /// </summary>
         /// <param name="subscriptions">Service that reads and changes the subscriptions.</param>
+        /// <param name="connectionReset">Service that resets the active connections of one subscription.</param>
         /// <param name="antiforgery">Service that builds and checks the CSRF token.</param>
         /// <param name="logger">Logger the changes worth remembering are reported to.</param>
         public SubscriptionsController(
             ISubscriptionService subscriptions,
+            ISubscriptionConnectionResetService connectionReset,
             IAntiforgery antiforgery,
             ILogger<SubscriptionsController> logger)
             : base(antiforgery, logger)
         {
             _subscriptions = subscriptions;
+            _connectionReset = connectionReset;
         }
 
         /// <summary>
@@ -463,6 +468,59 @@ namespace Fluxy.API.Controllers.Subscriptions
             }
 
             return Answer(await _subscriptions.ProlongAsync(id, cancellationToken));
+        }
+
+        /// <summary>
+        /// Resets every active connection of one subscription: cancels in-flight relays and
+        /// stamps <c>ended_at</c> on all live rows of the subscription.
+        /// </summary>
+        /// <param name="id">Identifier of the subscription, in the path.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>
+        /// 200 <c>connections_reset</c> with the number of live rows reset, 400
+        /// <c>csrf_invalid</c> without the antiforgery pair, or 404 <c>subscription_not_found</c>.
+        /// </returns>
+        /// <remarks>
+        /// <b>A recorded departure of the same family as <c>prolong</c>:</b> resetting connections
+        /// is a state transition on the subscription that ends live rows and cancels in-process
+        /// relays, with rules of its own and no resource to address. It reuses
+        /// <c>editSubscriptions</c> and adds no permission; per-connection kill stays out of scope.
+        /// </remarks>
+        [HttpPost("{id:guid}/reset-connections")]
+        [Authorize(Policy = AuthenticationExtensions.EditSubscriptionsPolicy)]
+        [ProducesResponseType<ResetSubscriptionConnectionsResponse>(StatusCodes.Status200OK)]
+        [ProducesResponseType<MessageResponse>(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType<MessageResponse>(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> ResetConnections(
+            [FromRoute] Guid id,
+            CancellationToken cancellationToken)
+        {
+            if (await RejectsCsrfAsync() is { } csrfFailure)
+            {
+                return csrfFailure;
+            }
+
+            NoStore();
+
+            var outcome = await _connectionReset.ResetAsync(id, cancellationToken: cancellationToken);
+
+            if (!outcome.Found)
+            {
+                return ApiResults.NotFound(
+                    "subscription_not_found",
+                    "There is no subscription with that identifier.");
+            }
+
+            var message = outcome.ResetCount == 1
+                ? "1 active connection was reset."
+                : $"{outcome.ResetCount} active connections were reset.";
+
+            return Ok(new ResetSubscriptionConnectionsResponse
+            {
+                Code = "connections_reset",
+                Message = message,
+                ResetCount = outcome.ResetCount
+            });
         }
 
         /// <summary>

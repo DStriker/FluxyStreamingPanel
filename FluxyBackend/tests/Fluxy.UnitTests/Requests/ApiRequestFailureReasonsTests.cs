@@ -29,6 +29,7 @@ namespace Fluxy.UnitTests.Requests
         [InlineData(ApiRequestFailureReason.UserAgentRestricted, "user_agent_restricted")]
         [InlineData(ApiRequestFailureReason.CountryRestricted, "country_restricted")]
         [InlineData(ApiRequestFailureReason.IspRestricted, "isp_restricted")]
+        [InlineData(ApiRequestFailureReason.StreamUnavailable, "stream_unavailable")]
         public void EveryMemberHasOneWireNameAndParsesBackToItself(
             ApiRequestFailureReason reason,
             string wire)
@@ -70,7 +71,7 @@ namespace Fluxy.UnitTests.Requests
         }
 
         [Fact]
-        public void TheCatalogHoldsExactlyTheThirteenMembersInSchemaOrder()
+        public void TheCatalogHoldsExactlyTheFourteenMembersInSchemaOrder()
         {
             Assert.Equal(
                 [
@@ -86,7 +87,8 @@ namespace Fluxy.UnitTests.Requests
                     ApiRequestFailureReason.IpRestricted,
                     ApiRequestFailureReason.UserAgentRestricted,
                     ApiRequestFailureReason.CountryRestricted,
-                    ApiRequestFailureReason.IspRestricted
+                    ApiRequestFailureReason.IspRestricted,
+                    ApiRequestFailureReason.StreamUnavailable
                 ],
                 ApiRequestFailureReasons.All);
 
@@ -111,6 +113,7 @@ namespace Fluxy.UnitTests.Requests
             Assert.Equal(10, (int)ApiRequestFailureReason.UserAgentRestricted);
             Assert.Equal(11, (int)ApiRequestFailureReason.CountryRestricted);
             Assert.Equal(12, (int)ApiRequestFailureReason.IspRestricted);
+            Assert.Equal(13, (int)ApiRequestFailureReason.StreamUnavailable);
         }
 
         [Fact]

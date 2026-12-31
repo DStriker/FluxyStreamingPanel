@@ -51,13 +51,15 @@ fit cannot drift apart.
 
 ### Reasons — the wire vocabulary
 
-`Fluxy.Core/Requests/Enums/ApiRequestFailureReason.cs` holds thirteen append-only members: the
+`Fluxy.Core/Requests/Enums/ApiRequestFailureReason.cs` holds fourteen append-only members: the
 original six (`0..5`: `unknown_id`, `geo_ip_violation`, `auth_failed`, `too_many_connections`,
 `subscription_expired`, `user_blocked`) stay untouched, and the public-API guard's new reasons
 append at the end: `RateLimited = 6` (`rate_limited`), `Blacklisted = 7` (`blacklisted`),
 `UserAgentRequired = 8` (`user_agent_required`), `IpRestricted = 9` (`ip_restricted`),
 `UserAgentRestricted = 10` (`user_agent_restricted`), `CountryRestricted = 11`
-(`country_restricted`) and `IspRestricted = 12` (`isp_restricted`). The numeric values are
+(`country_restricted`), `IspRestricted = 12` (`isp_restricted`) and P3a's appended
+`StreamUnavailable = 13` (`stream_unavailable`, a valid visible stream with no working/invalid
+source). The numeric values are
 **schema and append-only**: they are already written into rows as a `smallint`, so a member is
 added at the end and never renumbered. The wire name - the filter and the response spelling - is
 snake_case, parsed case-insensitively and whitespace-tolerantly:
@@ -77,13 +79,18 @@ snake_case, parsed case-insensitively and whitespace-tolerantly:
 | `UserAgentRestricted` | `user_agent_restricted` | 10 |
 | `CountryRestricted` | `country_restricted` | 11 |
 | `IspRestricted` | `isp_restricted` | 12 |
+| `StreamUnavailable` | `stream_unavailable` | 13 |
 
 `Fluxy.Core/Requests/Utils/ApiRequestFailureReasons.cs` is the single table between the two
 spellings (`TryParseWire`, `WireName`, `All`, and the `UnknownReasonHint` built from `All` rather
 than written out). The reason table lives in Core, not in the transport, because the unit test
-project references Core and Application only. **These thirteen names and values are the fixed
+project references Core and Application only. **These fourteen names and values are the fixed
 vocabulary the guard recorder consumes rather than re-decides**: the capture path must not rename
-`geo_ip_violation` or renumber `user_blocked`.
+`geo_ip_violation` or renumber `user_blocked`. P3a stream endpoints record `UnknownId` for
+unknown/invisible/inactive/malformed targets, `AuthFailed` for invalid access/stream type/plan/
+deferred P3b kinds, `TooManyConnections` for the active ceiling and `StreamUnavailable` for a valid
+visible relay/redirect target with no working source; existing guard refusals keep their P0
+reasons.
 
 ### The permission
 
@@ -222,7 +229,7 @@ from the one menu item appended after the three blacklist entries in the «Чё�
 treatment: the page, the API and the menu entry name one resource the same way.
 
 Five columns in this order: subscription, content (stored name with its muted opaque identifier),
-reason (a tag labelled from the thirteen wire values), network (the shared `ConnectionNetworkCell`,
+reason (a tag labelled from the fourteen wire values), network (the shared `ConnectionNetworkCell`,
 whose click-to-filter writes `ip`/`country`/`isp` exactly as on the connection and user logs) and
 created date. `createdAt` and `reason` are sortable, default `createdAt desc`; the starting widths
 sum to 1190 (`features/api-request-failures/layout.ts`). The toolbar reads: auto-refresh toggle
@@ -256,7 +263,7 @@ constants, and every query refusal: page/pageSize/search bounds, an unknown reas
 oversized `ip`/`isp`, an unknown `country`, an unparseable date bound, the inverted range as a valid
 empty query, and the sort spellings) and **282** integration tests green (`ApiRequestFailureTests`
 pins the default newest-first order with its identifier tie-break, every broken parameter refused
-under its own name, all thirteen wire names accepted in any case and composed with the other filters, the
+under its own name, all fourteen wire names accepted in any case and composed with the other filters, the
 exact case-preserved `isp` filter, the inclusive date range with each side optional, the search over
 the three free-text columns, the row contract's stored snapshot and wire reason, the null content
 group, the clear with its CSRF refusal, its filter-ignoring behaviour and its empty-table answer,

@@ -56,6 +56,11 @@ namespace Fluxy.Core.Requests.Enums
         CountryRestricted = 11,
 
         /// <summary>The client's provider did not match the subscription's pinned provider.</summary>
-        IspRestricted = 12
+        IspRestricted = 12,
+
+        /// <summary>
+        /// The request named a valid, visible stream whose source list produced no working source.
+        /// </summary>
+        StreamUnavailable = 13
     }
 }
