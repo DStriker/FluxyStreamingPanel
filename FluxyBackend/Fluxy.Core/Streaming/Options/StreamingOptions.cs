@@ -53,5 +53,20 @@ namespace Fluxy.Core.Streaming.Options
 
         /// <summary>Grace period before a child process tree is killed.</summary>
         public int StopGraceSeconds { get; set; } = 5;
+
+        /// <summary>Target segment duration of one archive ingest chunk in seconds.</summary>
+        public int ArchiveChunkSeconds { get; set; } = 2;
+
+        /// <summary>How often the archive composer polls the segment list in milliseconds.</summary>
+        public int ArchiveComposerPollMilliseconds { get; set; } = 250;
+
+        /// <summary>Hard per-file archive split cap in minutes (same bucket metadata continues in a new file).</summary>
+        public int ArchiveMaxRecordingMinutes { get; set; } = 360;
+
+        /// <summary>How often the archive retention and orphan sweep runs in seconds.</summary>
+        public int ArchiveRetentionSweepSeconds { get; set; } = 300;
+
+        /// <summary>Grace before an unreferenced recording file is removed by the periodic orphan sweep.</summary>
+        public int ArchiveOrphanGraceMinutes { get; set; } = 60;
     }
 }

@@ -222,6 +222,75 @@ namespace Fluxy.DataAccess.Migrations
                     b.ToTable("application_settings", (string)null);
                 });
 
+            modelBuilder.Entity("Fluxy.DataAccess.Entities.ArchiveRecordingEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<string>("EpgChannelKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("epg_channel_key");
+
+                    b.Property<Guid?>("EpgSourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("epg_source_id");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("ProgrammeEnd")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("programme_end");
+
+                    b.Property<Guid?>("ProgrammeEpgDataId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("programme_epg_data_id");
+
+                    b.Property<DateTimeOffset?>("ProgrammeStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("programme_start");
+
+                    b.Property<string>("ProgrammeTitle")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("programme_title");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<Guid>("StreamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("stream_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StreamId", "EndedAt");
+
+                    b.HasIndex("StreamId", "StartedAt");
+
+                    b.ToTable("archive_recordings", (string)null);
+                });
+
             modelBuilder.Entity("Fluxy.DataAccess.Entities.AudioStreamEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2192,6 +2261,10 @@ namespace Fluxy.DataAccess.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("archive_days");
 
+                    b.Property<int?>("ArchiveRecorderPid")
+                        .HasColumnType("integer")
+                        .HasColumnName("archive_recorder_pid");
+
                     b.Property<Guid?>("ArchiveServerId")
                         .HasColumnType("uuid")
                         .HasColumnName("archive_server_id");
@@ -2517,6 +2590,15 @@ namespace Fluxy.DataAccess.Migrations
                         .IsUnique();
 
                     b.ToTable("vod_items", (string)null);
+                });
+
+            modelBuilder.Entity("Fluxy.DataAccess.Entities.ArchiveRecordingEntity", b =>
+                {
+                    b.HasOne("Fluxy.DataAccess.Entities.VideoStreamEntity", null)
+                        .WithMany()
+                        .HasForeignKey("StreamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Fluxy.DataAccess.Entities.AudioStreamEntity", b =>

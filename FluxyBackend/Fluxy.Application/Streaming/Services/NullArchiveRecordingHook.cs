@@ -29,5 +29,15 @@ namespace Fluxy.Application.Streaming.Services
             _ = cancellationToken;
             return Task.CompletedTask;
         }
+
+        /// <inheritdoc />
+        public Task OnStreamConfigurationChangedAsync(
+            Guid streamId,
+            CancellationToken cancellationToken = default)
+        {
+            _ = streamId;
+            _ = cancellationToken;
+            return Task.CompletedTask;
+        }
     }
 }

@@ -1086,6 +1086,13 @@ namespace Fluxy.UnitTests.Epg
                 string playlistId,
                 CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
+
+            public Task<EpgData?> FindProgrammeAtAsync(
+                Guid sourceId,
+                string channelKey,
+                DateTimeOffset instant,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
         }
 
         private sealed class FakeUnitOfWork : IUnitOfWork

@@ -242,7 +242,15 @@ namespace Fluxy.Application.Streaming.Services
                     await WaitTaskQuietlyAsync(loopTask, LoopWaitTimeout);
                 }
 
+                // The recorder reads the generated HLS directory, so it must stop/finalize before
+                // any generated output is cleaned or the stream process is terminated.
+                if (stream.Type is VideoStreamType.Permanent)
+                {
+                    await InvokeArchiveStoppedAsync(streamId, "stopped");
+                }
+
                 await CancelPublicConnectionsAsync(streamId);
+                await CancelTimeshiftConnectionsAsync(streamId);
 
                 var confirmed = true;
                 var terminated = false;
@@ -281,11 +289,6 @@ namespace Fluxy.Application.Streaming.Services
                     runtime.DesiredRunning = false;
                     runtime.Generation++;
                     _runtimes.TryRemove(streamId, out _);
-                }
-
-                if (stream.Type is VideoStreamType.Permanent)
-                {
-                    await InvokeArchiveStoppedAsync(streamId, "stopped");
                 }
 
                 return Stopped(streamId);
@@ -357,6 +360,13 @@ namespace Fluxy.Application.Streaming.Services
                     await WaitTaskQuietlyAsync(previousTask, LoopWaitTimeout);
                 }
 
+                // Archive finalize runs before the previous process is terminated or its generated
+                // output is cleaned; the recorder reads that HLS package.
+                if (stream.Type is VideoStreamType.Permanent)
+                {
+                    await InvokeArchiveStoppedAsync(streamId, "restart");
+                }
+
                 if (runtime.Current is { } previousAttempt2)
                 {
                     terminationConfirmed = await TerminateAttemptAsync(previousAttempt2, cancellationToken);
@@ -381,6 +391,8 @@ namespace Fluxy.Application.Streaming.Services
 
                 if (hadRuntimeToStop)
                 {
+                    // Restart cancels only live generated viewers; completed-archive timeshift
+                    // viewers are kept while the stream remains Running.
                     await CancelPublicConnectionsAsync(streamId);
                 }
 
@@ -389,11 +401,6 @@ namespace Fluxy.Application.Streaming.Services
                 runtime.LoopCts?.Dispose();
                 runtime.LoopCts = null;
                 runtime.Generation++;
-
-                if (stream.Type is VideoStreamType.Permanent)
-                {
-                    await InvokeArchiveStoppedAsync(streamId, "restart");
-                }
 
                 var plan = await BuildPlanAsync(stream, cancellationToken);
                 runtime = _runtimes.GetOrAdd(streamId, _ => runtime!);
@@ -523,6 +530,14 @@ namespace Fluxy.Application.Streaming.Services
                     await WaitTaskQuietlyAsync(loopTask, LoopWaitTimeout);
                 }
 
+                var wasPermanent = runtime.StreamType is VideoStreamType.Permanent
+                    || stream?.Type is VideoStreamType.Permanent;
+
+                if (wasPermanent)
+                {
+                    await InvokeArchiveStoppedAsync(streamId, "stopped", cancellationToken);
+                }
+
                 var attempt = runtime.Current;
                 var confirmed = true;
 
@@ -550,11 +565,9 @@ namespace Fluxy.Application.Streaming.Services
                 }
 
                 await CancelPublicConnectionsAsync(streamId, cancellationToken);
+                await CancelTimeshiftConnectionsAsync(streamId, cancellationToken);
                 _output.CleanStreamDirectory(streamId);
                 await ClearProcessStateAsync(streamId, cancellationToken);
-
-                var wasPermanent = runtime.StreamType is VideoStreamType.Permanent
-                    || stream?.Type is VideoStreamType.Permanent;
 
                 runtime.Current = null;
                 runtime.LoopTask = null;
@@ -564,12 +577,12 @@ namespace Fluxy.Application.Streaming.Services
                 runtime.Generation++;
                 _runtimes.TryRemove(streamId, out _);
 
-                if (wasPermanent)
-                {
-                    await InvokeArchiveStoppedAsync(streamId, "stopped", cancellationToken);
-                }
-
                 return true;
+            }
+
+            if (stream?.Type is VideoStreamType.Permanent)
+            {
+                await InvokeArchiveStoppedAsync(streamId, "stopped", cancellationToken);
             }
 
             if (stream?.ProcessPid is { } orphanPid)
@@ -585,6 +598,7 @@ namespace Fluxy.Application.Streaming.Services
             }
 
             await CancelPublicConnectionsAsync(streamId, cancellationToken);
+            await CancelTimeshiftConnectionsAsync(streamId, cancellationToken);
             _output.CleanStreamDirectory(streamId);
 
             if (stream is not null)
@@ -1250,6 +1264,13 @@ namespace Fluxy.Application.Streaming.Services
             CancelMonitor(attempt);
             await WaitMonitorAsync(attempt);
 
+            // The stream process is already gone; the recorder still reads the generated HLS
+            // package, so it finalizes before the output directory is cleaned.
+            if (!token.IsCancellationRequested && stream.Type is VideoStreamType.Permanent)
+            {
+                await InvokeArchiveStoppedAsync(stream.Id, "process_exit", token);
+            }
+
             await ClearProcessStateAsync(stream.Id, token);
             await CancelPublicConnectionsAsync(stream.Id, token);
             _output.CleanStreamDirectory(stream.Id);
@@ -1260,11 +1281,6 @@ namespace Fluxy.Application.Streaming.Services
             }
 
             await RecordProblemAsync(stream.Id, message, token);
-
-            if (stream.Type is VideoStreamType.Permanent && !token.IsCancellationRequested)
-            {
-                await InvokeArchiveStoppedAsync(stream.Id, "process_exit", token);
-            }
         }
 
         private async Task<bool> WaitExitAsync(Attempt attempt, CancellationToken token)
@@ -1434,7 +1450,9 @@ namespace Fluxy.Application.Streaming.Services
             Guid streamId,
             CancellationToken cancellationToken = default)
         {
-            _registry.CancelForStream(streamId);
+            // Only live generated viewers belong to the generated-stream lifecycle; restart and
+            // process-exit keep timeshift viewers of completed archive files.
+            _registry.CancelForStream(streamId, ConnectionStreamKind.VideoStream);
 
             foreach (var connectionId in _hls.RemoveForStream(streamId))
             {
@@ -1459,6 +1477,35 @@ namespace Fluxy.Application.Streaming.Services
             {
                 _logger.LogWarning(
                     "Ending live public connections for stream {StreamId} failed ({ErrorType}).",
+                    streamId,
+                    exception.GetType().Name);
+            }
+        }
+
+        private async Task CancelTimeshiftConnectionsAsync(
+            Guid streamId,
+            CancellationToken cancellationToken = default)
+        {
+            _registry.CancelForStream(streamId, ConnectionStreamKind.Timeshift);
+
+            try
+            {
+                await using var scope = _scopes.CreateAsyncScope();
+                var logs = scope.ServiceProvider.GetRequiredService<IConnectionLogRepository>();
+                await logs.EndAllLiveForStreamAsync(
+                    ConnectionStreamKind.Timeshift,
+                    streamId,
+                    _time.GetUtcNow(),
+                    cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning(
+                    "Ending live timeshift connections for stream {StreamId} failed ({ErrorType}).",
                     streamId,
                     exception.GetType().Name);
             }

@@ -123,6 +123,11 @@ namespace Fluxy.IntegrationTests.Infrastructure
             await Factory.Services.GetRequiredService<StreamProcessSupervisor>()
                 .StopAsync(CancellationToken.None);
 
+            // Archive recorder loops own independent children and reads the same generated output;
+            // stop them as well before the stores are reset.
+            await Factory.Services.GetRequiredService<Fluxy.Application.Archive.Services.ArchiveRecorderSupervisor>()
+                .StopAllAsync(CancellationToken.None);
+
             // Every test starts at wall clock. Access tokens are minted from the injected fake
             // TimeProvider, while JwtBearer validates their lifetime against real time with
             // AuthenticationOptions.ClockSkew (30 seconds). Leaving this clock ahead after a

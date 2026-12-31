@@ -2,11 +2,11 @@
  * Pure dev/preview proxy routing decisions, kept out of `vite.config.js` so Vitest can pin the
  * public pass-through rule without starting Vite.
  *
- * `/playlist`, `/live`, `/audio`, `/vod` and `/series` are public download/stream prefixes with
- * no SPA area under them. A browser navigation or player opening one of those URLs may send
- * `Accept: text/html`; the shared `wantsDocument` split would otherwise bypass the proxy and
- * answer with the SPA shell. They are therefore plain pass-throughs in every environment, exactly
- * as a production reverse proxy forwards them.
+ * `/playlist`, `/live`, `/audio`, `/vod`, `/series` and `/timeshift` are public download/stream
+ * prefixes with no SPA area under them. A browser navigation or player opening one of those URLs
+ * may send `Accept: text/html`; the shared `wantsDocument` split would otherwise bypass the proxy
+ * and answer with the SPA shell. They are therefore plain pass-throughs in every environment,
+ * exactly as a production reverse proxy forwards them.
  */
 
 export const PLAIN_PASS_THROUGH_PATHS = Object.freeze([
@@ -15,6 +15,7 @@ export const PLAIN_PASS_THROUGH_PATHS = Object.freeze([
   '/audio',
   '/vod',
   '/series',
+  '/timeshift',
 ])
 
 /** Whether a proxied backend prefix is a plain pass-through (no Accept split). */

@@ -145,9 +145,9 @@ namespace Fluxy.UnitTests.Streaming
                 Detail = Detail(SubscriptionId, ownerId: Guid.NewGuid(), resellerId: Guid.NewGuid())
             };
             var registry = new ActiveRelayRegistry();
-            Assert.True(registry.TryRegister(firstLive, SubscriptionId, Guid.NewGuid(), out var firstToken));
-            Assert.True(registry.TryRegister(secondLive, SubscriptionId, Guid.NewGuid(), out var secondToken));
-            Assert.True(registry.TryRegister(otherLive, OtherSubscriptionId, Guid.NewGuid(), out var otherToken));
+            Assert.True(registry.TryRegister(firstLive, SubscriptionId, Guid.NewGuid(), ConnectionStreamKind.VideoStream, out var firstToken));
+            Assert.True(registry.TryRegister(secondLive, SubscriptionId, Guid.NewGuid(), ConnectionStreamKind.Series, out var secondToken));
+            Assert.True(registry.TryRegister(otherLive, OtherSubscriptionId, Guid.NewGuid(), ConnectionStreamKind.VideoStream, out var otherToken));
 
             var reset = BuildResetService(logs, subscriptions, registry, out _);
 
@@ -206,8 +206,8 @@ namespace Fluxy.UnitTests.Streaming
                 Detail = Detail(SubscriptionId, ownerId: Guid.NewGuid(), resellerId: Guid.NewGuid())
             };
             var registry = new ActiveRelayRegistry();
-            Assert.True(registry.TryRegister(cleanedByRelay, SubscriptionId, Guid.NewGuid(), out _));
-            Assert.True(registry.TryRegister(endedByReset, SubscriptionId, Guid.NewGuid(), out _));
+            Assert.True(registry.TryRegister(cleanedByRelay, SubscriptionId, Guid.NewGuid(), ConnectionStreamKind.VideoStream, out _));
+            Assert.True(registry.TryRegister(endedByReset, SubscriptionId, Guid.NewGuid(), ConnectionStreamKind.Series, out _));
             var cleanupAt = Now.AddSeconds(-1);
 
             // Simulate the relay cleanup path (which does not take the subscription lock) stamping

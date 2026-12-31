@@ -50,6 +50,7 @@ namespace Fluxy.UnitTests.Streaming
         private readonly FakeProblems _problems = new();
         private readonly FakeConnectionLogs _logs = new();
         private readonly FakeStreamingRepository _streaming = new();
+        private readonly ActiveRelayRegistry _registry = new();
         private readonly StreamProcessSupervisor _supervisor;
         private readonly ServiceProvider _provider;
 
@@ -86,11 +87,10 @@ namespace Fluxy.UnitTests.Streaming
             services.AddScoped<StreamProcessSpecBuilder>();
             _provider = services.BuildServiceProvider();
 
-            var registry = new ActiveRelayRegistry();
             _supervisor = new StreamProcessSupervisor(
                 _runner,
                 _output,
-                registry,
+                _registry,
                 new HlsSessionRegistry(_time),
                 _archive,
                 _provider.GetRequiredService<IServiceScopeFactory>(),
@@ -374,6 +374,121 @@ namespace Fluxy.UnitTests.Streaming
                 spec.WorkingDirectory.Contains(stoppedDead.ToString("N"), StringComparison.Ordinal));
         }
 
+        [Fact]
+        public async Task StopRunsArchiveHookBeforeProcessTerminationAndOutputCleanup()
+        {
+            var streamId = SeedStream(VideoStreamType.Permanent, ["https://cdn.example/one.ts"]);
+            await _supervisor.StartAsync(streamId, TestContext.Current.CancellationToken);
+            var handle = Assert.Single(_runner.Handles);
+            await WaitUntilAsync(() => _archive.Started.Count == 1);
+
+            var hookSawLiveProcess = false;
+            var hookSawPlaylist = false;
+            _archive.OnStopped = (id, reason) =>
+            {
+                if (id == streamId && reason == "stopped")
+                {
+                    hookSawLiveProcess = !handle.TerminateRequested;
+                    hookSawPlaylist = File.Exists(_output.PlaylistPath(streamId));
+                }
+            };
+
+            await _supervisor.StopAsync(streamId, TestContext.Current.CancellationToken);
+
+            Assert.True(hookSawLiveProcess);
+            Assert.True(hookSawPlaylist);
+            Assert.False(File.Exists(_output.PlaylistPath(streamId)));
+            Assert.Contains((streamId, "stopped"), _archive.Stopped);
+        }
+
+        [Fact]
+        public async Task RestartAndProcessExitCancelOnlyVideoConnectionsAndKeepTimeshiftViewers()
+        {
+            var streamId = SeedStream(VideoStreamType.Permanent, ["https://cdn.example/one.ts"]);
+            await _supervisor.StartAsync(streamId, TestContext.Current.CancellationToken);
+            await WaitUntilAsync(() => _archive.Started.Count == 1);
+            var first = _runner.Handles[0];
+
+            Assert.True(_registry.TryRegister(Guid.NewGuid(), Guid.NewGuid(), streamId, ConnectionStreamKind.VideoStream, out var videoToken));
+            Assert.True(_registry.TryRegister(Guid.NewGuid(), Guid.NewGuid(), streamId, ConnectionStreamKind.Timeshift, out var timeshiftToken));
+            var hookSawLiveProcess = false;
+            _archive.OnStopped = (id, reason) =>
+            {
+                if (id == streamId && reason == "restart")
+                {
+                    hookSawLiveProcess = !first.TerminateRequested;
+                }
+            };
+
+            await _supervisor.RestartAsync(streamId, TestContext.Current.CancellationToken);
+
+            Assert.True(hookSawLiveProcess);
+            Assert.True(videoToken.IsCancellationRequested);
+            Assert.False(timeshiftToken.IsCancellationRequested);
+            Assert.Contains((ConnectionStreamKind.VideoStream, streamId), _logs.EndedCalls);
+            Assert.DoesNotContain((ConnectionStreamKind.Timeshift, streamId), _logs.EndedCalls);
+
+            await WaitUntilAsync(() => _runner.Handles.Count == 2 && _archive.Started.Count == 2);
+            var second = _runner.Handles[1];
+            Assert.True(_registry.TryRegister(Guid.NewGuid(), Guid.NewGuid(), streamId, ConnectionStreamKind.VideoStream, out var exitVideoToken));
+            var exitPlaylistExisted = false;
+            _archive.OnStopped = (id, reason) =>
+            {
+                if (id == streamId && reason == "process_exit")
+                {
+                    exitPlaylistExisted = File.Exists(_output.PlaylistPath(streamId));
+                }
+            };
+
+            second.SignalExit(137);
+            await WaitUntilAsync(() =>
+                _archive.Stopped.Any(call => call.StreamId == streamId && call.Reason == "process_exit")
+                && exitVideoToken.IsCancellationRequested);
+
+            Assert.True(exitPlaylistExisted);
+            Assert.True(exitVideoToken.IsCancellationRequested);
+            Assert.False(timeshiftToken.IsCancellationRequested);
+
+            await _supervisor.StopAsync(streamId, TestContext.Current.CancellationToken);
+            Assert.True(timeshiftToken.IsCancellationRequested);
+            Assert.Contains((ConnectionStreamKind.Timeshift, streamId), _logs.EndedCalls);
+        }
+
+        [Fact]
+        public async Task StopAndTeardownCancelTimeshiftEntriesWhileArchiveHookRunsFirst()
+        {
+            var stopId = SeedStream(VideoStreamType.Permanent, ["https://cdn.example/stop.ts"]);
+            await _supervisor.StartAsync(stopId, TestContext.Current.CancellationToken);
+            await WaitUntilAsync(() => _archive.Started.Any(call => call.StreamId == stopId));
+            Assert.True(_registry.TryRegister(Guid.NewGuid(), Guid.NewGuid(), stopId, ConnectionStreamKind.Timeshift, out var stopTimeshift));
+
+            await _supervisor.StopAsync(stopId, TestContext.Current.CancellationToken);
+
+            Assert.True(stopTimeshift.IsCancellationRequested);
+            Assert.Contains((ConnectionStreamKind.Timeshift, stopId), _logs.EndedCalls);
+
+            var teardownId = SeedStream(VideoStreamType.Permanent, ["https://cdn.example/teardown.ts"]);
+            await _supervisor.StartAsync(teardownId, TestContext.Current.CancellationToken);
+            await WaitUntilAsync(() => _archive.Started.Any(call => call.StreamId == teardownId));
+            Assert.True(_registry.TryRegister(Guid.NewGuid(), Guid.NewGuid(), teardownId, ConnectionStreamKind.VideoStream, out var teardownVideo));
+            Assert.True(_registry.TryRegister(Guid.NewGuid(), Guid.NewGuid(), teardownId, ConnectionStreamKind.Timeshift, out var teardownTimeshift));
+            var stopped = false;
+            _archive.OnStopped = (id, reason) =>
+            {
+                if (id == teardownId && reason == "stopped")
+                {
+                    stopped = true;
+                }
+            };
+
+            Assert.True(await _supervisor.TeardownAsync(teardownId, TestContext.Current.CancellationToken));
+
+            Assert.True(stopped);
+            Assert.True(teardownVideo.IsCancellationRequested);
+            Assert.True(teardownTimeshift.IsCancellationRequested);
+            Assert.Contains((ConnectionStreamKind.Timeshift, teardownId), _logs.EndedCalls);
+        }
+
         private Guid SeedStream(
             VideoStreamType type,
             IReadOnlyList<string> sources,
@@ -584,6 +699,10 @@ namespace Fluxy.UnitTests.Streaming
 
             public List<(Guid StreamId, string Reason)> Stopped { get; } = [];
 
+            public List<Guid> ConfigurationChanged { get; } = [];
+
+            public Action<Guid, string>? OnStopped { get; set; }
+
             public Task OnStreamStartedAsync(
                 StreamArchiveContext context,
                 CancellationToken cancellationToken = default)
@@ -597,7 +716,16 @@ namespace Fluxy.UnitTests.Streaming
                 string reason,
                 CancellationToken cancellationToken = default)
             {
+                OnStopped?.Invoke(streamId, reason);
                 Stopped.Add((streamId, reason));
+                return Task.CompletedTask;
+            }
+
+            public Task OnStreamConfigurationChangedAsync(
+                Guid streamId,
+                CancellationToken cancellationToken = default)
+            {
+                ConfigurationChanged.Add(streamId);
                 return Task.CompletedTask;
             }
         }
@@ -692,6 +820,29 @@ namespace Fluxy.UnitTests.Streaming
                 return Task.FromResult(true);
             }
 
+            public Task<bool> SetArchiveRecorderPidAsync(Guid id, int? pid, CancellationToken cancellationToken = default)
+            {
+                if (!Rows.TryGetValue(id, out var row))
+                {
+                    return Task.FromResult(false);
+                }
+
+                Rows[id] = row with { ArchiveRecorderPid = pid };
+                return Task.FromResult(true);
+            }
+
+            public Task<IReadOnlyList<VideoStreamArchiveRecorderState>> ReadArchiveRecorderStatesAsync(CancellationToken cancellationToken = default)
+                => Task.FromResult<IReadOnlyList<VideoStreamArchiveRecorderState>>(
+                    Rows.Values
+                        .Where(row => row.ArchiveRecorderPid is not null)
+                        .Select(row => new VideoStreamArchiveRecorderState
+                        {
+                            Id = row.Id,
+                            Type = row.Type,
+                            ArchiveRecorderPid = row.ArchiveRecorderPid!.Value
+                        })
+                        .ToList());
+
             public Task<bool> ClearActiveSourceAsync(Guid id, CancellationToken cancellationToken = default)
             {
                 if (!Rows.TryGetValue(id, out var row))
@@ -740,6 +891,9 @@ namespace Fluxy.UnitTests.Streaming
             public Task<RelayTarget?> FindVisibleTargetAsync(RelayTargetKind kind, Guid id, IReadOnlyCollection<Guid> bouquetIds, CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
 
+            public Task<Fluxy.Core.Archive.Models.ArchiveStreamTarget?> FindArchiveTargetAsync(Guid id, IReadOnlyCollection<Guid> bouquetIds, CancellationToken cancellationToken = default)
+                => Task.FromResult<Fluxy.Core.Archive.Models.ArchiveStreamTarget?>(null);
+
             public Task<bool> SetActiveSourceIfChangedAsync(RelayTargetKind kind, Guid streamId, string activeSource, CancellationToken cancellationToken = default)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -759,10 +913,13 @@ namespace Fluxy.UnitTests.Streaming
         {
             public List<Guid> EndedStreams { get; } = [];
 
+            public List<(ConnectionStreamKind Kind, Guid StreamId)> EndedCalls { get; } = [];
+
             public Task<int> EndAllLiveForStreamAsync(ConnectionStreamKind kind, Guid streamId, DateTimeOffset endedAt, CancellationToken cancellationToken = default)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 EndedStreams.Add(streamId);
+                EndedCalls.Add((kind, streamId));
                 return Task.FromResult(1);
             }
 

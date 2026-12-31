@@ -46,11 +46,12 @@ export default defineConfig(({ mode }) => {
     '/audio',
     '/vod',
     '/series',
+    '/timeshift',
   ]
 
-  // `/playlist/...`, `/live/...`, `/audio/...`, `/vod/...` and `/series/...` are public
-  // download/stream prefixes, not SPA areas: a browser tab or player opened by the panel's
-  // download/stream links may send `Accept: text/html`, and the shared `wantsDocument` split
+  // `/playlist/...`, `/live/...`, `/audio/...`, `/vod/...`, `/series/...` and `/timeshift/...`
+  // are public download/stream prefixes, not SPA areas: a browser tab or player opened by the
+  // panel's download/stream links may send `Accept: text/html`, and the shared `wantsDocument` split
   // would bypass the proxy and answer with the SPA shell instead of the attachment or stream.
   // Those prefixes are therefore plain pass-throughs in development and preview, exactly as a
   // production reverse proxy forwards them (see `FluxyBackend/docs/http-pipeline.md`). The

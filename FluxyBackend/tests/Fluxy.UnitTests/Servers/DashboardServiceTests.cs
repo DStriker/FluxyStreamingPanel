@@ -702,6 +702,16 @@ namespace Fluxy.UnitTests.Servers
                 CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
 
+            public Task<bool> SetArchiveRecorderPidAsync(
+                Guid id,
+                int? pid,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<IReadOnlyList<Fluxy.Core.Streams.Rows.VideoStreamArchiveRecorderState>>
+                ReadArchiveRecorderStatesAsync(CancellationToken cancellationToken = default)
+                => Task.FromResult<IReadOnlyList<Fluxy.Core.Streams.Rows.VideoStreamArchiveRecorderState>>([]);
+
             public Task<bool> ClearActiveSourceAsync(
                 Guid id,
                 CancellationToken cancellationToken = default)

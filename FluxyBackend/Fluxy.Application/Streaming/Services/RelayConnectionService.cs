@@ -96,7 +96,12 @@ namespace Fluxy.Application.Streaming.Services
                             },
                             token);
 
-                        if (!_registry.TryRegister(connectionId, request.SubscriptionId, request.StreamId, out _))
+                        if (!_registry.TryRegister(
+                            connectionId,
+                            request.SubscriptionId,
+                            request.StreamId,
+                            request.StreamKind,
+                            out _))
                         {
                             throw new InvalidOperationException(
                                 "The relay connection identifier is already registered.");

@@ -38,6 +38,21 @@ The first piece of the relaying domain. A stream is a named, typed entry the rel
 - **Restart is also a single-row action** (`POST /admin/video-streams/{id}/restart`): it writes `Running` and answers `video_stream_restarted`. It is not a separate status and deliberately leaves `activeSource` alone, because that is the relaying process's report.
 - **No schema change.** A bulk operation is the existing writes applied in a loop — no table, no queue, no background worker, no migration.
 
+### Archive recording and `ArchiveDays` (P3c)
+
+`archiveDays` is retained per `Permanent` stream; `0` disables archive. Since P3c the value drives
+real local recording and retention: a Running Permanent stream with `archiveDays > 0` starts the
+local archive recorder after P3b output readiness (fed from the generated HLS playlist, writing
+chunks under `Streaming:OutputRoot/archive` and rows in `archive_recordings`); completed recordings
+older than `archiveDays` are deleted by the hosted retention sweep, and `0`/non-Permanent/removed
+streams are purged. Changing `archiveDays` or type through single or bulk updates calls the archive
+configuration hook best-effort after the successful save: disabling stops/finalizes the recorder,
+cancels/ends live `Timeshift` connections and lets retention purge; enabling while the Permanent
+Running process exists starts a recorder waiting for HLS readiness. `archive_recorder_pid` is an
+internal nullable `video_streams` column (never in DTOs), recovered at startup. `archiveServerId`
+remains local/main metadata — no remote archive execution. See
+[stream-archive-timeshift.md](stream-archive-timeshift.md).
+
 ### The two server references: `transcoding_server_id`, `archive_server_id`
 
 A stream may name the server that transcodes it and the server that keeps its archive. Both are

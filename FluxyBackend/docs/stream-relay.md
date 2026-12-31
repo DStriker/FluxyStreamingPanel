@@ -6,8 +6,10 @@ P3a relays raw source bytes in-process and redirects where configured; for raw t
 server routing**. P3b (`stream-relay-permanent`) adds real ffmpeg 9.1 processes for video
 `Permanent`, `OnlineSeries`, `VodPlaylist` and `FilePlaylist` and serves their generated HLS/TS
 packages through `/live` — see [stream-relay-permanent.md](stream-relay-permanent.md). P3c
-(`/timeshift`, archive recording/retention/`DelayMinutes`) and the portal/player UI (P4/P5) remain
-out of scope. No survey/player/portal JavaScript is served here.
+(`stream-archive-timeshift`) adds archive recording/retention/recovery and the public `/timeshift`
+archive reader — see [stream-archive-timeshift.md](stream-archive-timeshift.md); `DelayMinutes`,
+remote archive agents and the portal/player UI (P4/P5) remain out of scope. No survey/player/portal
+JavaScript is served here.
 
 ## Routes and dual access
 
@@ -78,7 +80,10 @@ repository path.
 `ConnectionStreamKind` appends `Vod = 3`, `Series = 4`, `Timeshift = 5`; `vod`, `series` and
 `timeshift` are accepted/returned by `ConnectionLogQueryText` and resolve VOD, episode/series and
 video-stream titles in `ConnectionLogRepository.ReadTitlesAsync`. No migration is required: the
-column is an unconstrained `smallint` and existing values 1/2 are unchanged.
+column is an unconstrained `smallint` and existing values 1/2 are unchanged. P3c `/timeshift` is the
+first producer of `Timeshift` rows (see [stream-archive-timeshift.md](stream-archive-timeshift.md));
+registry entries carry the kind so Stop/Teardown/config-disable cancel/end Timeshift rows while
+restart/process-exit cancel only live `VideoStream` rows, and reset-all still covers all kinds.
 
 Relay targets open one active row before any bytes: `SubscriptionId`, `StreamKind` (VideoStream,
 AudioStream, Vod, Series), `StreamId` (stream/VOD/episode id), `ServerId = MainServer.Id` (single
@@ -209,18 +214,24 @@ For the four generated video kinds `StreamRelayService` delegates to `GeneratedS
 ## Layering and verification
 
 Core under `Fluxy.Core/Streaming/` (`Models`, `Enums`, `Outcomes`, `Interfaces`, `Options`, `Utils`,
-`Repositories`) plus additive `PublicAccess`/`Requests`/`Subscriptions` changes; Application
-services under `Fluxy.Application/Streaming/Services/` (`ActiveRelayRegistry`,
+`Repositories`) plus additive `PublicAccess`/`Requests`/`Subscriptions` changes; P3c adds
+`Fluxy.Core/Archive/` (models, enums, repository, `ITimeshiftService`, limits/date parser);
+Application services under `Fluxy.Application/Streaming/Services/` (`ActiveRelayRegistry`,
 `RelayConnectionService`, `StreamRelaySources`, `StreamRelayService`, `GeneratedStreamService`,
 `StreamOutputStore`, `HlsSessionRegistry`, `HlsSessionSweeper`, `StreamProcessSpecBuilder`,
 `StreamProcessSupervisor`, `LocalStreamProcessRunner`, `TranscodeJobCoordinator`,
-`TranscodeSourceAcquirer`, `TranscodeJobExecutor`, `NullArchiveRecordingHook`,
-`SubscriptionConnectionResetService`) wired in `ServiceCollectionExtensions`; DataAccess
-`StreamingRepository` and `ConnectionLogRepository` additions; API `StreamRelayController`, reset
-actions, `ResetSubscriptionConnectionsResponse`.
+`TranscodeSourceAcquirer`, `TranscodeJobExecutor`, `NullArchiveRecordingHook` test-only,
+`SubscriptionConnectionResetService`) and `Fluxy.Application/Archive/` (`ArchiveRecordingHook`,
+`ArchiveRecorderSupervisor`, `ArchiveRecordingComposer`, `ArchiveOutputStore`,
+`ArchiveBucketPolicy`, `ArchiveRecordingHostedService`, `ArchiveRetentionService`,
+`ArchiveRetentionSweeper`, `TimeshiftService`, `TimeshiftArchiveBody`) wired in
+`ServiceCollectionExtensions`; DataAccess `StreamingRepository`, `ConnectionLogRepository`,
+`EpgDataRepository`, `ArchiveRecordingRepository`/entity/configuration additions; API
+`StreamRelayController`, `TimeshiftController`, reset actions, `ResetSubscriptionConnectionsResponse`.
 
-P3a added no migration; P3b adds exactly one (`AddVideoStreamProcessPid`, nullable
-`video_streams.process_pid`). `ConnectionStreamKind` and
+P3a added no migration; P3b adds `AddVideoStreamProcessPid` (nullable `video_streams.process_pid`);
+P3c adds exactly one `AddArchiveRecordings` (`archive_recordings` + nullable
+`video_streams.archive_recorder_pid`). `ConnectionStreamKind` and
 `ApiRequestFailureReason.StreamUnavailable = 13` are append-only smallint values and
 `subscriptions.play_token` plus the existing `connection_logs` columns already exist. `dotnet ef
 migrations has-pending-model-changes --project Fluxy.DataAccess` reports no changes. Unit and
@@ -228,4 +239,4 @@ integration suites cover dual access, guard refusals, visibility/type gates,
 relay/failover, ActiveSource, stream problems, Range 200/206/416, redirects, atomic limits and
 concurrent starts, reset ownership/cancellation/idempotence, connection-log kinds/titles,
 no-store and no-leak rules, plus the P3b generated TS/HLS, session, lifecycle and reconciliation
-suites.
+suites and the P3c archive/timeshift suites.

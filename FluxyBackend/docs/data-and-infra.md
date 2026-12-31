@@ -115,8 +115,15 @@ Two traps that produce false failures:
   managed `transcodes/{vod|episodes}/{id}` outputs; it is disposable. Exactly one P3b migration,
   `AddVideoStreamProcessPid`, adds nullable `video_streams.process_pid` (`Down` drops it); no
   transcode job table, connection-log column or permission migration is added. Without FFmpeg the
-  APIs start normally and generated starts/restarts/transcodes refuse with clear 503 responses. See
-  [stream-relay-permanent.md](stream-relay-permanent.md).
+  generated-family processes are refused as documented there. P3c adds one further migration
+  `AddArchiveRecordings` (`archive_recordings` table + nullable internal
+  `video_streams.archive_recorder_pid`) and derives archive storage under
+  `Streaming:OutputRoot/archive` (`streams/{streamId:N}/recordings/{recordingId:N}.ts` plus
+  `.ts.json` manifests, `.ingest/{streamId:N}` recorder marker directories) with no separate root
+  setting; retention uses each stream's `ArchiveDays`, and the same pinned FFmpeg 9.1 host binary
+  runs the local archive recorder. See [stream-archive-timeshift.md](stream-archive-timeshift.md).
+  Without FFmpeg the APIs start normally and generated starts/restarts/transcodes refuse with clear
+  503 responses. See [stream-relay-permanent.md](stream-relay-permanent.md).
 - **Database backups ride the container's own client binaries.** Archives live in
   `Fluxy.API/backups/` (gitignored, with a committed `.gitkeep` so the folder exists) and are
   produced by `docker exec <container> pg_dump … -Fc`, which is why `docker.exe` and a running

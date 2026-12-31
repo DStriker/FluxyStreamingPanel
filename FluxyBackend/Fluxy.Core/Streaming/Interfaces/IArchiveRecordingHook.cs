@@ -3,7 +3,8 @@ using Fluxy.Core.Streaming.Models;
 namespace Fluxy.Core.Streaming.Interfaces
 {
     /// <summary>
-    /// The P3c archive recording seam. P3b implements only a no-op that creates no files or rows.
+    /// The archive recording seam around generated streams. Since P3c the production hook is
+    /// <c>ArchiveRecordingHook</c>; the no-op remains a test-only implementation.
     /// </summary>
     public interface IArchiveRecordingHook
     {
@@ -21,6 +22,16 @@ namespace Fluxy.Core.Streaming.Interfaces
         Task OnStreamStoppedAsync(
             Guid streamId,
             string reason,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Called after a successful stream update that changed the Permanent type or archive
+        /// length; the hook reloads the row and starts/stops the recorder accordingly.
+        /// </summary>
+        /// <param name="streamId">Stream identifier.</param>
+        /// <param name="cancellationToken">Token to cancel the hook.</param>
+        Task OnStreamConfigurationChangedAsync(
+            Guid streamId,
             CancellationToken cancellationToken = default);
     }
 }

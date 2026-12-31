@@ -18,6 +18,7 @@ using Fluxy.Core.Servers.Models;
 using Fluxy.Core.Servers.ReadModels;
 using Fluxy.Core.Servers.Repositories;
 using Fluxy.Core.Streaming.Interfaces;
+using Fluxy.Core.Streaming.Models;
 using Fluxy.Core.Streams.Commands;
 using Fluxy.Core.Streams.Enums;
 using Fluxy.Core.Streams.Models;
@@ -296,11 +297,63 @@ namespace Fluxy.UnitTests.Streams
             Assert.Contains(id, processes.Teardowns);
         }
 
+        [Fact]
+        public async Task ArchiveDaysChangeAndTypeChangeNotifyArchiveHookBestEffort()
+        {
+            var id = Guid.NewGuid();
+            var hook = new FakeArchiveHook();
+            var service = NewService(new FakeStreams { Existing = Stored(id) }, archive: hook);
+
+            var enabled = await service.UpdateAsync(
+                id,
+                new VideoStreamPatch { ArchiveDays = 7 },
+                TestContext.Current.CancellationToken);
+            Assert.Equal(VideoStreamAction.Updated, enabled.Action);
+            Assert.Single(hook.Calls);
+
+            var disabledService = NewService(
+                new FakeStreams { Existing = Stored(id) with { ArchiveDays = 7 } },
+                archive: hook);
+            var disabled = await disabledService.UpdateAsync(
+                id,
+                new VideoStreamPatch { ArchiveDays = 0 },
+                TestContext.Current.CancellationToken);
+            Assert.Equal(VideoStreamAction.Updated, disabled.Action);
+            Assert.Equal(2, hook.Calls.Count);
+
+            var typeService = NewService(new FakeStreams { Existing = Stored(id) }, archive: hook);
+            var typeChanged = await typeService.UpdateAsync(
+                id,
+                new VideoStreamPatch { Type = VideoStreamType.OnDemand },
+                TestContext.Current.CancellationToken);
+            Assert.Equal(VideoStreamAction.Updated, typeChanged.Action);
+            Assert.Equal(3, hook.Calls.Count);
+
+            var noOpService = NewService(new FakeStreams { Existing = Stored(id) }, archive: hook);
+            var noOp = await noOpService.UpdateAsync(
+                id,
+                new VideoStreamPatch { Name = "Renamed" },
+                TestContext.Current.CancellationToken);
+            Assert.Equal(VideoStreamAction.Updated, noOp.Action);
+            Assert.Equal(3, hook.Calls.Count);
+
+            hook.Throw = true;
+            var failingStreams = new FakeStreams { Existing = Stored(id) };
+            var failingService = NewService(failingStreams, archive: hook);
+            var failingHook = await failingService.UpdateAsync(
+                id,
+                new VideoStreamPatch { ArchiveDays = 5 },
+                TestContext.Current.CancellationToken);
+            Assert.Equal(VideoStreamAction.Updated, failingHook.Action);
+            Assert.Equal(5, failingStreams.Written!.ArchiveDays);
+        }
+
         private static VideoStreamService NewService(
             FakeStreams streams,
             FakeServers? servers = null,
             FakeProcesses? processes = null,
-            IUnitOfWork? unitOfWork = null)
+            IUnitOfWork? unitOfWork = null,
+            FakeArchiveHook? archive = null)
             => new(
                 streams,
                 new FakeEpgSources(),
@@ -309,7 +362,9 @@ namespace Fluxy.UnitTests.Streams
                 new FakeTranscodingProfiles(),
                 servers ?? new FakeServers(),
                 processes ?? new FakeProcesses(),
-                unitOfWork ?? new FakeUnitOfWork());
+                unitOfWork ?? new FakeUnitOfWork(),
+                null,
+                archive);
 
         private static NewVideoStream New(
             VideoStreamType type = VideoStreamType.Permanent,
@@ -342,6 +397,27 @@ namespace Fluxy.UnitTests.Streams
                 Sources = ["https://example.test/source"],
                 Files = []
             };
+
+        private sealed class FakeArchiveHook : IArchiveRecordingHook
+        {
+            public List<Guid> Calls { get; } = [];
+
+            public bool Throw { get; set; }
+
+            public Task OnStreamStartedAsync(StreamArchiveContext context, CancellationToken cancellationToken = default)
+                => Task.CompletedTask;
+
+            public Task OnStreamStoppedAsync(Guid streamId, string reason, CancellationToken cancellationToken = default)
+                => Task.CompletedTask;
+
+            public Task OnStreamConfigurationChangedAsync(Guid streamId, CancellationToken cancellationToken = default)
+            {
+                Calls.Add(streamId);
+                return Throw
+                    ? Task.FromException(new InvalidOperationException("hook failed"))
+                    : Task.CompletedTask;
+            }
+        }
 
         /// <summary>The process supervisor: no lifecycle test reaches it here.</summary>
         private sealed class FakeProcesses : IStreamProcessSupervisor
@@ -579,6 +655,16 @@ namespace Fluxy.UnitTests.Streams
                 int? pid,
                 CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
+
+            public Task<bool> SetArchiveRecorderPidAsync(
+                Guid id,
+                int? pid,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<IReadOnlyList<Fluxy.Core.Streams.Rows.VideoStreamArchiveRecorderState>>
+                ReadArchiveRecorderStatesAsync(CancellationToken cancellationToken = default)
+                => Task.FromResult<IReadOnlyList<Fluxy.Core.Streams.Rows.VideoStreamArchiveRecorderState>>([]);
 
             public Task<bool> ClearActiveSourceAsync(
                 Guid id,

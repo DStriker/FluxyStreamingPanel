@@ -1,3 +1,4 @@
+using Fluxy.Core.Archive.Repositories;
 using Fluxy.Core.Authentication.Interfaces;
 using Fluxy.Core.Authentication.Repositories;
 using Fluxy.Core.Backups.Options;
@@ -135,6 +136,7 @@ namespace Fluxy.DataAccess
             services.AddScoped<IPlayerApiRepository, PlayerApiRepository>();
             services.AddScoped<IPlaylistRepository, PlaylistRepository>();
             services.AddScoped<IStreamingRepository, StreamingRepository>();
+            services.AddScoped<IArchiveRecordingRepository, ArchiveRecordingRepository>();
             services.AddScoped<IApplicationSettingsRepository, ApplicationSettingsRepository>();
             services.AddScoped<IMagSettingsRepository, MagSettingsRepository>();
 

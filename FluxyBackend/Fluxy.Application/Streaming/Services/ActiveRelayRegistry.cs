@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Fluxy.Core.Streaming.Interfaces;
+using Fluxy.Core.Subscriptions.Enums;
 
 namespace Fluxy.Application.Streaming.Services
 {
@@ -10,7 +11,9 @@ namespace Fluxy.Application.Streaming.Services
     /// An entry stays in the dictionary after its token is cancelled until the relay session
     /// unregisters it. Keeping it there is what lets a reset that completes before the session
     /// asks for its linked token still be observed as cancellation: the session finds the
-    /// already-cancelled entry rather than falling back to the request token.
+    /// already-cancelled entry rather than falling back to the request token. Every entry also
+    /// carries its connection stream kind so a stream lifecycle can cancel only live generated
+    /// viewers while keeping timeshift viewers of completed archive files.
     /// </remarks>
     public sealed class ActiveRelayRegistry : IActiveRelayRegistry
     {
@@ -21,9 +24,10 @@ namespace Fluxy.Application.Streaming.Services
             Guid connectionId,
             Guid subscriptionId,
             Guid streamId,
+            ConnectionStreamKind streamKind,
             out CancellationToken cancellationToken)
         {
-            var entry = new Entry(subscriptionId, streamId);
+            var entry = new Entry(subscriptionId, streamId, streamKind);
 
             if (!_entries.TryAdd(connectionId, entry))
             {
@@ -68,33 +72,11 @@ namespace Fluxy.Application.Streaming.Services
 
         /// <inheritdoc />
         public int CancelForStream(Guid streamId)
-        {
-            var cancelled = 0;
+            => CancelMatching(entry => entry.StreamId == streamId);
 
-            foreach (var pair in _entries)
-            {
-                if (pair.Value.StreamId != streamId)
-                {
-                    continue;
-                }
-
-                var entry = pair.Value;
-
-                if (!_entries.TryRemove(pair.Key, out var removedEntry))
-                {
-                    continue;
-                }
-
-                if (removedEntry.Cancel())
-                {
-                    cancelled++;
-                }
-
-                removedEntry.Dispose();
-            }
-
-            return cancelled;
-        }
+        /// <inheritdoc />
+        public int CancelForStream(Guid streamId, ConnectionStreamKind streamKind)
+            => CancelMatching(entry => entry.StreamId == streamId && entry.StreamKind == streamKind);
 
         /// <inheritdoc />
         public CancellationToken LinkedToken(Guid connectionId, CancellationToken requestAborted)
@@ -116,21 +98,51 @@ namespace Fluxy.Application.Streaming.Services
             return entry.Token;
         }
 
+        private int CancelMatching(Func<Entry, bool> predicate)
+        {
+            var cancelled = 0;
+
+            foreach (var pair in _entries)
+            {
+                if (!predicate(pair.Value))
+                {
+                    continue;
+                }
+
+                if (!_entries.TryRemove(pair.Key, out var removedEntry))
+                {
+                    continue;
+                }
+
+                if (removedEntry.Cancel())
+                {
+                    cancelled++;
+                }
+
+                removedEntry.Dispose();
+            }
+
+            return cancelled;
+        }
+
         private sealed class Entry : IDisposable
         {
             private readonly CancellationTokenSource _source = new();
             private int _cancelled;
 
-            public Entry(Guid subscriptionId, Guid streamId)
+            public Entry(Guid subscriptionId, Guid streamId, ConnectionStreamKind streamKind)
             {
                 SubscriptionId = subscriptionId;
                 StreamId = streamId;
+                StreamKind = streamKind;
                 Token = _source.Token;
             }
 
             public Guid SubscriptionId { get; }
 
             public Guid StreamId { get; }
+
+            public ConnectionStreamKind StreamKind { get; }
 
             public CancellationToken Token { get; }
 

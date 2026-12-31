@@ -97,6 +97,67 @@ namespace Fluxy.Application.Streaming.Utils
             return args;
         }
 
+        /// <summary>Builds the local archive recorder argument list for one stream ingest run.</summary>
+        /// <param name="hlsPlaylistPath">Server-derived local generated HLS playlist path.</param>
+        /// <param name="ingestDirectory">Server-derived per-run ingest marker directory.</param>
+        /// <param name="options">Streaming tunables.</param>
+        /// <remarks>
+        /// The recorder reads the stream's own generated HLS package (no second upstream pull),
+        /// copies without re-encoding and writes short MPEG-TS chunks plus a CSV segment list into
+        /// the ingest directory. Both paths are server-derived; control characters and blank
+        /// paths are refused rather than passed to the child.
+        /// </remarks>
+        public static IReadOnlyList<string> BuildArchiveRecorder(
+            string hlsPlaylistPath,
+            string ingestDirectory,
+            StreamingOptions options)
+        {
+            if (string.IsNullOrWhiteSpace(hlsPlaylistPath)
+                || !StreamSourceRules.IsSafeText(hlsPlaylistPath))
+            {
+                throw new ArgumentException("The recorder playlist path is invalid.", nameof(hlsPlaylistPath));
+            }
+
+            if (string.IsNullOrWhiteSpace(ingestDirectory)
+                || !StreamSourceRules.IsSafeText(ingestDirectory))
+            {
+                throw new ArgumentException("The recorder ingest directory is invalid.", nameof(ingestDirectory));
+            }
+
+            var args = new List<string>(GlobalArguments);
+
+            args.Add("-live_start_index");
+            args.Add("-1");
+            args.Add("-i");
+            args.Add(hlsPlaylistPath.Trim());
+            args.Add("-map");
+            args.Add("0:v?");
+            args.Add("-map");
+            args.Add("0:a?");
+            args.Add("-c");
+            args.Add("copy");
+            args.Add("-f");
+            args.Add("segment");
+            args.Add("-segment_time");
+            args.Add(Math.Max(1, options.ArchiveChunkSeconds).ToString(CultureInfo.InvariantCulture));
+            args.Add("-segment_format");
+            args.Add("mpegts");
+            args.Add("-reset_timestamps");
+            args.Add("1");
+            args.Add("-segment_start_number");
+            args.Add("0");
+            args.Add("-segment_list_type");
+            args.Add("csv");
+            args.Add("-segment_list_flags");
+            args.Add("+live");
+            args.Add("-segment_list");
+            args.Add(Path.Combine(ingestDirectory.Trim(), "segments.csv"));
+            args.Add("-y");
+            args.Add(Path.Combine(ingestDirectory.Trim(), "chunk_%06d.ts"));
+
+            return args;
+        }
+
         /// <summary>Builds the argument list for one VOD/episode transcode job.</summary>
         /// <param name="profile">Transcoding profile, or null for no profile flags.</param>
         /// <param name="inputPath">Local input file (original or downloaded temp).</param>

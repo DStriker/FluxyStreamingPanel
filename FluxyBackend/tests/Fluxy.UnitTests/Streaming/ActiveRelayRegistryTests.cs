@@ -17,9 +17,9 @@ namespace Fluxy.UnitTests.Streaming
             var second = Guid.NewGuid();
             var other = Guid.NewGuid();
 
-            Assert.True(registry.TryRegister(first, subscriptionA, Guid.NewGuid(), out var firstToken));
-            Assert.True(registry.TryRegister(second, subscriptionA, Guid.NewGuid(), out var secondToken));
-            Assert.True(registry.TryRegister(other, subscriptionB, Guid.NewGuid(), out var otherToken));
+            Assert.True(registry.TryRegister(first, subscriptionA, Guid.NewGuid(), Fluxy.Core.Subscriptions.Enums.ConnectionStreamKind.VideoStream, out var firstToken));
+            Assert.True(registry.TryRegister(second, subscriptionA, Guid.NewGuid(), Fluxy.Core.Subscriptions.Enums.ConnectionStreamKind.VideoStream, out var secondToken));
+            Assert.True(registry.TryRegister(other, subscriptionB, Guid.NewGuid(), Fluxy.Core.Subscriptions.Enums.ConnectionStreamKind.VideoStream, out var otherToken));
             Assert.False(firstToken.IsCancellationRequested);
 
             Assert.Equal(2, registry.CancelAllForSubscription(subscriptionA));
@@ -42,7 +42,7 @@ namespace Fluxy.UnitTests.Streaming
         {
             var registry = new ActiveRelayRegistry();
             var connection = Guid.NewGuid();
-            Assert.True(registry.TryRegister(connection, Guid.NewGuid(), Guid.NewGuid(), out _));
+            Assert.True(registry.TryRegister(connection, Guid.NewGuid(), Guid.NewGuid(), Fluxy.Core.Subscriptions.Enums.ConnectionStreamKind.VideoStream, out _));
 
             using var request = new CancellationTokenSource();
             var linked = registry.LinkedToken(connection, request.Token);
@@ -68,11 +68,11 @@ namespace Fluxy.UnitTests.Streaming
             var connection = Guid.NewGuid();
             var subscription = Guid.NewGuid();
             var stream = Guid.NewGuid();
-            Assert.True(registry.TryRegister(connection, subscription, stream, out var token));
+            Assert.True(registry.TryRegister(connection, subscription, stream, Fluxy.Core.Subscriptions.Enums.ConnectionStreamKind.VideoStream, out var token));
 
             Assert.Equal(1, registry.CancelForStream(stream));
             Assert.True(token.IsCancellationRequested);
-            Assert.True(registry.TryRegister(connection, subscription, stream, out _));
+            Assert.True(registry.TryRegister(connection, subscription, stream, Fluxy.Core.Subscriptions.Enums.ConnectionStreamKind.VideoStream, out _));
             registry.Unregister(connection);
         }
     }

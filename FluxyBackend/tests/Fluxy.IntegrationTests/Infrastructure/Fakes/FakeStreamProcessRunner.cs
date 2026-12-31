@@ -29,7 +29,14 @@ namespace Fluxy.IntegrationTests.Infrastructure.Fakes
 
         public Dictionary<int, ManagedProcessInspection> Inspections { get; } = [];
 
+        /// <summary>Optional post-terminate inspection override keyed by PID (unconfirmed termination tests).</summary>
+        public Dictionary<int, ManagedProcessInspection> PostTerminateInspections { get; } = [];
+
         public Func<StreamProcessSpec, Exception?>? StartFailure { get; set; }
+
+        public Func<int, string, Exception?>? InspectFailure { get; set; }
+
+        public Func<int, string, Exception?>? TerminateFailure { get; set; }
 
         public Action<StreamProcessSpec, FakeStreamProcessHandle>? OnStarted { get; set; }
 
@@ -72,6 +79,11 @@ namespace Fluxy.IntegrationTests.Infrastructure.Fakes
             {
                 Inspected.Add((pid, outputMarker));
 
+                if (InspectFailure?.Invoke(pid, outputMarker) is { } failure)
+                {
+                    throw failure;
+                }
+
                 if (Inspections.TryGetValue(pid, out var inspection))
                 {
                     return Task.FromResult(inspection);
@@ -93,6 +105,11 @@ namespace Fluxy.IntegrationTests.Infrastructure.Fakes
             {
                 TerminateCalls.Add((pid, outputMarker));
 
+                if (TerminateFailure?.Invoke(pid, outputMarker) is { } failure)
+                {
+                    throw failure;
+                }
+
                 var inspection = Inspections.TryGetValue(pid, out var configured)
                     ? configured
                     : Handles.Any(handle => handle.Pid == pid && !handle.HasExited)
@@ -102,7 +119,9 @@ namespace Fluxy.IntegrationTests.Infrastructure.Fakes
                 if (inspection.State is ManagedProcessState.Verified)
                 {
                     TerminatedVerified.Add((pid, outputMarker));
-                    Inspections[pid] = ManagedProcessInspection.Missing(pid);
+                    Inspections[pid] = PostTerminateInspections.TryGetValue(pid, out var postTerminate)
+                        ? postTerminate
+                        : ManagedProcessInspection.Missing(pid);
 
                     var handle = Handles.FirstOrDefault(candidate => candidate.Pid == pid);
 
@@ -127,7 +146,10 @@ namespace Fluxy.IntegrationTests.Infrastructure.Fakes
                 TerminateCalls.Clear();
                 TerminatedVerified.Clear();
                 Inspections.Clear();
+                PostTerminateInspections.Clear();
                 StartFailure = null;
+                InspectFailure = null;
+                TerminateFailure = null;
                 OnStarted = null;
                 Handles.Clear();
             }

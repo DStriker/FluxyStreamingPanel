@@ -638,6 +638,12 @@ namespace Fluxy.UnitTests.Streaming
                 ActiveSourceUpdates.Add((kind, streamId, activeSource));
                 return Task.FromResult(true);
             }
+
+            public Task<Fluxy.Core.Archive.Models.ArchiveStreamTarget?> FindArchiveTargetAsync(
+                Guid id,
+                IReadOnlyCollection<Guid> bouquetIds,
+                CancellationToken cancellationToken = default)
+                => Task.FromResult<Fluxy.Core.Archive.Models.ArchiveStreamTarget?>(null);
         }
 
         private sealed class FakeConnectionService : IRelayConnectionService
@@ -663,7 +669,7 @@ namespace Fluxy.UnitTests.Streaming
 
                 Requests.Add(request);
                 var id = Guid.NewGuid();
-                _registry.TryRegister(id, request.SubscriptionId, request.StreamId, out _);
+                _registry.TryRegister(id, request.SubscriptionId, request.StreamId, request.StreamKind, out _);
                 return Task.FromResult(RelayConnectionAttempt.Open(id));
             }
 

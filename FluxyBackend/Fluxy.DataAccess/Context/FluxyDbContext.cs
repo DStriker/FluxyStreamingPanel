@@ -221,6 +221,12 @@ namespace Fluxy.DataAccess.Context
         public DbSet<UserLogEntity> UserLogs => Set<UserLogEntity>();
 
         /// <summary>
+        /// Durable archive recording index rows, written by the composer/recovery and read by
+        /// coverage, recovery, retention and orphan cleanup.
+        /// </summary>
+        public DbSet<ArchiveRecordingEntity> ArchiveRecordings => Set<ArchiveRecordingEntity>();
+
+        /// <summary>
         /// Refused public-API requests: why each was refused, for which subscription data and which
         /// content, and from where. The future public API will write them; this pass reads and
         /// clears them, plus the Development seeder's trial rows.

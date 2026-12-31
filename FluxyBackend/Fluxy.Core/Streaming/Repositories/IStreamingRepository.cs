@@ -1,3 +1,4 @@
+using Fluxy.Core.Archive.Models;
 using Fluxy.Core.Streaming.Enums;
 using Fluxy.Core.Streaming.Models;
 
@@ -18,6 +19,19 @@ namespace Fluxy.Core.Streaming.Repositories
         /// <returns>The visible target, or null when absent, inactive or outside the bouquets.</returns>
         Task<RelayTarget?> FindVisibleTargetAsync(
             RelayTargetKind kind,
+            Guid id,
+            IReadOnlyCollection<Guid> bouquetIds,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Reads one archive-capable video stream only when it is Running, Permanent, has
+        /// <c>ArchiveDays &gt; 0</c> and belongs to at least one effective bouquet.
+        /// </summary>
+        /// <param name="id">Video stream identifier.</param>
+        /// <param name="bouquetIds">Effective bouquet identifiers of the subscription.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>The visible archive target, or null for foreign/hidden/inactive/non-archive rows.</returns>
+        Task<ArchiveStreamTarget?> FindArchiveTargetAsync(
             Guid id,
             IReadOnlyCollection<Guid> bouquetIds,
             CancellationToken cancellationToken = default);

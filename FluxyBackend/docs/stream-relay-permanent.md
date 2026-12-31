@@ -4,8 +4,10 @@
 
 P3b implements the previously deferred video kinds (`Permanent`, `OnlineSeries`, `VodPlaylist`,
 `FilePlaylist`) as real local ffmpeg broadcasts, serves their output through the existing `/live`
-guard, replaces the VOD/episode transcode stubs with real asynchronous jobs, and defines the P3c
-archive seam. P3c archive recording/retention/`/timeshift`/`DelayMinutes`, the remote multi-server
+guard, replaces the VOD/episode transcode stubs with real asynchronous jobs, and defines the
+archive seam. P3c (`stream-archive-timeshift`) now replaces that seam with real recording,
+storage, index/recovery, retention and public `/timeshift` reading — see
+[stream-archive-timeshift.md](stream-archive-timeshift.md). `DelayMinutes`, the remote multi-server
 agent, P4 portal/token minting and P5 browser player remain out of scope.
 
 ### FFmpeg 9.1 configuration and availability
@@ -184,26 +186,33 @@ agent, P4 portal/token minting and P5 browser player remain out of scope.
   `source_changed`, `ffmpeg_unavailable`, `cancelled` with fixed generic sentences; no URL, path,
   stderr or exception text goes on the wire; logs carry ids/exit code/error type only.
 
-### Archive seam (P3b/P3c boundary)
+### Archive seam (P3b hook, implemented by P3c)
 
 `IArchiveRecordingHook` (`Fluxy.Core/Streaming/Interfaces`) is called around Permanent
-start/ready and stop/exit/restart/shutdown; the start hook fires once the Permanent output first
-becomes ready (after the `ActiveSource` update), not at process launch, and the stop hook fires on
-admin stop, restart, unexpected process exit or graceful shutdown. P3b registers the no-op
-`NullArchiveRecordingHook` and
-creates no archive files, archive rows, retention, EPG-programme/hour splitting, archive storage,
-index, `/timeshift` route or `DelayMinutes` application. `ArchiveDays`, `ArchiveServerId`, EPG
-fields and server references remain untouched metadata for P3c.
+start/ready, stop/exit/restart/shutdown and after successful archive/type configuration changes.
+The start hook fires once the Permanent output first becomes ready (after the `ActiveSource`
+update), not at process launch, and P3c orders the stop hook **before** process termination/generated
+output cleanup in Stop, Restart, Teardown, unexpected process exit and host shutdown. Since P3c the
+production registration is `ArchiveRecordingHook` (not the no-op): for a Running Permanent stream
+with `ArchiveDays > 0` it runs a separate local FFmpeg 9.1 recorder fed from the generated HLS
+playlist, composes chunks into EPG-programme/hourly archive `.ts` files with manifests and
+`archive_recordings` rows, applies per-stream `ArchiveDays` retention, recovers recorder PIDs/active
+rows at startup and serves `GET /timeshift/...`. `ArchiveDays = 0`/non-Permanent produces no
+recording and cancels/ends Timeshift clients; recorder failure never stops the stream. `DelayMinutes`
+is not applied; `ArchiveServerId` remains metadata. See
+[stream-archive-timeshift.md](stream-archive-timeshift.md).
 
 ### Scope guard
 
 - No frontend UI/route/locale/probe changes are required; existing start/stop/restart and
-  transcode actions call the real backend and `/live` proxy entries stay in place.
-- No new package, permission, failure-reason enum value, job table or second migration. The only
-  schema change is `AddVideoStreamProcessPid`.
+  transcode actions call the real backend and `/live` proxy entries stay in place. P3c adds only
+  the `/timeshift` Vite proxy plumbing and its tests.
+- No new package, permission, failure-reason enum value, job table or second migration. P3b's
+  schema change is `AddVideoStreamProcessPid`; P3c adds `AddArchiveRecordings` separately.
 - Tests: unit coverage for options/wire-names/probe/argument building/source rules/output store/
   HLS registry/live TS body/spec builder/transcode coordinator/acquirer/runner selection; integration
   coverage with a fake `IStreamProcessRunner` over the real HTTP pipeline for admin lifecycle,
   PID persistence, reconciliation/shutdown, Permanent failover/ActiveSource/problems, playlist
   sequencing, generated TS/HLS sessions/segments/idle/reset/gates/visibility, transcode jobs
-  (202/409/503/400/404, success/failure/source-changed/concurrency) and the archive no-op.
+  (202/409/503/400/404, success/failure/source-changed/concurrency) and archive hook ordering;
+  P3c adds the archive/timeshift suites in [stream-archive-timeshift.md](stream-archive-timeshift.md).

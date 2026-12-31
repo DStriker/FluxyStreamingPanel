@@ -10,7 +10,7 @@ import {
  */
 describe('the Vite proxy bypass', () => {
   it('passes public stream and download prefixes through even for Accept text/html', () => {
-    for (const prefix of ['/playlist', '/live', '/audio', '/vod', '/series']) {
+    for (const prefix of ['/playlist', '/live', '/audio', '/vod', '/series', '/timeshift']) {
       expect(isPlainPassThrough(prefix)).toBe(true)
       expect(wantsDocument({ headers: { accept: 'text/html' } })).toBe(true)
       expect(

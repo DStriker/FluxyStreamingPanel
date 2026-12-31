@@ -50,6 +50,12 @@ namespace Fluxy.Core.Streams.Models
         /// </summary>
         public int? ProcessPid { get; init; }
 
+        /// <summary>
+        /// Process identifier of the local archive recorder child, or null when none is active.
+        /// Internal persistence; never exposed on any admin DTO or connection-log row.
+        /// </summary>
+        public int? ArchiveRecorderPid { get; init; }
+
         /// <summary>The kind of stream, which decides which of the payload fields is used.</summary>
         public required VideoStreamType Type { get; init; }
 

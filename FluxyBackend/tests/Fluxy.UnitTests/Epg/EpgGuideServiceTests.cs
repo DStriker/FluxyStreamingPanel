@@ -504,6 +504,13 @@ namespace Fluxy.UnitTests.Epg
                 AccessCalls++;
                 return Task.FromResult(Access);
             }
+
+            public Task<EpgData?> FindProgrammeAtAsync(
+                Guid sourceId,
+                string channelKey,
+                DateTimeOffset instant,
+                CancellationToken cancellationToken = default)
+                => Task.FromResult<EpgData?>(null);
         }
 
         private sealed class FakeCache : IEpgGuideCache

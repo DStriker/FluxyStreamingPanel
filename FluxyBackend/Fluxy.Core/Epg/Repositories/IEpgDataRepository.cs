@@ -135,5 +135,21 @@ namespace Fluxy.Core.Epg.Repositories
         Task<EpgPlaylistAccessRow?> GetPlaylistAccessAsync(
             string playlistId,
             CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Finds the programme of one exact source-and-channel pair containing the instant:
+        /// <c>start_date &lt;= instant &lt; end_date</c>, deterministic latest-start then lowest-id
+        /// tie-break. Never widens to the same channel key on another source.
+        /// </summary>
+        /// <param name="sourceId">Guide source identifier.</param>
+        /// <param name="channelKey">Raw channel key inside that source's guide.</param>
+        /// <param name="instant">Instant the programme must contain.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>The matching programme, or null when the guide has a gap.</returns>
+        Task<EpgData?> FindProgrammeAtAsync(
+            Guid sourceId,
+            string channelKey,
+            DateTimeOffset instant,
+            CancellationToken cancellationToken = default);
     }
 }

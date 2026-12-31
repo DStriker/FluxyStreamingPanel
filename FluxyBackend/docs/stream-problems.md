@@ -78,11 +78,14 @@ test.
   failures and playlist retry/restart failures (`Permanent stream source failed.`, `Permanent stream
   process stopped unexpectedly.`, `No permanent stream source is available.`, `<Kind> stream
   process stopped unexpectedly.`, `<Kind> stream has no usable source.`); admin stop never records a
-  problem. The archive seam is a no-op and records nothing. See
-  [stream-relay-permanent.md](stream-relay-permanent.md).
-- **The production writers are the P3a on-demand relay, the P3b stream supervisor and the
-  Development seeder** (the integration suite's `TestDataSeeder` plants through the same contract).
-  An operator typing a problem by hand would make the journal evidence of nothing.
+  problem. P3c's archive recorder supervisor is the third producer and records
+  `Archive recorder stopped unexpectedly.` / `Archive recorder failed to start.` on recorder
+  failure (admin stop/finalize records nothing). See [stream-relay-permanent.md](stream-relay-permanent.md)
+  and [stream-archive-timeshift.md](stream-archive-timeshift.md).
+- **The production writers are the P3a on-demand relay, the P3b stream supervisor, the P3c archive
+  recorder supervisor and the Development seeder** (the integration suite's `TestDataSeeder` plants
+  through the same contract). An operator typing a problem by hand would make the journal evidence
+  of nothing.
 
 ### Reading it — `admin/stream-problems`
 

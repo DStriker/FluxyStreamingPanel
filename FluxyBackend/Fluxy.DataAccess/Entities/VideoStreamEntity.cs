@@ -39,6 +39,9 @@ namespace Fluxy.DataAccess.Entities
         /// <summary>Persisted process identifier while a managed generated process lives, or null.</summary>
         public int? ProcessPid { get; set; }
 
+        /// <summary>Persisted archive recorder identifier while a recorder lives, or null. Internal.</summary>
+        public int? ArchiveRecorderPid { get; set; }
+
         /// <summary>The kind of stream, which decides which of the payload rows is used.</summary>
         public VideoStreamType Type { get; set; }
 
@@ -159,6 +162,7 @@ namespace Fluxy.DataAccess.Entities
             Name = Name,
             Status = Status,
             ProcessPid = ProcessPid,
+            ArchiveRecorderPid = ArchiveRecorderPid,
             Type = Type,
             CategoryId = CategoryId,
             CategoryName = categoryName ?? Category?.Name ?? string.Empty,

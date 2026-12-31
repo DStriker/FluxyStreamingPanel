@@ -116,6 +116,7 @@ namespace Fluxy.Application.Streams.Services
         private readonly IStreamProcessSupervisor _processes;
         private readonly IUnitOfWork _unitOfWork;
         private readonly ILogger<VideoStreamService>? _logger;
+        private readonly IArchiveRecordingHook? _archive;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="VideoStreamService"/> class.
@@ -141,6 +142,7 @@ namespace Fluxy.Application.Streams.Services
         /// <param name="processes">Supervisor owning generated stream processes.</param>
         /// <param name="unitOfWork">Commits the changes one operation stages.</param>
         /// <param name="logger">Optional logger for safe compensation-failure markers.</param>
+        /// <param name="archive">Optional archive seam notified after type/archive changes.</param>
         public VideoStreamService(
             IVideoStreamRepository streams,
             IEpgSourceRepository epgSources,
@@ -150,7 +152,8 @@ namespace Fluxy.Application.Streams.Services
             IServerRepository servers,
             IStreamProcessSupervisor processes,
             IUnitOfWork unitOfWork,
-            ILogger<VideoStreamService>? logger = null)
+            ILogger<VideoStreamService>? logger = null,
+            IArchiveRecordingHook? archive = null)
         {
             _streams = streams;
             _epgSources = epgSources;
@@ -161,6 +164,7 @@ namespace Fluxy.Application.Streams.Services
             _processes = processes;
             _unitOfWork = unitOfWork;
             _logger = logger;
+            _archive = archive;
         }
 
         /// <inheritdoc />
@@ -641,6 +645,23 @@ namespace Fluxy.Application.Streams.Services
                 }
 
                 throw;
+            }
+
+            if (_archive is not null
+                && (stream.Type is VideoStreamType.Permanent || type is VideoStreamType.Permanent)
+                && (stream.Type != type || stream.ArchiveDays != archiveDays))
+            {
+                try
+                {
+                    await _archive.OnStreamConfigurationChangedAsync(id, CancellationToken.None);
+                }
+                catch (Exception exception)
+                {
+                    _logger?.LogWarning(
+                        "Notifying the archive hook after updating stream {StreamId} failed ({ErrorType}).",
+                        id,
+                        exception.GetType().Name);
+                }
             }
 
             return new VideoStreamOutcome

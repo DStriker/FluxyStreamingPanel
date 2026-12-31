@@ -506,6 +506,44 @@ namespace Fluxy.DataAccess.Repositories
         }
 
         /// <inheritdoc />
+        public async Task<bool> SetArchiveRecorderPidAsync(
+            Guid id,
+            int? pid,
+            CancellationToken cancellationToken = default)
+        {
+            var entity = await _context.VideoStreams.FindAsync([id], cancellationToken);
+
+            if (entity is null)
+            {
+                return false;
+            }
+
+            entity.ArchiveRecorderPid = pid;
+            return true;
+        }
+
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<VideoStreamArchiveRecorderState>> ReadArchiveRecorderStatesAsync(
+            CancellationToken cancellationToken = default)
+        {
+            var rows = await _context.VideoStreams
+                .AsNoTracking()
+                .Where(stream => stream.ArchiveRecorderPid != null)
+                .OrderBy(stream => stream.Id)
+                .Select(stream => new { stream.Id, stream.Type, stream.ArchiveRecorderPid })
+                .ToListAsync(cancellationToken);
+
+            return rows
+                .Select(row => new VideoStreamArchiveRecorderState
+                {
+                    Id = row.Id,
+                    Type = row.Type,
+                    ArchiveRecorderPid = row.ArchiveRecorderPid!.Value
+                })
+                .ToList();
+        }
+
+        /// <inheritdoc />
         public async Task<bool> ClearActiveSourceAsync(
             Guid id,
             CancellationToken cancellationToken = default)

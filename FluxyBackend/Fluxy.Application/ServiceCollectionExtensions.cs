@@ -1,4 +1,6 @@
 using System.Net;
+using Fluxy.Application.Archive.Services;
+using Fluxy.Application.Archive.Utils;
 using Fluxy.Application.Authentication.Services;
 using Fluxy.Application.Authentication.Utils;
 using Fluxy.Application.Backups.Services;
@@ -27,6 +29,7 @@ using Fluxy.Application.Transcoding.Services;
 using Fluxy.Application.Users.Options;
 using Fluxy.Application.Users.Services;
 using Fluxy.Application.Vod.Services;
+using Fluxy.Core.Archive.Interfaces;
 using Fluxy.Core.Authentication.Interfaces;
 using Fluxy.Core.Authentication.Options;
 using Fluxy.Core.Backups.Interfaces;
@@ -338,7 +341,15 @@ namespace Fluxy.Application
             // wrappers are registered by Program.
             services.AddSingleton<IStreamProcessRunner, LocalStreamProcessRunner>();
             services.AddSingleton<StreamOutputStore>();
-            services.AddSingleton<IArchiveRecordingHook, NullArchiveRecordingHook>();
+            services.AddSingleton<ArchiveOutputStore>();
+            services.AddScoped<ArchiveBucketPolicy>();
+            services.AddSingleton<ArchiveRecordingComposer>();
+            services.AddSingleton<ArchiveRecorderSupervisor>();
+            services.AddSingleton<IArchiveRecordingHook, ArchiveRecordingHook>();
+            services.AddSingleton<ArchiveRetentionService>();
+            services.AddSingleton<ArchiveRetentionSweeper>();
+            services.AddSingleton<ArchiveRecordingHostedService>();
+            services.AddScoped<ITimeshiftService, TimeshiftService>();
             services.AddSingleton<IHlsSessionRegistry, HlsSessionRegistry>();
             services.AddSingleton<HlsSessionSweeper>();
             services.AddSingleton<StreamProcessSupervisor>();

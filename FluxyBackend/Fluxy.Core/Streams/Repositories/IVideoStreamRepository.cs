@@ -201,6 +201,23 @@ namespace Fluxy.Core.Streams.Repositories
             int? pid,
             CancellationToken cancellationToken = default);
 
+        /// <summary>Stages a persisted archive recorder identifier (null clears it).</summary>
+        /// <param name="id">Identifier of the stream.</param>
+        /// <param name="pid">Archive recorder process identifier, or null.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>False when no row carries the identifier.</returns>
+        Task<bool> SetArchiveRecorderPidAsync(
+            Guid id,
+            int? pid,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Reads stream rows that still carry a persisted archive recorder PID for startup recovery.
+        /// </summary>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        Task<IReadOnlyList<VideoStreamArchiveRecorderState>> ReadArchiveRecorderStatesAsync(
+            CancellationToken cancellationToken = default);
+
         /// <summary>Stages clearing the reported active source.</summary>
         /// <param name="id">Identifier of the stream.</param>
         /// <param name="cancellationToken">Token to cancel the operation.</param>

@@ -231,5 +231,26 @@ namespace Fluxy.DataAccess.Repositories
                             .First()
                 })
                 .FirstOrDefaultAsync(cancellationToken);
+
+        /// <inheritdoc />
+        public async Task<EpgData?> FindProgrammeAtAsync(
+            Guid sourceId,
+            string channelKey,
+            DateTimeOffset instant,
+            CancellationToken cancellationToken = default)
+        {
+            var row = await _context.EpgData
+                .AsNoTracking()
+                .Where(programme =>
+                    programme.SourceId == sourceId
+                    && programme.ChannelId == channelKey
+                    && programme.StartDate <= instant
+                    && programme.EndDate > instant)
+                .OrderByDescending(programme => programme.StartDate)
+                .ThenBy(programme => programme.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            return row?.ToModel();
+        }
     }
 }

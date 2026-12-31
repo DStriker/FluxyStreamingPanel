@@ -38,7 +38,10 @@ A Node-only failure can *masquerade* as an application bug. When the dev server 
 `/client/subscriptions`, `/client/video-streams`, ...). The dev server proxies all three from one
 `backendPaths` list in `vite.config.js` and separates them from the SPA by `Accept`: a request
 asking for `text/html` is a browser navigation and falls through to Vite's HTML shell; any other
-request (including `*/*` from `fetch`) goes to the backend. `/auth` stays a plain pass-through.
+request (including `*/*` from `fetch`) goes to the backend. `/auth` stays a plain pass-through; the
+public prefixes `/epg`, `/player_api`, `/playlist`, `/live`, `/audio`, `/vod`, `/series`,
+`/timeshift` (P3c) and `/portal` are plain pass-throughs too (no `Accept` split), so browser
+navigation or a player request to an archive URL still reaches the backend.
 
 **A production reverse proxy serving the SPA and the API from one origin must reproduce that
 exact split for all three prefixes**, not only the two older ones. Forward everything to the API

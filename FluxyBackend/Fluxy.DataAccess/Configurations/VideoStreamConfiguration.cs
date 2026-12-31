@@ -76,6 +76,11 @@ namespace Fluxy.DataAccess.Configurations
             builder.Property(stream => stream.ProcessPid)
                 .HasColumnName("process_pid");
 
+            // Nullable integer: only a live local archive recorder child carries a PID. Internal
+            // persistence; never exposed on any admin DTO or connection-log row.
+            builder.Property(stream => stream.ArchiveRecorderPid)
+                .HasColumnName("archive_recorder_pid");
+
             builder.Property(stream => stream.Type)
                 .HasColumnName("stream_type")
                 .HasConversion<short>()

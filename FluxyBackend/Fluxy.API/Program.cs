@@ -2,6 +2,7 @@ using Fluxy.API.Controllers.Support;
 using Fluxy.API.Extensions;
 using Fluxy.API.Options;
 using Fluxy.Application;
+using Fluxy.Application.Archive.Services;
 using Fluxy.Application.Backups.Services;
 using Fluxy.Application.Epg.Services;
 using Fluxy.Application.PublicAccess.Services;
@@ -89,12 +90,19 @@ namespace Fluxy.API
             // Hosted wrappers over the process-wide singletons: startup reconciliation/shutdown of
             // managed stream processes, the HLS session sweeper and the transcode coordinator's
             // stale temp cleanup and shutdown cancellation.
+            // Archive recovery runs before the stream supervisor so orphan recorders are stopped and
+            // active rows finalized before streams relaunch; on shutdown the supervisor's archive
+            // stop hooks run first and this hosted service then tears down any remaining recorder.
+            builder.Services.AddHostedService(
+                provider => provider.GetRequiredService<ArchiveRecordingHostedService>());
             builder.Services.AddHostedService(
                 provider => provider.GetRequiredService<StreamProcessSupervisor>());
             builder.Services.AddHostedService(
                 provider => provider.GetRequiredService<HlsSessionSweeper>());
             builder.Services.AddHostedService(
                 provider => provider.GetRequiredService<TranscodeJobCoordinator>());
+            builder.Services.AddHostedService(
+                provider => provider.GetRequiredService<ArchiveRetentionSweeper>());
 
             // The scheduler is registered beside the services it uses. `AddApplicationServices`
             // deliberately does not register it, because a hosted service belongs to the host's

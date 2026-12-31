@@ -78,7 +78,15 @@ Verified on the `https` profile with the proxy: `/auth/csrf` → `200` JSON, bot
 
 **The public-API guard runs after authentication/authorization and before MVC.** `PublicApiGuardMiddleware` protects the exact public prefixes `/epg`, `/player_api`, `/playlist`, `/live`, `/audio`, `/vod`, `/series`, `/timeshift`, `/portal` (a prefix matches itself or `/prefix/...`, never a sibling like `/epgfoo`). The guard's fixed order is blacklist (IP parsed equality, ISP/User-Agent full-string ordinal) -> required `User-Agent` -> subscription resolution/status/flags -> sliding 60-second throttle transition. Every refusal is the endpoint's neutral `404` `{ code, message }` envelope with `Cache-Control: no-store`; for `/epg` that is `epg_not_found`, for `/player_api` that is `player_api_not_found` (the Player API's base-info endpoint alone passes `allowInactiveSubscription: true`, admitting a known expired/blocked subscription while every other rule still applies - see [player-api.md](player-api.md)), and for `/playlist` that is `playlist_not_found` (see [playlist-generation.md](playlist-generation.md)). Blacklisted requests short-circuit with no throttle interaction; invalid/incomplete requests open or advance the window; valid-identity denials (expired/blocked/restricted) never open one but count while a window is active; valid requests count only while active. Limit `0` and `PublicApiFloodWhitelist` (exact/CIDR IPv4/IPv6) skip throttling; exceeding N/min creates a 24-hour temporary IP ban and reconciles the host firewall. Redis window-store failures fail closed for a window-opening request (`rate_limited`); a request that performs no throttle write fails open so redisless deployments keep serving `/epg`. Admitted requests carry the guard's resolved client address in `HttpContext.Items[PublicApiGuardItems.DecisionKey]` so endpoint-level failure rows record the same address.
 
-**The P3a stream endpoints extend the guard additively.** `/live`, `/audio`, `/vod` and `/series` are served by `StreamRelayController` with the appended `PublicApiAccessKind.PlaylistIdOrMac = 4`: the route `access` segment is either a 32-hex playlist id or a MAG MAC requiring a matching `play_token` query value, and every refusal is the neutral `404 stream_not_found` with `Cache-Control: no-store`. Existing `PlaylistId`/`Mac`/`PlayToken` resolution is unchanged. The frontend dev and preview proxies forward those four prefixes as plain pass-throughs (no `Accept: text/html` SPA split) beside `/playlist`, matching the production rule; the public-prefix allowlist already lists them. See [stream-relay.md](stream-relay.md).
+**The P3a stream endpoints extend the guard additively.** `/live`, `/audio`, `/vod` and `/series`
+are served by `StreamRelayController` with the appended `PublicApiAccessKind.PlaylistIdOrMac = 4`:
+the route `access` segment is either a 32-hex playlist id or a MAG MAC requiring a matching
+`play_token` query value, and every refusal is the neutral `404 stream_not_found` with
+`Cache-Control: no-store`. Existing `PlaylistId`/`Mac`/`PlayToken` resolution is unchanged. The
+frontend dev and preview proxies forward those four prefixes, `/timeshift` (P3c) and `/playlist`
+as plain pass-throughs (no `Accept: text/html` SPA split), matching the production rule; the
+public-prefix allowlist already lists them. See [stream-relay.md](stream-relay.md) and
+[stream-archive-timeshift.md](stream-archive-timeshift.md).
 
 **Trusted forwarded addresses are configured, not blanket.** The guard reads `HttpContext.Connection.RemoteIpAddress` and trusts `X-Forwarded-For` only when the immediate peer is in `PublicApi:TrustedProxies` (IP or CIDR list). It then walks the forwarded chain right to left, skipping entries that are themselves trusted proxies, and takes the first untrusted valid IP literal (falling back to the immediate peer when every entry is trusted or invalid). Walking from the right stops a client from spoofing the left-most value through a proxy that appends the real peer. `X-Forwarded-Proto` is untouched and still only the Development TLS marker described above.
 
@@ -139,16 +147,19 @@ Limits are configured under `RateLimit` (`RegisterLimit` 1 per `RegisterWindow` 
 `Streaming:OutputRoot` absolute against the content root (like `Backups:Directory`) and registers
 the singleton instance. `AddApplicationServices` registers the local-first
 `IStreamProcessRunner` (`LocalStreamProcessRunner`), `StreamOutputStore`, `IActiveRelayRegistry`,
-`IHlsSessionRegistry`, the no-op `IArchiveRecordingHook`, the singleton
-`StreamProcessSupervisor`/`IStreamProcessSupervisor`, `HlsSessionSweeper`,
-`TranscodeJobCoordinator`, `TranscodeJobExecutor`, `ITranscodeSourceAcquirer` and the named
-`TranscodeSource` `HttpClient` (manual redirects, no cookies, no decompression). `Program.cs`
-registers `StreamProcessSupervisor`, `HlsSessionSweeper` and `TranscodeJobCoordinator` as hosted
-services over the same singleton instances, so startup reconciliation, HLS idle sweeping and
-transcode stale-temp cleanup/shutdown run in the host lifetime. `StreamRelayController` gains the
-guarded `/live/{access}/{streamId}/hls/{segment}` GET action; no new proxy prefix is added (the
-existing `/live` Vite proxy covers it). FFmpeg 9.1 remains a host executable configured by
-`Streaming:FfmpegPath` — never downloaded, installed or bundled; see
+`IHlsSessionRegistry`, the real archive hook (`ArchiveRecordingHook`), archive storage/composer/
+supervisor/retention services, `TimeshiftService`, the singleton
+`StreamProcessSupervisor`/`IStreamProcessSupervisor`, `HlsSessionSweeper`, `TranscodeJobCoordinator`,
+`TranscodeJobExecutor`, `ITranscodeSourceAcquirer` and the named `TranscodeSource` `HttpClient`
+(manual redirects, no cookies, no decompression). `Program.cs` registers
+`ArchiveRecordingHostedService` **before** `StreamProcessSupervisor`, then `HlsSessionSweeper`,
+`TranscodeJobCoordinator` and `ArchiveRetentionSweeper` as hosted services over the same singleton
+instances: archive recovery runs first on startup, the supervisor's archive stop hooks run first on
+shutdown and archive leftovers are then torn down; HLS idle sweeping, transcode stale-temp cleanup
+and retention sweeps run in the host lifetime. The frontend proxy also forwards `/timeshift` as a
+plain pass-through (see [stream-archive-timeshift.md](stream-archive-timeshift.md)). FFmpeg 9.1
+remains a host executable configured by `Streaming:FfmpegPath` — never downloaded, installed or
+bundled; archive storage derives under `Streaming:OutputRoot/archive`; see
 [stream-relay-permanent.md](stream-relay-permanent.md).
 
 ## Known limits of the current throttling

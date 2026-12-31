@@ -1,3 +1,4 @@
+using Fluxy.Core.Archive.Models;
 using Fluxy.Core.Streaming.Enums;
 using Fluxy.Core.Streaming.Models;
 using Fluxy.Core.Streaming.Repositories;
@@ -57,6 +58,36 @@ namespace Fluxy.DataAccess.Repositories
                     kind,
                     "Unknown relay target kind.")
             };
+        }
+
+        /// <inheritdoc />
+        public async Task<ArchiveStreamTarget?> FindArchiveTargetAsync(
+            Guid id,
+            IReadOnlyCollection<Guid> bouquetIds,
+            CancellationToken cancellationToken = default)
+        {
+            var bouquets = bouquetIds.Distinct().ToList();
+
+            if (bouquets.Count == 0)
+            {
+                return null;
+            }
+
+            return await _context.VideoStreams
+                .AsNoTracking()
+                .Where(stream =>
+                    stream.Id == id
+                    && stream.Status == VideoStreamStatus.Running
+                    && stream.Type == VideoStreamType.Permanent
+                    && stream.ArchiveDays > 0
+                    && _context.BouquetVideoStreams.Any(link =>
+                        link.VideoStreamId == stream.Id && bouquets.Contains(link.BouquetId)))
+                .Select(stream => new ArchiveStreamTarget
+                {
+                    Id = stream.Id,
+                    ProcessPid = stream.ProcessPid
+                })
+                .FirstOrDefaultAsync(cancellationToken);
         }
 
         /// <inheritdoc />
