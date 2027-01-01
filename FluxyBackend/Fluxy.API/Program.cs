@@ -9,9 +9,11 @@ using Fluxy.Application.PublicAccess.Services;
 using Fluxy.Application.Streaming.Services;
 using Fluxy.API.Middleware;
 using Fluxy.Core.Backups.Options;
+using Fluxy.Core.Portal.Options;
 using Fluxy.Core.Streaming.Options;
 using Fluxy.DataAccess;
 using Microsoft.AspNetCore.HttpLogging;
+using Microsoft.Extensions.FileProviders;
 
 namespace Fluxy.API
 {
@@ -44,6 +46,8 @@ namespace Fluxy.API
             builder.Services.AddGeoIp(builder.Configuration);
             builder.Services.AddFirewall();
             builder.Services.AddApplicationServices(builder.Configuration);
+            builder.Services.Configure<PortalOptions>(
+                builder.Configuration.GetSection(PortalOptions.SectionName));
             builder.Services.AddFluxyAntiforgery();
             builder.Services.AddFrontendCors(builder.Configuration);
 
@@ -213,6 +217,56 @@ namespace Fluxy.API
                 context => !app.Environment.IsDevelopment()
                     || !context.Request.Headers.ContainsKey(CorsExtensions.ProxyProtocolHeader),
                 branch => branch.UseHttpsRedirection());
+
+            // The copied Xtream_main portal frontend at /c/ is served as static files from
+            // wwwroot/c after CORS and HTTPS redirection (so production HTTP /c/ requests are
+            // redirected like any other URL), before authentication/authorization/public guard/MVC:
+            // /c redirects to /c/, index.html is no-store, other assets are cacheable, no directory
+            // listing and no SPA fallback exist. Only files under that provider are reachable and
+            // /c is not in PublicApiPaths, so it carries no P0 guard or auth.
+            var portalRoot = Path.GetFullPath(
+                Path.Combine(builder.Environment.ContentRootPath, "wwwroot", "c"));
+
+            if (Directory.Exists(portalRoot))
+            {
+                var portalFiles = new PhysicalFileProvider(portalRoot);
+
+                app.Use(async (context, next) =>
+                {
+                    if (string.Equals(context.Request.Path.Value, "/c", StringComparison.OrdinalIgnoreCase))
+                    {
+                        context.Response.StatusCode = StatusCodes.Status302Found;
+                        context.Response.Headers.Location =
+                            "/c/" + (context.Request.QueryString.Value ?? string.Empty);
+                        return;
+                    }
+
+                    await next();
+                });
+
+                app.UseDefaultFiles(new DefaultFilesOptions
+                {
+                    FileProvider = portalFiles,
+                    RequestPath = "/c"
+                });
+
+                app.UseStaticFiles(new StaticFileOptions
+                {
+                    FileProvider = portalFiles,
+                    RequestPath = "/c",
+                    ServeUnknownFileTypes = true,
+                    DefaultContentType = "application/octet-stream",
+                    OnPrepareResponse = staticContext =>
+                    {
+                        var filePath = staticContext.Context.Request.Path.Value ?? string.Empty;
+
+                        staticContext.Context.Response.Headers.CacheControl =
+                            filePath.EndsWith("index.html", StringComparison.OrdinalIgnoreCase)
+                                ? "no-store"
+                                : "public, max-age=3600";
+                    }
+                });
+            }
 
             // Authentication runs before authorization, and both come after the middleware that can change
             // the identity of the request. `UseAuthentication` is what turns a token into a

@@ -272,3 +272,13 @@ Rules that make this safe and repeatable:
   Wait out the window rather than reporting a failure.
 
 All five guest pages have a footer, and what each one carries is a fact about the app rather than an oversight. `ClientLoginPage` and `RegisterPage` carry the cross-link between registration and sign-in; `ResellerLoginPage` and `AdminLoginPage` were extended to offer the password-reset link (they had no footer at all before that, which is what an earlier version of this note recorded); `ForgotPasswordPage` carries "back to sign in" in all three of its states. `probe-render.jsx` asserts `hasFooter: true` for all five, so a `footer` prop that silently renders nothing fails there — that is the check, and asserting a footer *absent* on any of them would now be the wrong expectation.
+
+
+## P4 portal proxy checks
+
+`npm run probe:paths` now also asserts the P4 plumbing invariants in `vite.config.js` and
+`scripts/vite-proxy-core.mjs`: `/portal` is in `backendPaths` and `PLAIN_PASS_THROUGH_PATHS`,
+`/c` is a dedicated proxy entry with `target` and no `bypass`, `/c` is not in `backendPaths` or
+`PUBLIC_PREFIX_ALLOWLIST`, and the API prefix audit still passes. `tests/scripts/viteProxyCore.test.ts`
+pins `/portal` pass-through and the `/c` exclusion/dedicated-entry helpers without reading the
+filesystem.

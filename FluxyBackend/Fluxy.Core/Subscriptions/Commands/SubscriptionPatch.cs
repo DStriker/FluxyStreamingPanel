@@ -86,6 +86,12 @@ namespace Fluxy.Core.Subscriptions.Commands
         /// <summary>New Enigma2 MAC, empty to clear, null to keep.</summary>
         public string? Enigma2Mac { get; init; }
 
+        /// <summary>
+        /// New STB device identifier: absent/null keeps, empty clears, a non-blank value replaces
+        /// trimmed (max 128). Admin-only three-state field.
+        /// </summary>
+        public string? StbDeviceId { get; init; }
+
         /// <summary>New bouquets, empty to clear, null to keep.</summary>
         public IReadOnlyList<Guid>? BouquetIds { get; init; }
 

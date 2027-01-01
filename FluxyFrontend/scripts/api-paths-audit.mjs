@@ -28,6 +28,11 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { evaluateApiPaths, PUBLIC_PREFIX_ALLOWLIST } from './api-paths-audit-core.mjs'
+import {
+  backendPathsFromConfig,
+  hasDedicatedCPortalProxy,
+  PLAIN_PASS_THROUGH_PATHS,
+} from './vite-proxy-core.mjs'
 
 /**
  * Every feature's endpoint module, plus the two files outside them that make requests.
@@ -101,6 +106,34 @@ if (arrayMatch === null) {
 
 const proxied = [...arrayMatch[1].matchAll(/[`'"]([^`'"]+)[`'"]/g)].map(([, path]) => path)
 
+// The P4 portal frontend plumbing invariants: /portal is in backendPaths and plain pass-through
+// (already allowlisted above); /c is a dedicated proxy entry outside backendPaths with no
+// Accept bypass and is never in backendPaths or the public-prefix allowlist.
+const portalPlumbingFailures = []
+const backendPaths = backendPathsFromConfig(configSource) ?? []
+
+if (!backendPaths.includes('/portal')) {
+  portalPlumbingFailures.push("FAIL  /portal is missing from backendPaths in vite.config.js")
+}
+if (backendPaths.includes('/c')) {
+  portalPlumbingFailures.push('FAIL  /c must not be in backendPaths in vite.config.js')
+}
+if (!PLAIN_PASS_THROUGH_PATHS.includes('/portal') || PLAIN_PASS_THROUGH_PATHS.includes('/c')) {
+  portalPlumbingFailures.push(
+    'FAIL  PLAIN_PASS_THROUGH_PATHS must include /portal and exclude /c',
+  )
+}
+if (!hasDedicatedCPortalProxy(configSource)) {
+  portalPlumbingFailures.push(
+    'FAIL  vite.config.js must declare a dedicated /c proxy entry with target and no bypass',
+  )
+}
+if (PUBLIC_PREFIX_ALLOWLIST.includes('/c')) {
+  portalPlumbingFailures.push('FAIL  /c must not be in PUBLIC_PREFIX_ALLOWLIST')
+}
+
+for (const line of portalPlumbingFailures) console.log(line)
+
 const result = evaluateApiPaths({
   used,
   proxied,
@@ -109,9 +142,11 @@ const result = evaluateApiPaths({
 
 for (const line of result.lines) console.log(line)
 
+const totalFailures = result.failures + portalPlumbingFailures.length
+
 console.log(
-  result.failures === 0
+  totalFailures === 0
     ? `\nall ${result.usedCount} API prefix(es) agree with the proxy`
-    : `\n${result.failures} prefix disagreement(s)`,
+    : `\n${totalFailures} prefix disagreement(s)`,
 )
-process.exit(result.failures === 0 ? 0 : 1)
+process.exit(totalFailures === 0 ? 0 : 1)

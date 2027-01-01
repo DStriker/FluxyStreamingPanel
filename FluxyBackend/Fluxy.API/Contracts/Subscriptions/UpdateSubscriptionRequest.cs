@@ -83,6 +83,12 @@ namespace Fluxy.API.Contracts.Subscriptions
         /// <summary>New Enigma2 MAC, empty to clear, null to keep.</summary>
         public string? Enigma2Mac { get; init; }
 
+        /// <summary>
+        /// New STB device identifier: absent/null keeps, empty clears, non-blank replaces trimmed
+        /// (max 128).
+        /// </summary>
+        public string? StbDeviceId { get; init; }
+
         /// <summary>New bouquets as uuids; null keeps, empty clears.</summary>
         public IReadOnlyList<string>? BouquetIds { get; init; }
     }

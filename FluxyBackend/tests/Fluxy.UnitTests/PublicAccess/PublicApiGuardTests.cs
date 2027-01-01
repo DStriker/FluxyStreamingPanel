@@ -434,6 +434,66 @@ namespace Fluxy.UnitTests.PublicAccess
                 NullLogger<PublicApiGuard>.Instance);
         }
 
+        [Fact]
+        public async Task PortalSuspiciousAllowedRequestOpensTheWindowOnceAndRecordsNoToken()
+        {
+            var throttle = new FakeThrottle(_ => PublicApiThrottleAction.Allowed);
+            var recorder = new FakeRecorder();
+            var guard = Build(
+                new FakeEntries(),
+                new FakeAccess(() => PublicApiAccessOutcome.Portal(openSuspiciousWindow: true)),
+                throttle,
+                recorder);
+
+            var decision = await guard.EvaluateAsync(
+                new PublicApiGuardRequest
+                {
+                    AccessKind = PublicApiAccessKind.Portal,
+                    MagMac = "aa-bb-cc-dd-ee-ff",
+                    PlayToken = "secret-bearer-token",
+                    PortalType = "stb",
+                    PortalAction = "handshake",
+                    RemoteAddress = "203.0.113.5",
+                    UserAgent = "Mozilla/5.0"
+                },
+                TestContext.Current.CancellationToken);
+
+            Assert.True(decision.Allowed);
+            Assert.Equal(1, throttle.Calls);
+            Assert.True(throttle.LastOpenWindow);
+            Assert.Empty(recorder.Recorded);
+        }
+
+        [Fact]
+        public async Task PortalRefusalFailureRowUsesMacNeverTheTokenizerBearer()
+        {
+            var throttle = new FakeThrottle(_ => PublicApiThrottleAction.Allowed);
+            var recorder = new FakeRecorder();
+            var guard = Build(
+                new FakeEntries(),
+                new FakeAccess(() => PublicApiAccessOutcome.Invalid(ApiRequestFailureReason.AuthFailed)),
+                throttle,
+                recorder);
+
+            var decision = await guard.EvaluateAsync(
+                new PublicApiGuardRequest
+                {
+                    AccessKind = PublicApiAccessKind.Portal,
+                    MagMac = "AA:BB:CC:DD:EE:FF",
+                    PlayToken = "secret-bearer-token",
+                    PortalType = "stb",
+                    PortalAction = "get_profile",
+                    RemoteAddress = "203.0.113.5",
+                    UserAgent = "Mozilla/5.0"
+                },
+                TestContext.Current.CancellationToken);
+
+            Assert.False(decision.Allowed);
+            Assert.Single(recorder.Recorded);
+            Assert.Equal("AA:BB:CC:DD:EE:FF", recorder.Recorded[0].SubscriptionData);
+            Assert.DoesNotContain("secret", recorder.Recorded[0].SubscriptionData);
+        }
+
         private static PublicApiGuardRequest Request(
             string remote = "203.0.113.5",
             string? forwardedFor = null,

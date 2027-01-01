@@ -425,7 +425,8 @@ namespace Fluxy.DataAccess.Repositories
                         : _context.TariffPlans
                             .Where(plan => plan.Id == subscription.TariffPlanId)
                             .Select(plan => (bool?)plan.StrictStbDeviceId)
-                            .FirstOrDefault()
+                            .FirstOrDefault(),
+                    subscription.StbDeviceId
                 })
                 .FirstOrDefaultAsync(cancellationToken);
 
@@ -449,7 +450,8 @@ namespace Fluxy.DataAccess.Repositories
                 PinnedIsp = row.PinnedIsp,
                 HasPlan = row.HasPlan,
                 AllowMultipleCountries = row.AllowMultipleCountries,
-                StrictStbDeviceId = row.StrictStbDeviceId
+                StrictStbDeviceId = row.StrictStbDeviceId,
+                StbDeviceId = row.StbDeviceId
             };
         }
 
@@ -652,6 +654,7 @@ namespace Fluxy.DataAccess.Repositories
                 OutputFormats = subscription.OutputFormats,
                 MagMac = subscription.MagMac,
                 IsStbLock = subscription.IsStbLock,
+                StbDeviceId = subscription.StbDeviceId,
                 Enigma2Mac = subscription.Enigma2Mac,
                 BouquetIds = bouquetIds,
                 CreatedAt = subscription.CreatedAt,
@@ -864,6 +867,7 @@ namespace Fluxy.DataAccess.Repositories
                 OutputFormats = subscription.OutputFormats,
                 MagMac = subscription.MagMac,
                 IsStbLock = subscription.IsStbLock,
+                StbDeviceId = subscription.StbDeviceId,
                 Enigma2Mac = subscription.Enigma2Mac
             };
 
@@ -914,6 +918,27 @@ namespace Fluxy.DataAccess.Repositories
             _context.Subscriptions.Remove(entity);
 
             return true;
+        }
+
+        /// <inheritdoc />
+        public async Task<bool> SetPlayTokenAsync(
+            Guid subscriptionId,
+            string token,
+            DateTimeOffset now,
+            CancellationToken cancellationToken = default)
+        {
+            // One atomic single-statement update: concurrent rotations are last-wins and every
+            // earlier link stops validating immediately. ExecuteUpdate is immediate and outside
+            // the unit of work, which is the documented contract for this writer.
+            var affected = await _context.Subscriptions
+                .Where(subscription => subscription.Id == subscriptionId)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(subscription => subscription.PlayToken, token)
+                        .SetProperty(subscription => subscription.UpdatedAt, now),
+                    cancellationToken);
+
+            return affected > 0;
         }
 
         /// <inheritdoc />

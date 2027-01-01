@@ -51,5 +51,8 @@ namespace Fluxy.Core.Subscriptions.Rows
 
         /// <summary>Plan fact: whether the MAG STB device id is checked strictly, or null with no plan.</summary>
         public bool? StrictStbDeviceId { get; init; }
+
+        /// <summary>Stored configured STB device identifier, or null.</summary>
+        public string? StbDeviceId { get; init; }
     }
 }

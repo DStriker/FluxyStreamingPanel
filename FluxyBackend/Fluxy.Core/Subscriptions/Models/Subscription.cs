@@ -112,6 +112,12 @@ namespace Fluxy.Core.Subscriptions.Models
         public string? PlayToken { get; init; }
 
         /// <summary>
+        /// Configured STB device identifier (<c>varchar(128)</c>), or null. Admin-managed only;
+        /// never auto-pinned from a portal request. Enforced against the effective strict lock.
+        /// </summary>
+        public string? StbDeviceId { get; init; }
+
+        /// <summary>
         /// Country pinned on the subscription's first valid public request while the effective
         /// country lock is on, or null when none is pinned.
         /// </summary>

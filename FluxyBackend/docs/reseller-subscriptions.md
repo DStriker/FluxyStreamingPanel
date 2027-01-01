@@ -339,3 +339,10 @@ the 1..1000 bound without a host.
 
 This documentation pass read the controllers, services, contracts and those tests; it did not
 execute the build or the suites.
+
+
+## P4 note
+
+`Subscription.StbDeviceId` is admin-API-only in P4. Reseller create/patch/list/detail contracts
+and permissions are unchanged and never expose or edit `stbDeviceId`; `AddPortalState` adds only
+the nullable column, two portal tables and indexes.

@@ -27,6 +27,13 @@ namespace Fluxy.Core.PublicAccess.Enums
         /// The request names either a playlist identifier (32 lower-case hex digits) or a MAG MAC
         /// address accompanied by a <c>play_token</c> query value.
         /// </summary>
-        PlaylistIdOrMac = 4
+        PlaylistIdOrMac = 4,
+
+        /// <summary>
+        /// The Stalker portal protocol endpoint (<c>/portal</c>): MAC, portal token, request
+        /// type/action and optional device identity classified by the guard, with the endpoint
+        /// shaping its own Stalker responses.
+        /// </summary>
+        Portal = 5
     }
 }

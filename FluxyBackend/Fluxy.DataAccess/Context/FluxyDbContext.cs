@@ -289,6 +289,12 @@ namespace Fluxy.DataAccess.Context
         /// </summary>
         public DbSet<MagSettingsEntity> MagSettings => Set<MagSettingsEntity>();
 
+        /// <summary>Per-MAC portal favorites, keyed by canonical MAC and content kind.</summary>
+        public DbSet<PortalFavoriteEntity> PortalFavorites => Set<PortalFavoriteEntity>();
+
+        /// <summary>Per-MAC portal device settings (volume, locale, parental PIN, profile JSON).</summary>
+        public DbSet<PortalDeviceSettingsEntity> PortalDeviceSettings => Set<PortalDeviceSettingsEntity>();
+
         /// <inheritdoc />
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {

@@ -35,3 +35,16 @@ The subscription is the thing an operator issues to a user: its owner, its servi
 Layering follows the usual split: `Subscription` in `Fluxy.Core/Subscriptions/Models/`, `SubscriptionListItem` / `SubscriptionDetail` / `SubscriptionPage` / `SubscriptionDerivedValues` in `ReadModels/`, `SubscriptionPlanContext` / `SubscriptionOwnerContext` in `Rows/` (the two projections the service reads before it writes), `NewSubscription` / `SubscriptionPatch` / `BulkSubscriptionOperation` in `Commands/`, `SubscriptionOutcome` / `BulkSubscriptionOutcome` / `BulkSubscriptionItemResult` in `Outcomes/`, `SubscriptionStatus` / `SubscriptionAction` / `BulkSubscriptionAction` / `SubscriptionBulkWarning` / `SubscriptionOutputFormat` and the sort pair in `Enums/`, `SubscriptionStatusComposition` / `SubscriptionLimits` / `SubscriptionListLimits` / `SubscriptionBulkLimits` in `Utils/`, `ISubscriptionService` / `ISubscriptionBulkService` and `ISubscriptionRepository`; `SubscriptionService` / `SubscriptionBulkService` and `SubscriptionRules` in `Fluxy.Application/Subscriptions/`; the two entities, their configurations and `SubscriptionRepository` in `Fluxy.DataAccess` (migrations `AddSubscriptions`, `GrantSubscriptionPermissions`); the contracts in `Fluxy.API/Contracts/Subscriptions/`; and `SubscriptionsController` + `SubscriptionsBulkController` in `Fluxy.API/Controllers/Subscriptions/`.
 
 Verified: `dotnet build` clean, **426** unit tests and **196** integration tests green (the subscriptions suite covering CRUD, plan derivation and clearing, expiry arithmetic and the kept-plan rule that preserves a prolongation, prolongation itself, the min-one-service and min-one-bouquet refusals, uniqueness mapping and rethrow, list search/filter/sort/paging refusals, every bulk action with partial success and warnings, CSRF and permissions), `dotnet ef migrations has-pending-model-changes` reports no changes, and the frontend passes `typecheck`, `lint`, `test`, `build`, `probe:render`, `probe:i18n` and `probe:paths`.
+
+
+## P4 `stbDeviceId` admin-only field
+
+One nullable configured `subscriptions.stb_device_id varchar(128)` column is added by
+`AddPortalState`. The wire field is `stbDeviceId` and the surface is admin-API-only:
+`POST /admin/subscriptions` accepts optional `stbDeviceId`; `PATCH /admin/subscriptions/{id}`
+follows three-state semantics (absent keeps, empty clears, trimmed non-blank replaces, max 128,
+validation failure keyed `stbDeviceId`); `GET /admin/subscriptions/{id}` returns it. No
+uniqueness and no auto-pinning: the value is never populated from a portal request. Reseller and
+client APIs and React admin forms are unchanged. Effective strict STB lock is plan
+`StrictStbDeviceId` when a plan is attached, else the stored `IsStbLock`; portal enforcement is
+described in `docs/stalker-portal.md`.

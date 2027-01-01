@@ -216,3 +216,10 @@ is not applied; `ArchiveServerId` remains metadata. See
   sequencing, generated TS/HLS sessions/segments/idle/reset/gates/visibility, transcode jobs
   (202/409/503/400/404, success/failure/source-changed/concurrency) and archive hook ordering;
   P3c adds the archive/timeshift suites in [stream-archive-timeshift.md](stream-archive-timeshift.md).
+
+
+## P4 note
+
+PlayToken links minted by portal `create_link` use the same P3a/P3c MAC + `play_token`
+verification; rotation of `Subscription.PlayToken` invalidates older links immediately while
+playlist-id links stay valid. No permanent-stream route behavior changed.

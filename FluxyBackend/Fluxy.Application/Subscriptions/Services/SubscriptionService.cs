@@ -177,6 +177,7 @@ namespace Fluxy.Application.Subscriptions.Services
                 input.Enigma2Mac,
                 errors,
                 nameof(NewSubscription.Enigma2Mac));
+            var stbDeviceId = SubscriptionRules.ReadStbDeviceId(input.StbDeviceId, errors);
 
             var (ipWhitelist, ipErrors) = SubscriptionRules.NormalizeIpWhitelist(input.IpWhitelist);
             var (userAgents, userAgentErrors) =
@@ -239,6 +240,7 @@ namespace Fluxy.Application.Subscriptions.Services
                 OutputFormats = derived?.OutputFormats ?? input.OutputFormats,
                 MagMac = magMac,
                 IsStbLock = derived?.IsStbLock ?? input.IsStbLock,
+                StbDeviceId = stbDeviceId,
                 Enigma2Mac = enigma2Mac,
                 BouquetIds = bouquetIds,
                 CreatedAt = now,
@@ -307,6 +309,7 @@ namespace Fluxy.Application.Subscriptions.Services
                     OutputFormats = services.OutputFormats,
                     MagMac = services.MagMac,
                     IsStbLock = services.IsStbLock,
+                    StbDeviceId = services.StbDeviceId,
                     Enigma2Mac = services.Enigma2Mac,
                     BouquetIds = services.BouquetIds
                 },
@@ -418,6 +421,10 @@ namespace Fluxy.Application.Subscriptions.Services
                 ? current.Enigma2Mac
                 : NormalizeMac(patch.Enigma2Mac, errors, nameof(SubscriptionPatch.Enigma2Mac));
 
+            var stbDeviceId = patch.StbDeviceId is null
+                ? current.StbDeviceId
+                : SubscriptionRules.ReadStbDeviceId(patch.StbDeviceId, errors);
+
             var ipWhitelist = current.IpWhitelist;
             if (patch.IpWhitelist is not null)
             {
@@ -486,6 +493,7 @@ namespace Fluxy.Application.Subscriptions.Services
                 OutputFormats = derived?.OutputFormats ?? outputFormats,
                 MagMac = magMac,
                 IsStbLock = derived?.IsStbLock ?? patch.IsStbLock ?? current.IsStbLock,
+                StbDeviceId = stbDeviceId,
                 Enigma2Mac = enigma2Mac,
                 ResellerId = patch.ResellerId ?? current.ResellerId,
                 BouquetIds = bouquetIds

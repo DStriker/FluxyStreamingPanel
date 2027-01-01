@@ -308,3 +308,19 @@ anonymous `401`s, the guest read, every default, the write round trip and the im
 `/auth/public-settings` answer, the write-only secret, the exact validation keys, the MAG defaults
 and canonicalisation, the two grants, CSRF, both `405` fences, and the trials switch on both
 creation paths); and `dotnet ef migrations has-pending-model-changes` reports no changes.
+
+
+## P4 MagSettings and portal consumption
+
+`MagSettings` is now consumed by the Stalker portal (`docs/stalker-portal.md`): `AllowedStbTypes`
+and `AllowedRecordingStbTypes` map to lower-case profile arrays; `PlaybackLimit`,
+`RecordingMaxLengthMinutes` and `MaxLocalRecordings` map to profile/settings fields;
+`StrictSecurity` maps to `strict_security`/`strict_stb_type_check`; `ShowChannelLogos` and
+`ShowPreviewLogos` gate logo/cover/screenshot fields; `ShowAllCategories` controls category
+listing; `DefaultTheme` maps to profile `theme` and `get_modules.template`; `DefaultContainer`
+maps to the profile/settings wire value (`mpeg-ts`/`hls`).
+
+`ApplicationSettings.DefaultTimeZone` is also used by portal EPG timestamps/`on_date` and the
+profile `default_timezone`. `Portal:TokenTtlMinutes` (default 1440, sliding, validated/clamped to
+1..525600) is deployment configuration in `appsettings.json` (`Portal` section), not an admin
+setting.

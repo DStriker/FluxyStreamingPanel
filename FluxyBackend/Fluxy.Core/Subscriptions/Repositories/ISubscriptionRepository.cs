@@ -200,6 +200,24 @@ namespace Fluxy.Core.Subscriptions.Repositories
         /// <returns>False when no row carries the identifier.</returns>
         Task<bool> RemoveAsync(Guid id, CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// Atomically replaces the subscription's single active play token in one UPDATE.
+        /// </summary>
+        /// <param name="subscriptionId">Identifier of the subscription.</param>
+        /// <param name="token">New 64-character random token.</param>
+        /// <param name="now">Timestamp written to <c>updated_at</c>.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>False when no row carries the identifier.</returns>
+        /// <remarks>
+        /// The statement is immediate (<c>ExecuteUpdate</c>) and last-wins: two concurrent
+        /// rotations leave exactly the final token stored, and every earlier link fails at once.
+        /// </remarks>
+        Task<bool> SetPlayTokenAsync(
+            Guid subscriptionId,
+            string token,
+            DateTimeOffset now,
+            CancellationToken cancellationToken = default);
+
         /// <summary>Stages the replacement of the subscription's own bouquet set.</summary>
         /// <param name="subscriptionId">Identifier of the subscription.</param>
         /// <param name="bouquetIds">Every bouquet it must carry, empty to carry none.</param>

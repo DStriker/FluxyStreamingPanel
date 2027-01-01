@@ -291,6 +291,7 @@ namespace Fluxy.API.Controllers.Subscriptions
                     MagMac = request.MagMac,
                     IsStbLock = request.IsStbLock,
                     Enigma2Mac = request.Enigma2Mac,
+                    StbDeviceId = request.StbDeviceId,
 
                     // Left as the caller sent them, including `null`. The difference is the
                     // domain's: an absent list means "every bouquet the installation has", while
@@ -394,6 +395,7 @@ namespace Fluxy.API.Controllers.Subscriptions
                     MagMac = request.MagMac,
                     IsStbLock = request.IsStbLock,
                     Enigma2Mac = request.Enigma2Mac,
+                    StbDeviceId = request.StbDeviceId,
                     BouquetIds = bouquets
                 },
                 cancellationToken);
@@ -775,6 +777,7 @@ namespace Fluxy.API.Controllers.Subscriptions
             OutputFormats = SubscriptionTextParser.NameOf(detail.OutputFormats),
             MagMac = detail.MagMac,
             IsStbLock = detail.IsStbLock,
+            StbDeviceId = detail.StbDeviceId,
             Enigma2Mac = detail.Enigma2Mac,
             BouquetIds = detail.BouquetIds.Select(id => id.ToString()).ToList(),
             CreatedAt = detail.CreatedAt,

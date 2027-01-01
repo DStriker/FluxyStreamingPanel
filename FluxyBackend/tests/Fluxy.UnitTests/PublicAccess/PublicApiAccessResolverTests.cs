@@ -618,6 +618,7 @@ namespace Fluxy.UnitTests.PublicAccess
             string[]? trustedProxies = null)
             => new(
                 repository,
+                new FakePortalSessionStore(),
                 new DelegateGeoIp(geo ?? ((ip, _) => Task.FromResult(GeoIpInfo.Unknown(ip)))),
                 new FakeTimeProvider(Now),
                 NullLogger<PublicApiAccessResolver>.Instance);

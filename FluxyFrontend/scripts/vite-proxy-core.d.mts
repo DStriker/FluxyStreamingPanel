@@ -16,6 +16,10 @@ export declare function isPlainPassThrough(prefix: string): boolean
 
 export declare function wantsDocument(request: ProxyRequest): boolean
 
+export declare function backendPathsFromConfig(configSource: string): string[] | null
+
+export declare function hasDedicatedCPortalProxy(configSource: string): boolean
+
 export declare function proxyBypass(
   prefix: string,
   request: ProxyRequest,

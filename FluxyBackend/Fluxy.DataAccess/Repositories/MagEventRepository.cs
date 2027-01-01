@@ -1,5 +1,6 @@
 using Fluxy.Core.Subscriptions.Commands;
 using Fluxy.Core.Subscriptions.Enums;
+using Fluxy.Core.Subscriptions.Models;
 using Fluxy.Core.Subscriptions.ReadModels;
 using Fluxy.Core.Subscriptions.Repositories;
 using Fluxy.DataAccess.Context;
@@ -210,5 +211,50 @@ namespace Fluxy.DataAccess.Repositories
             => _context.Subscriptions
                 .AsNoTracking()
                 .AnyAsync(subscription => subscription.Id == subscriptionId, cancellationToken);
+
+        /// <inheritdoc />
+        public async Task<MagEvent?> GetNextUnconfirmedAsync(
+            Guid subscriptionId,
+            Guid? exceptEventId,
+            CancellationToken cancellationToken = default)
+        {
+            var query = _context.MagEvents
+                .AsNoTracking()
+                .Where(magEvent =>
+                    magEvent.SubscriptionId == subscriptionId
+                    && magEvent.Status == MagEventStatus.NotConfirmed);
+
+            if (exceptEventId is { } excluded)
+            {
+                query = query.Where(magEvent => magEvent.Id != excluded);
+            }
+
+            var row = await query
+                .OrderBy(magEvent => magEvent.CreatedAt)
+                .ThenBy(magEvent => magEvent.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            return row?.ToModel();
+        }
+
+        /// <inheritdoc />
+        public async Task<bool> ConfirmAsync(
+            Guid subscriptionId,
+            Guid eventId,
+            CancellationToken cancellationToken = default)
+        {
+            var affected = await _context.MagEvents
+                .Where(magEvent =>
+                    magEvent.Id == eventId
+                    && magEvent.SubscriptionId == subscriptionId
+                    && magEvent.Status == MagEventStatus.NotConfirmed)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(
+                        magEvent => magEvent.Status,
+                        MagEventStatus.Confirmed),
+                    cancellationToken);
+
+            return affected > 0;
+        }
     }
 }

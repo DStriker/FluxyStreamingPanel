@@ -1186,6 +1186,96 @@ namespace Fluxy.DataAccess.Migrations
                     b.ToTable("pending_changes", (string)null);
                 });
 
+            modelBuilder.Entity("Fluxy.DataAccess.Entities.PortalDeviceSettingsEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Locale")
+                        .HasMaxLength(35)
+                        .HasColumnType("character varying(35)")
+                        .HasColumnName("locale");
+
+                    b.Property<string>("Mac")
+                        .IsRequired()
+                        .HasMaxLength(17)
+                        .HasColumnType("character varying(17)")
+                        .HasColumnName("mac");
+
+                    b.Property<string>("ParentPassword")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("parent_password");
+
+                    b.Property<string>("SettingsProfileJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("settings_profile");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<short?>("Volume")
+                        .HasColumnType("smallint")
+                        .HasColumnName("volume");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Mac")
+                        .IsUnique()
+                        .HasDatabaseName("IX_portal_device_settings_mac");
+
+                    b.ToTable("portal_device_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_portal_device_settings_volume", "volume IS NULL OR volume BETWEEN 0 AND 100");
+                        });
+                });
+
+            modelBuilder.Entity("Fluxy.DataAccess.Entities.PortalFavoriteEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ContentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("content_id");
+
+                    b.Property<short>("ContentKind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("content_kind");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Mac")
+                        .IsRequired()
+                        .HasMaxLength(17)
+                        .HasColumnType("character varying(17)")
+                        .HasColumnName("mac");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Mac", "ContentKind")
+                        .HasDatabaseName("IX_portal_favorites_mac_kind");
+
+                    b.HasIndex("Mac", "ContentKind", "ContentId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_portal_favorites_mac_kind_content");
+
+                    b.ToTable("portal_favorites", (string)null);
+                });
+
             modelBuilder.Entity("Fluxy.DataAccess.Entities.RefreshTokenEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1585,6 +1675,11 @@ namespace Fluxy.DataAccess.Migrations
                     b.Property<Guid?>("ResellerId")
                         .HasColumnType("uuid")
                         .HasColumnName("reseller_id");
+
+                    b.Property<string>("StbDeviceId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("stb_device_id");
 
                     b.Property<Guid?>("TariffPlanId")
                         .HasColumnType("uuid")

@@ -199,3 +199,10 @@ owner/expiry/max/format/bouquet edits, bulk, prolong and delete do not exist. `i
 now enforced by the public-API guard with first-resolved provider semantics; `isCountryLock` and
 `isStbLock` stay forbidden on the client PATCH (the effective STB lock is computed and recorded in
 P0, enforced in P4 with the MAG portal).
+
+
+## P4 note
+
+`Subscription.StbDeviceId` is admin-API-only in P4. The client cabinet contract (including
+`PATCH /client/subscriptions/{id}` and its forbidden-field refusals) is unchanged and never
+exposes `stbDeviceId`.

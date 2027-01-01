@@ -51,6 +51,12 @@ namespace Fluxy.Application.Subscriptions.Utils
             "A MAC address must be six pairs of hexadecimal digits, with ':' or '-' between them."
         ];
 
+        /// <summary>The sentence an STB device id longer than its column gets.</summary>
+        public static readonly string[] StbDeviceIdRule =
+        [
+            "The STB device id must be at most 128 characters."
+        ];
+
         /// <summary>The sentence a whitelist entry that is neither an address nor a CIDR gets.</summary>
         public static readonly string[] IpWhitelistRule =
         [
@@ -238,6 +244,40 @@ namespace Fluxy.Application.Subscriptions.Utils
             }
 
             return canonical;
+        }
+
+        /// <summary>
+        /// Trimmed STB device id the caller sent, or null when it is empty (clear).
+        /// </summary>
+        /// <param name="value">Value as the caller sent it.</param>
+        /// <param name="errors">Map the over-length refusal is recorded in.</param>
+        /// <remarks>
+        /// A null value keeps the stored one on a patch and stores none on a create; the service
+        /// decides which by only calling this for a non-null patch value. No uniqueness and no
+        /// auto-pinning: the field is an admin-configured value only.
+        /// </remarks>
+        public static string? ReadStbDeviceId(
+            string? value,
+            Dictionary<string, string[]> errors)
+        {
+            if (value is null)
+            {
+                return null;
+            }
+
+            var trimmed = value.Trim();
+            if (trimmed.Length == 0)
+            {
+                return null;
+            }
+
+            if (trimmed.Length > SubscriptionLimits.StbDeviceIdMaxLength)
+            {
+                errors["StbDeviceId"] = StbDeviceIdRule;
+                return null;
+            }
+
+            return trimmed;
         }
 
         /// <summary>

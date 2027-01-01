@@ -47,6 +47,7 @@ export default defineConfig(({ mode }) => {
     '/vod',
     '/series',
     '/timeshift',
+    '/portal',
   ]
 
   // `/playlist/...`, `/live/...`, `/audio/...`, `/vod/...`, `/series/...` and `/timeshift/...`
@@ -78,16 +79,26 @@ export default defineConfig(({ mode }) => {
   // `text/html` means document" would hand HTML to the API and JSON to the router, silently
   // and in the worst possible direction. A deployment serving both from one origin has to
   // make the same split in its reverse proxy: `Accept: text/html` → the SPA, else → the app.
-  const proxy = Object.fromEntries(
-    backendPaths.map((path) => [
-      path,
-      {
-        target,
-        headers: { 'X-Forwarded-Proto': 'https' },
-        bypass: (req) => proxyBypass(path, req),
-      },
-    ]),
-  )
+  const proxy = {
+    ...Object.fromEntries(
+      backendPaths.map((path) => [
+        path,
+        {
+          target,
+          headers: { 'X-Forwarded-Proto': 'https' },
+          bypass: (req) => proxyBypass(path, req),
+        },
+      ]),
+    ),
+    // `/c` serves the copied Xtream_main portal static frontend from the API. It is deliberately
+    // a dedicated entry OUTSIDE `backendPaths` and has no Accept bypass: `/c/` HTML, JS and theme
+    // assets must always reach the backend, and `/c` must never be treated as an API prefix for
+    // the paths audit or listed in the public-prefix allowlist.
+    '/c': {
+      target,
+      headers: { 'X-Forwarded-Proto': 'https' },
+    },
+  }
 
   return {
     build: {

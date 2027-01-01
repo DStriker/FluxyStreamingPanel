@@ -136,3 +136,23 @@ Two traps that produce false failures:
 - compose bind-mounts `../2. Init Database` into `/docker-entrypoint-initdb.d`, but **that folder does not exist** in the repo, so Docker silently creates an empty directory in the parent and Postgres gets no bootstrap SQL.
 - `UserSecretsId` is set — use `dotnet user-secrets --project Fluxy.API set "..."` rather than committing connection strings to appsettings. The app prefers it over the `.env`-derived value.
 - Ports are on `0.0.0.0`, so the LAN can attempt every service. Password strength is the only control; nothing here is hardened for the public internet.
+
+
+## P4 portal state, migration and static assets
+
+- Migration `AddPortalState` adds `subscriptions.stb_device_id` (`varchar(128) NULL`),
+  `portal_favorites` (UUID PK, canonical `mac varchar(17)`, `content_kind smallint`, `content_id
+  uuid`, audit, unique `(mac, content_kind, content_id)` and lookup index `(mac, content_kind)`)
+  and `portal_device_settings` (UUID PK, unique `mac`, nullable `volume smallint` 0..100 check,
+  `locale varchar(35)`, `parent_password varchar(64)`, `settings_profile jsonb`, audit). `Down`
+  drops both tables then the column. No token table is added.
+- Redis: `fluxy:portal:session:<canonicalMac>` hash with `hash` (SHA-256 of token), `state`
+  (`pending`|`profiled`), `stb` (bound device hash or empty), `sub` (subscription id issuing the
+  handshake) and a sliding TTL from `Portal:TokenTtlMinutes` (default 1440, validated/clamped
+  1..525600). TTL refresh happens only after a successful handled action; Lua scripts perform
+  atomic rotation, pending misuse annulment, CAS activation, pending-only delete-if-current and
+  profiled TTL refresh. Redis restart/flush drops sessions; a recreated subscription with the same
+  MAC gets a new id so old tokens no longer match.
+- Static assets: `Fluxy.API/wwwroot/c/` carries the copied Xtream_main portal frontend (4,673
+  files + LICENSE/NOTICE/PROVENANCE.md) and is served at `/c/` from a `PhysicalFileProvider`.
+  Publishing the API includes `wwwroot/c` through the Web SDK content convention.

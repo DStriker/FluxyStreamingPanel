@@ -8,6 +8,9 @@ using Fluxy.Core.PublicAccess.Interfaces;
 using Fluxy.Core.PublicAccess.Models;
 using Fluxy.Core.PublicAccess.Outcomes;
 using Fluxy.Core.PublicAccess.Utils;
+using Fluxy.Core.Portal.Enums;
+using Fluxy.Core.Portal.Interfaces;
+using Fluxy.Core.Portal.Utils;
 using Fluxy.Core.Requests.Enums;
 using Fluxy.Core.Subscriptions.Enums;
 using Fluxy.Core.Subscriptions.Repositories;
@@ -31,6 +34,7 @@ namespace Fluxy.Application.PublicAccess.Services
     public sealed class PublicApiAccessResolver : IPublicApiAccessResolver
     {
         private readonly ISubscriptionRepository _subscriptions;
+        private readonly IPortalSessionStore _portalSessions;
         private readonly IGeoIpResolver _geoIp;
         private readonly TimeProvider _time;
         private readonly ILogger<PublicApiAccessResolver> _logger;
@@ -39,16 +43,19 @@ namespace Fluxy.Application.PublicAccess.Services
         /// Initializes a new instance of the <see cref="PublicApiAccessResolver"/> class.
         /// </summary>
         /// <param name="subscriptions">Repository the public-access row is read from.</param>
+        /// <param name="portalSessions">Redis session store inspected by the Portal classification.</param>
         /// <param name="geoIp">Resolver used for the country/provider locks.</param>
         /// <param name="time">Clock the status and pin lifecycle are evaluated against.</param>
         /// <param name="logger">Logger GeoIP and pin lifecycle warnings are reported to.</param>
         public PublicApiAccessResolver(
             ISubscriptionRepository subscriptions,
+            IPortalSessionStore portalSessions,
             IGeoIpResolver geoIp,
             TimeProvider time,
             ILogger<PublicApiAccessResolver> logger)
         {
             _subscriptions = subscriptions;
+            _portalSessions = portalSessions;
             _geoIp = geoIp;
             _time = time;
             _logger = logger;
@@ -60,6 +67,11 @@ namespace Fluxy.Application.PublicAccess.Services
             string clientAddress,
             CancellationToken cancellationToken = default)
         {
+            if (request.AccessKind is PublicApiAccessKind.Portal)
+            {
+                return await ResolvePortalAsync(request, cancellationToken);
+            }
+
             SubscriptionPublicAccessRow? row;
 
             switch (request.AccessKind)
@@ -248,6 +260,137 @@ namespace Fluxy.Application.PublicAccess.Services
                 cancellationToken);
 
             return outcome ?? PublicApiAccessOutcome.Permit(row.Id, effectiveStbLock);
+        }
+
+        /// <summary>
+        /// Classifies suspiciousness of one Portal request without ever enforcing a subscription
+        /// status/flag decision: the portal endpoint shapes its own Stalker response. The request
+        /// is always allowed to reach the endpoint; a suspicious classification only asks the guard
+        /// throttle to open or advance the suspicious window.
+        /// </summary>
+        private async Task<PublicApiAccessOutcome> ResolvePortalAsync(
+            PublicApiGuardRequest request,
+            CancellationToken cancellationToken)
+        {
+            var type = request.PortalType?.Trim().ToLowerInvariant();
+            var action = request.PortalAction?.Trim().ToLowerInvariant();
+            var handshake = type == "stb" && action == "handshake";
+            var isProfileAction = type == "stb" && action == "get_profile";
+
+            if (string.IsNullOrWhiteSpace(request.MagMac))
+            {
+                return PublicApiAccessOutcome.Portal(openSuspiciousWindow: true);
+            }
+
+            var mac = SubscriptionNormalizer.NormalizeMac(request.MagMac);
+            if (mac is null)
+            {
+                return PublicApiAccessOutcome.Portal(openSuspiciousWindow: true);
+            }
+
+            var row = await _subscriptions.GetPublicAccessAsync(
+                playlistId: null,
+                mac,
+                playToken: null,
+                cancellationToken);
+
+            if (row is null)
+            {
+                return PublicApiAccessOutcome.Portal(openSuspiciousWindow: true);
+            }
+
+            var effectiveStbLock = row.HasPlan
+                ? row.StrictStbDeviceId ?? false
+                : row.IsStbLock;
+
+            if (handshake)
+            {
+                // An exact/valid handshake is never suspicious; every handshake always reaches the
+                // endpoint (which returns a token regardless of status).
+                return PublicApiAccessOutcome.Portal(
+                    openSuspiciousWindow: false,
+                    row.Id,
+                    effectiveStbLock);
+            }
+
+            var token = request.PlayToken?.Trim();
+            if (string.IsNullOrEmpty(token) || !PortalTokens.IsWellFormedToken(token))
+            {
+                return PublicApiAccessOutcome.Portal(true, row.Id, effectiveStbLock);
+            }
+
+            var tokenHash = PortalTokens.Hash(token);
+            var stateAction = isProfileAction
+                ? "get_profile"
+                : "portal:" + (type ?? string.Empty) + ":" + (action ?? string.Empty);
+            var inspection = await _portalSessions.InspectAsync(
+                mac,
+                tokenHash,
+                stateAction,
+                cancellationToken);
+
+            // Redis inspection unavailability is not suspicious: the endpoint still fails closed.
+            if (inspection.State is PortalSessionState.Unavailable)
+            {
+                return PublicApiAccessOutcome.Portal(false, row.Id, effectiveStbLock);
+            }
+
+            if (inspection.State is not (
+                PortalSessionState.PendingForProfile
+                or PortalSessionState.Profiled))
+            {
+                return PublicApiAccessOutcome.Portal(true, row.Id, effectiveStbLock);
+            }
+
+            if (inspection.SubscriptionId is null || inspection.SubscriptionId != row.Id)
+            {
+                return PublicApiAccessOutcome.Portal(true, row.Id, effectiveStbLock);
+            }
+
+            var suspicious = false;
+
+            if (effectiveStbLock)
+            {
+                var configured = row.StbDeviceId?.Trim();
+
+                if (string.IsNullOrEmpty(configured))
+                {
+                    suspicious = true;
+                }
+                else if (inspection.State is PortalSessionState.PendingForProfile)
+                {
+                    var presented = PortalTokens.NormalizeDeviceIdentity(request.PortalDeviceId, null);
+
+                    if (presented is null
+                        || !string.Equals(presented, configured, StringComparison.Ordinal))
+                    {
+                        suspicious = true;
+                    }
+                }
+                else
+                {
+                    var configuredHash = PortalTokens.HashDeviceIdentity(configured);
+                    var bound = inspection.BoundDeviceHash;
+
+                    if (string.IsNullOrEmpty(bound)
+                        || !PortalTokens.HashEquals(bound, configuredHash))
+                    {
+                        suspicious = true;
+                    }
+                    else
+                    {
+                        var presented = PortalTokens.NormalizeDeviceIdentity(request.PortalDeviceId, null);
+
+                        if (presented is not null
+                            && !string.Equals(presented, configured, StringComparison.Ordinal))
+                        {
+                            suspicious = true;
+                        }
+                    }
+                }
+            }
+
+            return PublicApiAccessOutcome.Portal(suspicious, row.Id, effectiveStbLock);
         }
 
         /// <summary>

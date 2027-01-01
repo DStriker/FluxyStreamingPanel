@@ -169,3 +169,25 @@ Deliberate, but written down so nobody re-derives them:
 - **Failed registration attempts are free.** The permit is spent only when a row is actually persisted, so `validation_failed` and `user_already_exists` do not consume it. That was the requirement, and it keeps a user who mistypes their password from being locked out — but the registration endpoint has **no cap on its own failure rate**. Account enumeration is mitigated by anonymizing both conflicts into one `user_already_exists` answer, not by the limit. If enumeration ever matters more than the convenience, count failures too.
 - **The 6-digit code is only throttled per IP, with no per-account counter.** Ten guesses per window per address is cheap for one attacker with many addresses.
 - **A transient SMTP failure leaves the account `Unregistered`** with a pending code for the remainder of its 15 minutes. A new registration request replaces it, which is the intended recovery, but the window is spent until then.
+
+
+## P4 Stalker portal and `/c/` static frontend
+
+`/portal` is a public-API prefix already covered by `PublicApiPaths`; its controller carries
+`PublicApiAccessKind.Portal = 5` and answers P0 guard refusals with the neutral
+`404 portal_not_found` JSON envelope. `PublicApiGuard` now opens/advances the throttle window
+from `PublicApiAccessOutcome.OpenSuspiciousWindow`, which only the Portal classification sets
+(invalid MAC/token, pending misuse, strict STB mismatch); existing kinds still pass false.
+
+`/c/` serves the copied Xtream_main portal frontend from `Fluxy.API/wwwroot/c` through a
+`PhysicalFileProvider` registered after CORS and HTTPS redirection and before
+authentication/authorization/public guard/MVC: `/c` redirects 302 to `/c/`, `/c/` serves
+`index.html` with `Cache-Control: no-store`, other assets are `public, max-age=3600`, no
+directory listing/SPA fallback/auth/P0 guard exists, and only files under that provider are
+reachable. Publish includes `wwwroot/c` via the Web SDK content convention.
+
+Production reverse proxy: route `/portal` (plain pass-through, no `Accept` split) and `/c/`
+directly to the API; `/c/` must never fall through the SPA fallback. Dev/preview Vite proxies
+`/portal` via `backendPaths` + `PLAIN_PASS_THROUGH_PATHS` and `/c` through a dedicated proxy
+entry outside `backendPaths` with no Accept bypass; `/c` is not in `backendPaths` or
+`PUBLIC_PREFIX_ALLOWLIST`.

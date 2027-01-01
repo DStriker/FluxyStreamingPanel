@@ -131,6 +131,10 @@ namespace Fluxy.DataAccess.Configurations
                 .HasColumnName("is_stb_lock")
                 .IsRequired();
 
+            builder.Property(subscription => subscription.StbDeviceId)
+                .HasColumnName("stb_device_id")
+                .HasMaxLength(SubscriptionLimits.StbDeviceIdMaxLength);
+
             builder.Property(subscription => subscription.Enigma2Mac)
                 .HasColumnName("enigma2_mac")
                 .HasMaxLength(SubscriptionLimits.MacLength);

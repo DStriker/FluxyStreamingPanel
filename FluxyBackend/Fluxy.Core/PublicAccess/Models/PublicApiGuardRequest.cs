@@ -38,5 +38,14 @@ namespace Fluxy.Core.PublicAccess.Models
         /// Defaults to false so every P0 call site keeps the normal status gate.
         /// </summary>
         public bool AllowInactiveSubscription { get; init; }
+
+        /// <summary>Portal-only: query <c>type</c> lower-cased, or null.</summary>
+        public string? PortalType { get; init; }
+
+        /// <summary>Portal-only: query <c>action</c> lower-cased, or null.</summary>
+        public string? PortalAction { get; init; }
+
+        /// <summary>Portal-only: query <c>device_id</c> trimmed, else <c>sn</c> trimmed, or null.</summary>
+        public string? PortalDeviceId { get; init; }
     }
 }

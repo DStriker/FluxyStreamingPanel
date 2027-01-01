@@ -29,17 +29,52 @@ namespace Fluxy.Core.PublicAccess.Outcomes
 
         /// <summary>
         /// Effective STB lock computed from the attached plan or the stored flag. Recorded in
-        /// P0 but deliberately not enforced until P4.
+        /// P0 and enforced by the portal endpoint (P4).
         /// </summary>
         public bool? EffectiveStbLock { get; init; }
 
-        /// <summary>The outcome for a resolved subscription that passed.</summary>
-        public static PublicApiAccessOutcome Permit(Guid subscriptionId, bool effectiveStbLock)
+        /// <summary>
+        /// Portal-only: the guard classification found the request suspicious and the throttle
+        /// should open or advance the suspicious window. Defaults to false so every existing
+        /// access kind keeps its previous throttle behaviour.
+        /// </summary>
+        public bool OpenSuspiciousWindow { get; init; }
+
+        /// <summary>
+        /// The outcome for a resolved subscription that passed.
+        /// </summary>
+        /// <param name="subscriptionId">Resolved subscription identifier.</param>
+        /// <param name="effectiveStbLock">Effective STB lock.</param>
+        /// <param name="openSuspiciousWindow">Whether the guard should open/advance the window.</param>
+        public static PublicApiAccessOutcome Permit(
+            Guid subscriptionId,
+            bool effectiveStbLock,
+            bool openSuspiciousWindow = false)
             => new()
             {
                 Allowed = true,
                 SubscriptionId = subscriptionId,
-                EffectiveStbLock = effectiveStbLock
+                EffectiveStbLock = effectiveStbLock,
+                OpenSuspiciousWindow = openSuspiciousWindow
+            };
+
+        /// <summary>
+        /// The outcome for an admitted Portal request whose suspiciousness was classified
+        /// without denying: the portal endpoint shapes its own Stalker response.
+        /// </summary>
+        /// <param name="openSuspiciousWindow">Whether the guard should open/advance the window.</param>
+        /// <param name="subscriptionId">Resolved subscription identifier, or null.</param>
+        /// <param name="effectiveStbLock">Effective STB lock, or null.</param>
+        public static PublicApiAccessOutcome Portal(
+            bool openSuspiciousWindow,
+            Guid? subscriptionId = null,
+            bool? effectiveStbLock = null)
+            => new()
+            {
+                Allowed = true,
+                SubscriptionId = subscriptionId,
+                EffectiveStbLock = effectiveStbLock,
+                OpenSuspiciousWindow = openSuspiciousWindow
             };
 
         /// <summary>The outcome for a request the endpoint requires no identity for.</summary>

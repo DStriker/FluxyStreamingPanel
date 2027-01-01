@@ -101,6 +101,9 @@ namespace Fluxy.DataAccess.Entities
         /// <summary>Whether MAG identifiers are checked strictly.</summary>
         public bool IsStbLock { get; set; }
 
+        /// <summary>Configured STB device identifier (<c>varchar(128)</c>), or null. Admin-managed only.</summary>
+        public string? StbDeviceId { get; set; }
+
         /// <summary>Enigma2 device's MAC, canonical <c>XX:XX:XX:XX:XX:XX</c>, or null.</summary>
         public string? Enigma2Mac { get; set; }
 
@@ -143,6 +146,7 @@ namespace Fluxy.DataAccess.Entities
             OutputFormats = OutputFormats,
             MagMac = MagMac,
             IsStbLock = IsStbLock,
+            StbDeviceId = StbDeviceId,
             Enigma2Mac = Enigma2Mac,
             PlayToken = PlayToken,
             PinnedCountryCode = PinnedCountryCode,
@@ -178,6 +182,7 @@ namespace Fluxy.DataAccess.Entities
             OutputFormats = model.OutputFormats;
             MagMac = model.MagMac;
             IsStbLock = model.IsStbLock;
+            StbDeviceId = model.StbDeviceId;
             Enigma2Mac = model.Enigma2Mac;
         }
     }

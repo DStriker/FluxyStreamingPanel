@@ -295,6 +295,7 @@ Do not read these speculatively. Open exactly the file(s) whose trigger matches 
 |---|---|
 | [docs/auth.md](docs/auth.md) | auth, JWT/cookies/token rotation, Redis sessions, login guard/GeoIP allow lists, User entity/passwords, first admin |
 | [docs/sessions-api.md](docs/sessions-api.md) | `GET /auth/sessions` or `GET /auth/active-sessions` (+ its two revokes), or their frontend pages |
+| [docs/stalker-portal.md](docs/stalker-portal.md) | `/portal` Stalker portal: P0 guard Portal kind/no-oracle handshake, Redis `fluxy:portal:session:<mac>` TTL/hash/atomic state machine, profile/modules/main info and MagSettings mapping, ITV/VOD/series/EPG/watchdog/stb action contracts, favorites/device settings, `create_link` + atomic PlayToken rotation, STB-id/`IsStbLock` enforcement, `AddPortalState` migration, `/c/` Xtream_main GPL-3.0 hosting/licence/provenance/legal risk and `/portal` + `/c` proxy plumbing |
 | [docs/data-and-infra.md](docs/data-and-infra.md) | EF Core/DbContext/migrations, Redis, GeoIP databases, compose.yaml/services, `.env`/secrets, credential rotation, container verification |
 | [docs/registration.md](docs/registration.md) | registration/confirm endpoints, registration error codes, reCAPTCHA, email/SMTP, "decisions worth not re-litigating" |
 | [docs/http-pipeline.md](docs/http-pipeline.md) | middleware order/Program.cs, CSRF, CORS, HTTPS/forwarded-proto, clients off this machine, dev-mode behavior, rate limiting/throttling |

@@ -77,19 +77,34 @@ namespace Fluxy.API.Middleware
                 },
                 MagMac = accessKind is PublicApiAccessKind.Mac
                     ? ReadValue(context, "mac")
-                    : null,
+                    : accessKind is PublicApiAccessKind.Portal
+                        ? ReadQuery(context, "mac") ?? ReadCookie(context, "mac")
+                        : null,
                 PlayToken = accessKind switch
                 {
                     PublicApiAccessKind.PlayToken =>
                         ReadQuery(context, "token") ?? ReadQuery(context, "play_token"),
                     PublicApiAccessKind.PlaylistIdOrMac =>
                         ReadQuery(context, "play_token") ?? ReadQuery(context, "token"),
+                    PublicApiAccessKind.Portal =>
+                        ReadBearer(context)
+                        ?? ReadCookie(context, "token")
+                        ?? ReadCookie(context, "access_token"),
                     _ => null
                 },
                 RemoteAddress = context.Connection.RemoteIpAddress?.ToString(),
                 ForwardedFor = ReadForwardedFor(context),
                 UserAgent = context.Request.Headers["User-Agent"].FirstOrDefault(),
-                AllowInactiveSubscription = metadata?.AllowInactiveSubscription ?? false
+                AllowInactiveSubscription = metadata?.AllowInactiveSubscription ?? false,
+                PortalType = accessKind is PublicApiAccessKind.Portal
+                    ? LowerQuery(context, "type")
+                    : null,
+                PortalAction = accessKind is PublicApiAccessKind.Portal
+                    ? LowerQuery(context, "action")
+                    : null,
+                PortalDeviceId = accessKind is PublicApiAccessKind.Portal
+                    ? PortalDeviceOf(context)
+                    : null
             };
 
             var decision = await guard.EvaluateAsync(request, context.RequestAborted);
@@ -155,6 +170,50 @@ namespace Fluxy.API.Middleware
             var value = context.Request.Headers["X-Forwarded-For"].ToString();
 
             return string.IsNullOrWhiteSpace(value) ? null : value;
+        }
+
+        private static string? ReadCookie(HttpContext context, string name)
+        {
+            var value = context.Request.Cookies[name]?.Trim();
+
+            return string.IsNullOrEmpty(value) ? null : value;
+        }
+
+        private static string? ReadBearer(HttpContext context)
+        {
+            var header = context.Request.Headers.Authorization.ToString().Trim();
+
+            const string Scheme = "Bearer ";
+
+            if (!header.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            var token = header[Scheme.Length..].Trim();
+
+            return string.IsNullOrEmpty(token) ? null : token;
+        }
+
+        private static string? LowerQuery(HttpContext context, string name)
+        {
+            var value = ReadQuery(context, name)?.Trim();
+
+            return string.IsNullOrEmpty(value) ? null : value.ToLowerInvariant();
+        }
+
+        private static string? PortalDeviceOf(HttpContext context)
+        {
+            var deviceId = ReadQuery(context, "device_id")?.Trim();
+
+            if (!string.IsNullOrEmpty(deviceId))
+            {
+                return deviceId;
+            }
+
+            var serial = ReadQuery(context, "sn")?.Trim();
+
+            return string.IsNullOrEmpty(serial) ? null : serial;
         }
     }
 }

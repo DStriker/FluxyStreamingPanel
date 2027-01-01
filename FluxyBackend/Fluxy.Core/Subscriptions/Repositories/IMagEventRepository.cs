@@ -1,5 +1,6 @@
 using Fluxy.Core.Subscriptions.Commands;
 using Fluxy.Core.Subscriptions.Enums;
+using Fluxy.Core.Subscriptions.Models;
 using Fluxy.Core.Subscriptions.ReadModels;
 
 namespace Fluxy.Core.Subscriptions.Repositories
@@ -91,6 +92,35 @@ namespace Fluxy.Core.Subscriptions.Repositories
         /// <param name="cancellationToken">Token to cancel the operation.</param>
         Task<bool> SubscriptionExistsAsync(
             Guid subscriptionId,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Reads the oldest still-unconfirmed MAG event of one subscription, optionally excluding
+        /// one identifier.
+        /// </summary>
+        /// <param name="subscriptionId">Subscription whose events are read.</param>
+        /// <param name="exceptEventId">Event identifier to exclude (the device's active event), or null.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>The oldest <c>NotConfirmed</c> event by <c>created_at, id</c>, or null.</returns>
+        Task<MagEvent?> GetNextUnconfirmedAsync(
+            Guid subscriptionId,
+            Guid? exceptEventId,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Marks one unconfirmed event of one subscription as confirmed, atomically and idempotently.
+        /// </summary>
+        /// <param name="subscriptionId">Subscription the event must belong to.</param>
+        /// <param name="eventId">Event identifier.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        /// <returns>True when an unconfirmed row of that subscription was updated; false otherwise.</returns>
+        /// <remarks>
+        /// Immediate <c>ExecuteUpdate</c>. A row of another subscription or an already-confirmed
+        /// row is left untouched, and the answer never distinguishes unknown from foreign.
+        /// </remarks>
+        Task<bool> ConfirmAsync(
+            Guid subscriptionId,
+            Guid eventId,
             CancellationToken cancellationToken = default);
     }
 }

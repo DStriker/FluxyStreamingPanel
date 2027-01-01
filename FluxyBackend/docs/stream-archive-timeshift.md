@@ -238,3 +238,11 @@ Archive storage is derived under `{Streaming:OutputRoot}/archive`; no separate r
 `scripts/vite-proxy-core.mjs` adds it to `PLAIN_PASS_THROUGH_PATHS` (plain pass-through, no `Accept`
 split; `PUBLIC_PREFIX_ALLOWLIST` already lists `/timeshift`). Proxy-core Vitest assertions cover the
 new prefix and `probe:paths` stays green. No UI, locale, route, query hook or render-probe change.
+
+
+## P4 note
+
+P4 does not add `/timeshift` create_link plumbing or change archive behavior. Because timeshift
+MAC links verify the same `Subscription.PlayToken`, a portal `create_link` rotation invalidates
+older MAC+token timeshift URLs as well; playlist-id timeshift links without a token are
+unaffected. `/timeshift` remains a Vite plain pass-through.

@@ -145,7 +145,10 @@ namespace Fluxy.Application.PublicAccess.Services
                     cancellationToken);
             }
 
-            var action = await _throttle.ObserveAsync(clientAddress, openWindow: false, cancellationToken);
+            var action = await _throttle.ObserveAsync(
+                clientAddress,
+                openWindow: access.OpenSuspiciousWindow,
+                cancellationToken);
 
             if (action is not PublicApiThrottleAction.Allowed)
             {
@@ -353,6 +356,8 @@ namespace Fluxy.Application.PublicAccess.Services
         }
 
         private static string? AccessParameterOf(PublicApiGuardRequest request)
-            => request.PlaylistId ?? request.MagMac ?? request.PlayToken;
+            => request.AccessKind is PublicApiAccessKind.Portal
+                ? request.MagMac
+                : request.PlaylistId ?? request.MagMac ?? request.PlayToken;
     }
 }

@@ -1,0 +1,40 @@
+# NOTICE — Xtream_main portal frontend (`wwwroot/c`)
+
+This directory contains the Stalker portal frontend copied from **Xtream_main**:
+
+- Source repository: https://github.com/dbuentello/Xtream_main
+- Pinned commit: `e39f9e085e73318d5e3208063889e63ac332efa1` (2024-02-05)
+- Source path: `wwwdir/c` (4,673 files including `index.html`, 86 root files, `template/`
+  themes and `external/` assets)
+- Upstream licence file: repository-root `LICENSE`, copied verbatim to `wwwroot/c/LICENSE`
+  (GPL-3.0, 35,281 bytes, SHA-256
+  `EB5C8A6507AE3B4D9B36E5028348AEB475E752FA851CC29769EE2217EF5B1AE6`)
+
+## Owner decision
+
+On 2027-01-01 the repository owner decided to use the Xtream_main portal frontend **as-is**
+under **GPL-3.0**, even though the Fluxy repository root is licensed under Apache-2.0.
+
+## Licence statement and legal-review warning
+
+- This directory (and the copied Xtream_main assets it contains) is distributed under
+  **GPL-3.0**, not Apache-2.0.
+- GPL-3.0 is copyleft. It is incompatible with distributing the combined work as
+  Apache-2.0-only. **Legal review is required before distributing this combined work.**
+- The upstream `LICENSE` file was observed at the pinned commit to contain unusual
+  conflict-marker / Unlicense-looking text fragments. The file is preserved verbatim and
+  those fragments must be reviewed by legal counsel so the exact licence terms are confirmed.
+- No Xtream_main PHP or backend files are included; only `wwwdir/c` and the repository-root
+  `LICENSE` were copied.
+
+## Third-party sub-assets
+
+The copied tree includes upstream `template/` and `external/` assets shipped by Xtream_main
+(theme images, scripts and settings/YouTube helper assets). Their upstream authorship and
+licences travel with them as part of the GPL-3.0 portal tree; see `PROVENANCE.md` for details.
+
+## Modification
+
+Exactly one line was changed in the copied tree: `xpcom.common.js` line 399 changes the API
+base from `this.portal_protocol+'://'+this.portal_ip+'/portal.php'` to `this.ajax_loader = '/portal'`.
+No other JS/HTML/CSS file was modified.

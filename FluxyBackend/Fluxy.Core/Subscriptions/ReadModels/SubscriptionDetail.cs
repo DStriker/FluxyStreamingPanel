@@ -87,6 +87,9 @@ namespace Fluxy.Core.Subscriptions.ReadModels
         /// <summary>Stored STB lock flag.</summary>
         public required bool IsStbLock { get; init; }
 
+        /// <summary>Stored configured STB device identifier, or null.</summary>
+        public string? StbDeviceId { get; init; }
+
         /// <summary>Stored Enigma2 MAC, or null.</summary>
         public string? Enigma2Mac { get; init; }
 

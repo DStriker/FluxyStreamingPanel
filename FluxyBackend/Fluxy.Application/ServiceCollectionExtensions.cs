@@ -12,6 +12,7 @@ using Fluxy.Application.Epg.Utils;
 using Fluxy.Application.Email.Services;
 using Fluxy.Application.PlayerApi.Services;
 using Fluxy.Application.Playlists.Services;
+using Fluxy.Application.Portal.Services;
 using Fluxy.Application.PublicAccess.Services;
 using Fluxy.Application.Requests.Services;
 using Fluxy.Application.Security.Options;
@@ -40,6 +41,8 @@ using Fluxy.Core.Epg.Interfaces;
 using Fluxy.Core.Epg.Options;
 using Fluxy.Core.PlayerApi.Interfaces;
 using Fluxy.Core.Playlists.Interfaces;
+using Fluxy.Core.Portal.Interfaces;
+using Fluxy.Core.Portal.Options;
 using Fluxy.Core.PublicAccess.Interfaces;
 using Fluxy.Core.PublicAccess.Options;
 using Fluxy.Core.Requests.Interfaces;
@@ -323,6 +326,10 @@ namespace Fluxy.Application
             // through the singleton Redis cache.
             services.AddScoped<IPlaylistService, PlaylistService>();
 
+            // The Stalker portal protocol service: handshake and token state through the singleton
+            // Redis session store, content and policy through the request-scoped repositories.
+            services.AddScoped<IPortalService, PortalService>();
+
             // The on-demand stream relay: the registry is a process-wide singleton because reset
             // cancels the tokens of live relays that belong to other requests; the services that
             // read through repositories, open rows, and run the relay are scoped like every other
@@ -567,6 +574,16 @@ namespace Fluxy.Application
                 // The public-API guard's trusted proxies and firewall maintenance interval.
                 services.AddOptions<PublicApiOptions>()
                     .Bind(configuration.GetSection(PublicApiOptions.SectionName));
+
+                // The Stalker portal session lifetime (default 1440 minutes, sliding). Values
+                // outside the safe range fail the boot rather than overflowing TimeSpan later.
+                services.AddOptions<PortalOptions>()
+                    .Bind(configuration.GetSection(PortalOptions.SectionName))
+                    .Validate(
+                        options => options.TokenTtlMinutes is >= PortalOptions.MinTokenTtlMinutes
+                            and <= PortalOptions.MaxTokenTtlMinutes,
+                        $"Portal:TokenTtlMinutes must be between {PortalOptions.MinTokenTtlMinutes} and {PortalOptions.MaxTokenTtlMinutes}.")
+                    .ValidateOnStart();
             }
 
             return services;

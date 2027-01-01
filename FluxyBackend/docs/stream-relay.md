@@ -240,3 +240,13 @@ relay/failover, ActiveSource, stream problems, Range 200/206/416, redirects, ato
 concurrent starts, reset ownership/cancellation/idempotence, connection-log kinds/titles,
 no-store and no-leak rules, plus the P3b generated TS/HLS, session, lifecycle and reconciliation
 suites and the P3c archive/timeshift suites.
+
+
+## P4 play_token rotation
+
+Portal `create_link` mints a new 64-hex CSPRNG token into `Subscription.PlayToken` with one
+atomic `UPDATE` (`ISubscriptionRepository.SetPlayTokenAsync`, last-wins). The existing MAC +
+`play_token` checks on `/live`/`/audio`/`/vod`/`/series` (and P3c `/timeshift`) therefore accept
+only the final stored token; earlier links fail immediately with the neutral `404 stream_not_found`.
+Playlist-id links without a token are unaffected, and `create_link` opens no connection or
+connection-limit accounting.

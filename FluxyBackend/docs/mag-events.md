@@ -220,3 +220,18 @@ read-only admin), the cascade on subscription delete, and a stored `status = 1` 
 `confirmed`). Frontend `typecheck`, `lint`, **293** unit tests, `build` and the three static probes
 are green; `dotnet build -warnaserror` clean and `dotnet ef migrations has-pending-model-changes`
 reports no changes.
+
+
+## P4 portal watchdog delivery and confirmation
+
+The portal `watchdog/get_events` action reads the oldest unconfirmed event of the subscription
+through the new `IMagEventRepository.GetNextUnconfirmedAsync(subscriptionId, exceptEventId)` and
+maps it to the Xtream/MAG wire names (`send_msg`, `play_channel`, `reload_portal`, `reboot`,
+`cut_off`, `cut_on`). `watchdog/confirm_event` calls
+`IMagEventRepository.ConfirmAsync(subscriptionId, eventId)` (subscription-scoped, immediate,
+idempotent, no oracle) and always returns `js:true` for valid/idempotent/unknown/foreign ids.
+Every non-`send_msg` event is answered with `need_confirm:0` (regardless of the stored
+`NeedConfirm` flag) and marked `Confirmed` atomically on delivery (single-use); `send_msg` always
+answers `need_confirm:1` and stays `NotConfirmed` until confirmed. No schema, status enum,
+permission or admin route change is added; `admin/mag-events` now observes rows confirmed by the
+device.

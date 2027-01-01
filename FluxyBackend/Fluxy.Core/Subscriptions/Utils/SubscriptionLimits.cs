@@ -21,6 +21,9 @@ namespace Fluxy.Core.Subscriptions.Utils
         /// <summary>Longest MAG or Enigma2 MAC, in canonical <c>XX:XX:XX:XX:XX:XX</c> form.</summary>
         public const int MacLength = 17;
 
+        /// <summary>Longest configured STB device identifier.</summary>
+        public const int StbDeviceIdMaxLength = 128;
+
         /// <summary>Length of an ISO 3166-1 alpha-2 country code pinned for the country lock.</summary>
         public const int PinnedCountryCodeLength = 2;
 

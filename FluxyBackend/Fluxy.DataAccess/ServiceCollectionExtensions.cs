@@ -11,6 +11,8 @@ using Fluxy.Core.Persistence.Interfaces;
 using Fluxy.Core.Playlists.Interfaces;
 using Fluxy.Core.PlayerApi.Interfaces;
 using Fluxy.Core.PlayerApi.Repositories;
+using Fluxy.Core.Portal.Interfaces;
+using Fluxy.Core.Portal.Repositories;
 using Fluxy.Core.Playlists.Repositories;
 using Fluxy.Core.PublicAccess.Interfaces;
 using Fluxy.Core.Requests.Repositories;
@@ -139,6 +141,9 @@ namespace Fluxy.DataAccess
             services.AddScoped<IArchiveRecordingRepository, ArchiveRecordingRepository>();
             services.AddScoped<IApplicationSettingsRepository, ApplicationSettingsRepository>();
             services.AddScoped<IMagSettingsRepository, MagSettingsRepository>();
+            services.AddScoped<IPortalContentRepository, PortalContentRepository>();
+            services.AddScoped<IPortalFavoritesRepository, PortalFavoritesRepository>();
+            services.AddScoped<IPortalDeviceSettingsRepository, PortalDeviceSettingsRepository>();
 
             // The mass source replacement reads and stages rows of four aggregates owned by
             // other repositories. It is a repository of its own rather than extra methods on
@@ -254,6 +259,10 @@ namespace Fluxy.DataAccess
             // The playlist response cache follows the same fail-open single-flight pattern:
             // singleton because the gate and the Redis connection belong to every request.
             services.AddSingleton<IPlaylistCache, RedisPlaylistCache>();
+
+            // The Stalker portal per-MAC session store: singleton beside the other Redis stores
+            // because one connection and one key space describe every request.
+            services.AddSingleton<IPortalSessionStore, RedisPortalSessionStore>();
 
             return services;
         }

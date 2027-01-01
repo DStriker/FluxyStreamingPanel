@@ -76,6 +76,12 @@ namespace Fluxy.API.Contracts.Subscriptions
         public string? Enigma2Mac { get; init; }
 
         /// <summary>
+        /// Configured STB device identifier (trimmed, max 128), or null. Admin-only field; never
+        /// auto-pinned from portal requests.
+        /// </summary>
+        public string? StbDeviceId { get; init; }
+
+        /// <summary>
         /// The bouquets it carries, or null to preselect every one the installation has. Only
         /// used while no plan is attached.
         /// </summary>

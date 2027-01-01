@@ -50,3 +50,14 @@ and the SPA areas stop loading; answer everything with the HTML shell and the AP
 the client parses as an empty answer. The backend's own note is
 [`FluxyBackend/docs/http-pipeline.md`](../../FluxyBackend/docs/http-pipeline.md) (`client-cabinet.md`
 and the reseller dashboard's D9 carry the same requirement from the API side).
+
+
+## P4 `/portal` and `/c` proxy plumbing
+
+`/portal` (the Stalker portal API) is in Vite `backendPaths` and `PLAIN_PASS_THROUGH_PATHS`
+(`scripts/vite-proxy-core.mjs`), so it never gets the `Accept: text/html` SPA fallback and is
+proxied as a plain pass-through in dev and preview; `PUBLIC_PREFIX_ALLOWLIST` already lists
+`/portal`. `/c` (the copied Xtream_main portal frontend served by the API) has a dedicated proxy
+entry in `vite.config.js` **outside** `backendPaths` with no Accept bypass and is deliberately
+not in `backendPaths` or `PUBLIC_PREFIX_ALLOWLIST`. Production reverse proxies must route
+`/portal` and `/c/` to the API (never the SPA shell); `/c/` is independent of the SPA paths.

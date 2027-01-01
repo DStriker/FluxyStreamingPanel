@@ -1085,6 +1085,13 @@ namespace Fluxy.UnitTests.Subscriptions
             public Task<bool> RemoveAsync(Guid id, CancellationToken cancellationToken = default)
                 => Task.FromResult(Removable);
 
+            public Task<bool> SetPlayTokenAsync(
+                Guid subscriptionId,
+                string token,
+                DateTimeOffset now,
+                CancellationToken cancellationToken = default)
+                => Task.FromResult(true);
+
             public Task ReplaceBouquetsAsync(
                 Guid subscriptionId,
                 IReadOnlyList<Guid> bouquetIds,

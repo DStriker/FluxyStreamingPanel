@@ -273,3 +273,16 @@ after seeding, and every other method on the collection answering `405`). Fronte
 `lint`, **253** unit tests, `build` and the three static probes are green; `dotnet build` clean
 (0 warnings), `dotnet build -c Release -warnaserror` clean, and `dotnet ef migrations
 has-pending-model-changes` reports no changes.
+
+
+## P4 portal failures
+
+The portal endpoint records best-effort rows through `IApiRequestFailureRecorder` using the
+guard-resolved client address, the route MAC (never a Bearer/token) and existing
+`ApiRequestFailureReason` members only: `auth_failed` for invalid/unknown-MAC handshake, token
+inspection/mismatch/unavailable, pending misuse and STB denials; P0 reasons
+(`subscription_expired`, `user_blocked`, `ip_restricted`, `user_agent_restricted`,
+`country_restricted`, `isp_restricted`) for authenticated policy denials; `unknown_id` for an
+unknown portal type/action on a valid token. No new reason enum member is added; handshake tokens
+and Bearer values never appear in failure rows or logs. The existing 14 reasons and wire names are
+unchanged.
