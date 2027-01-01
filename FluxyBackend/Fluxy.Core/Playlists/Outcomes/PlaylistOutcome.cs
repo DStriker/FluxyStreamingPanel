@@ -24,8 +24,17 @@ namespace Fluxy.Core.Playlists.Outcomes
         /// <summary>Catalog media type including charset when <see cref="Found"/> is true.</summary>
         public string? ContentType { get; init; }
 
-        /// <summary>Attachment filename when <see cref="Found"/> is true.</summary>
+        /// <summary>
+        /// Attachment display filename when <see cref="Found"/> is true, keeping the configured
+        /// service name (including non-ASCII names) in a filename-safe form.
+        /// </summary>
         public string? FileName { get; init; }
+
+        /// <summary>
+        /// ASCII fallback attachment filename when <see cref="Found"/> is true, safe to quote in
+        /// <c>filename="..."</c> beside the RFC 5987 <c>filename*=UTF-8''...</c> value.
+        /// </summary>
+        public string? AsciiFileName { get; init; }
 
         /// <summary>Failure reason recorded for a refused request, or null on success.</summary>
         public ApiRequestFailureReason? FailureReason { get; init; }

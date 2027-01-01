@@ -1,5 +1,6 @@
 using Fluxy.API.Controllers.Support;
 using Fluxy.API.Middleware;
+using Fluxy.Application.Playlists.Utils;
 using Fluxy.Application.PublicAccess.Utils;
 using Fluxy.Core.Playlists.Interfaces;
 using Fluxy.Core.Playlists.Models;
@@ -29,7 +30,10 @@ namespace Fluxy.API.Controllers.Playlist
     /// <para>
     /// <b>Attachment success, neutral envelope refusal.</b> A success is the rendered playlist
     /// body with the catalog media type, an attachment filename
-    /// <c>fluxy-{playlistId}-{slug}-{streamType}.{ext}</c> and <c>Cache-Control: no-store</c>.
+    /// <c>{serviceSegment}-{playlistId}-{slug}-{streamType}.{ext}</c> (the segment comes from the
+    /// configured <c>ServiceName</c>, sanitized and falling back to <c>fluxy</c>; sent as an
+    /// ASCII <c>filename="..."</c> plus an RFC 5987 <c>filename*=UTF-8''...</c> pair) and
+    /// <c>Cache-Control: no-store</c>.
     /// Endpoint-level refusals after the guard (unknown/unsupported playlist type, unknown stream
     /// type, unavailable capability or forbidden stream type) record one best-effort
     /// <c>api_request_failures</c> row through the shared recorder using the guard decision's
@@ -115,8 +119,9 @@ namespace Fluxy.API.Controllers.Playlist
             }
 
             Response.Headers.CacheControl = "no-store";
-            Response.Headers.ContentDisposition =
-                $"attachment; filename=\"{outcome.FileName}\"";
+            Response.Headers.ContentDisposition = PlaylistFileName.ContentDisposition(
+                outcome.FileName ?? string.Empty,
+                outcome.AsciiFileName ?? string.Empty);
 
             return Content(
                 outcome.Body ?? string.Empty,

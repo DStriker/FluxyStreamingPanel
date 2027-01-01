@@ -89,7 +89,7 @@ namespace Fluxy.IntegrationTests.Playlist
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal("audio/x-mpegurl; charset=utf-8", response.Content.Headers.ContentType?.ToString());
             Assert.Equal(
-                $"attachment; filename=\"fluxy-{playlistId}-m3u-ts.m3u\"",
+                DefaultDisposition(playlistId, "m3u", "ts", ".m3u"),
                 SingleHeader(response, "Content-Disposition"));
             Assert.True(response.Headers.CacheControl?.NoStore ?? false);
 
@@ -185,7 +185,7 @@ namespace Fluxy.IntegrationTests.Playlist
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
                 Assert.Equal(descriptor.MediaType, response.Content.Headers.ContentType?.ToString());
                 Assert.Equal(
-                    $"attachment; filename=\"fluxy-{planPlaylist}-{descriptor.Slug}-ts{descriptor.Extension}\"",
+                    DefaultDisposition(planPlaylist, descriptor.Slug, "ts", descriptor.Extension),
                     SingleHeader(response, "Content-Disposition"));
                 Assert.True(response.Headers.CacheControl?.NoStore ?? false);
                 Assert.NotEmpty(await response.Content.ReadAsStringAsync(ct));
@@ -199,7 +199,7 @@ namespace Fluxy.IntegrationTests.Playlist
                 Assert.Equal(HttpStatusCode.OK, upper.StatusCode);
                 Assert.Equal("audio/x-mpegurl; charset=utf-8", upper.Content.Headers.ContentType?.ToString());
                 Assert.Equal(
-                    $"attachment; filename=\"fluxy-{planPlaylist}-m3u-hls.m3u\"",
+                    DefaultDisposition(planPlaylist, "m3u", "hls", ".m3u"),
                     SingleHeader(upper, "Content-Disposition"));
                 Assert.Contains(
                     $"/live/{planPlaylist}/{videoId:D}/hls",
@@ -258,6 +258,76 @@ namespace Fluxy.IntegrationTests.Playlist
             var item = journal.GetProperty("items")[0];
             Assert.Equal("auth_failed", item.GetProperty("reason").GetString());
             Assert.Equal(m3uOnlyPlaylist, item.GetProperty("subscriptionData").GetString());
+        }
+
+        [Fact]
+        public async Task ServiceNameDrivesContentDispositionFilenameWhileBodyAndCacheStayUnchanged()
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var category = await CreateCategoryAsync(ContentType.VideoStream, "Video", 1);
+            var bouquet = await CreateBouquetAsync("Filename bouquet");
+            var videoId = await CreateVideoAsync(category, "Channel One");
+            await SetBouquetContentAsync(bouquet, ContentType.VideoStream, videoId);
+            var playlistId = NewPlaylistId();
+            await SeedPlaylistSubscriptionAsync(
+                playlistId,
+                [bouquet],
+                outputFormats: SubscriptionOutputFormat.MpegTs,
+                enigma2Mac: "00:11:22:33:44:55");
+
+            string defaultBody;
+            using (var first = await SendPlaylistAsync(
+                       $"/playlist/{playlistId}",
+                       "198.51.100.35",
+                       host: "media.example:8443",
+                       scheme: "https",
+                       cancellationToken: ct))
+            {
+                Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+                Assert.Equal(
+                    DefaultDisposition(playlistId, "m3u", "ts", ".m3u"),
+                    SingleHeader(first, "Content-Disposition"));
+                defaultBody = await first.Content.ReadAsStringAsync(ct);
+                Assert.Single(await PlaylistCacheKeysAsync());
+            }
+
+            await CreateAdminAndSignInAsync();
+            await PatchServiceNameAsync("Мой Сервис", createAdmin: false);
+
+            using (var cyrillic = await SendPlaylistAsync(
+                       $"/playlist/{playlistId}",
+                       "198.51.100.35",
+                       host: "media.example:8443",
+                       scheme: "https",
+                       cancellationToken: ct))
+            {
+                Assert.Equal(HttpStatusCode.OK, cyrillic.StatusCode);
+                Assert.Equal(
+                    "attachment; filename=\"fluxy-" + playlistId + "-m3u-ts.m3u\"; " +
+                    "filename*=UTF-8''%D0%9C%D0%BE%D0%B9-%D0%A1%D0%B5%D1%80%D0%B2%D0%B8%D1%81-" +
+                    playlistId + "-m3u-ts.m3u",
+                    SingleHeader(cyrillic, "Content-Disposition"));
+                Assert.Equal(defaultBody, await cyrillic.Content.ReadAsStringAsync(ct));
+                Assert.Single(await PlaylistCacheKeysAsync());
+            }
+
+            await PatchServiceNameAsync("Custom \"Panel\"/evil\r\nX: y", createAdmin: false);
+
+            using (var unsafeName = await SendPlaylistAsync(
+                       $"/playlist/{playlistId}",
+                       "198.51.100.35",
+                       host: "media.example:8443",
+                       scheme: "https",
+                       cancellationToken: ct))
+            {
+                Assert.Equal(HttpStatusCode.OK, unsafeName.StatusCode);
+                var name = $"Custom-Panel-evil-X-y-{playlistId}-m3u-ts.m3u";
+                Assert.Equal(
+                    $"attachment; filename=\"{name}\"; filename*=UTF-8''{name}",
+                    SingleHeader(unsafeName, "Content-Disposition"));
+                Assert.Equal(defaultBody, await unsafeName.Content.ReadAsStringAsync(ct));
+                Assert.Single(await PlaylistCacheKeysAsync());
+            }
         }
 
         [Fact]
@@ -691,6 +761,18 @@ namespace Fluxy.IntegrationTests.Playlist
                 .Where(line => line.StartsWith("#EXTINF:", StringComparison.Ordinal))
                 .Select(line => line[(line.IndexOf(',', StringComparison.Ordinal) + 1)..])
                 .ToArray();
+
+        private static string DefaultDisposition(
+            string playlistId,
+            string slug,
+            string streamType,
+            string extension,
+            string serviceSegment = "Fluxy-Streaming-panel")
+        {
+            var name = $"{serviceSegment}-{playlistId}-{slug}-{streamType}{extension}";
+
+            return $"attachment; filename=\"{name}\"; filename*=UTF-8''{name}";
+        }
 
         private static XDocument LoadGuide(string raw)
         {

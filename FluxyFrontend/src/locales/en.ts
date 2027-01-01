@@ -57,6 +57,7 @@ const en = {
     fields: { status: 'Status' },
     columns: {
       plan: 'Subscription',
+      playlist: 'Playlist',
       expiry: 'Expires',
       activeConnections: 'Active connections',
       connections: 'Max connections',
@@ -2908,6 +2909,7 @@ const en = {
     filterAnyCreator: 'Any issuer',
     columns: {
       name: 'Subscription',
+      playlist: 'Playlist',
       expiry: 'Expires',
       // The count of connections running *right now*, read off `connection_logs` where the end
       // time is null. It sits before `connections` because the two are read together: "3 of 5
@@ -3077,10 +3079,11 @@ const en = {
       blockOwnerBody: 'Each account is blocked and its sessions ended. Your own is refused.',
       partialTitle: 'Changed {{done}} of {{total}}. Some rows were refused:',
     },
-    // The «Download playlist» row action and its dialog: the action label, the two disabled
-    // hints, the modal controls, the two stream types and the fourteen catalog format labels
-    // (the catalog display names, including the merged StarLive v3 / Ariva and Fortec999 /
-    // Starport / Sunplus entries).
+    // The «Download playlist» button in the dedicated Playlist column of the subscription lists
+    // and its dialog: the button label, the disabled hints (no playlist id, no capability), the
+    // modal controls, the two stream types and the fourteen catalog format labels (the catalog
+    // display names, including the merged StarLive v3 / Ariva and Fortec999 / Starport / Sunplus
+    // entries). The button is never a row action and never appears on forms/details.
     playlistDownload: {
       title: 'Download playlist',
       action: 'Download playlist',
@@ -3701,6 +3704,7 @@ const en = {
     resetWidths: 'Reset widths',
     columns: {
       name: 'Subscription',
+      playlist: 'Playlist',
       expiry: 'Expires',
       activeConnections: 'Active connections',
       connections: 'Max connections',

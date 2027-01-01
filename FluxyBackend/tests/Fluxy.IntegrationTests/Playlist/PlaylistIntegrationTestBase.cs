@@ -210,12 +210,29 @@ namespace Fluxy.IntegrationTests.Playlist
         }
 
         protected async Task PatchEnigma2BouquetNameAsync(string enigma2BouquetName)
+            => await PatchPlaylistSettingsAsync(
+                ApplicationSettingsDefaults.ServiceName,
+                enigma2BouquetName);
+
+        protected async Task PatchServiceNameAsync(string serviceName, bool createAdmin = true)
+            => await PatchPlaylistSettingsAsync(
+                serviceName,
+                ApplicationSettingsDefaults.Enigma2BouquetName,
+                createAdmin);
+
+        protected async Task PatchPlaylistSettingsAsync(
+            string serviceName,
+            string enigma2BouquetName,
+            bool createAdmin = true)
         {
-            await CreateAdminAndSignInAsync();
+            if (createAdmin)
+            {
+                await CreateAdminAndSignInAsync();
+            }
 
             var body = new Dictionary<string, object?>(StringComparer.Ordinal)
             {
-                ["serviceName"] = ApplicationSettingsDefaults.ServiceName,
+                ["serviceName"] = serviceName,
                 ["defaultTimeZone"] = ApplicationSettingsDefaults.DefaultTimeZone,
                 ["enigma2BouquetName"] = enigma2BouquetName,
                 ["recaptchaSiteKey"] = string.Empty,

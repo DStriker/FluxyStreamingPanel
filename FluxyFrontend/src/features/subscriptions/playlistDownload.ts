@@ -4,20 +4,25 @@ import { playlistTypesForFamilies } from './playlistTypes'
 import type { PlaylistTypeDescriptor, PlaylistTypeFamily, PlaylistTypeSlug } from './playlistTypes'
 
 /**
- * Pure availability, default and URL logic for the «Скачать плейлист» action and modal.
+ * Pure availability, default and URL logic for the «Скачать плейлист» button and modal.
+ *
+ * The button lives in the dedicated «Плейлист» column of the admin, reseller and client
+ * subscription list tables, next to the playlist id - never in the row actions or on the
+ * edit form/details. The download target is built from the list row's effective capability
+ * fields (and client rows already carry the same fields directly).
  *
  * The rules mirror the backend playlist endpoint exactly:
  *
- * - a plan-attached row uses the plan's effective `supportsPlaylist`/`supportsEnigma2` and
- *   effective `outputFormats`;
- * - a plan-less row offers the M3U family whenever it carries a playlist id and the Enigma2
- *   family only when it also carries an `enigma2Mac`; its stream types come from the stored
- *   effective `outputFormats`;
+ * - a plan-attached subscription uses the plan's effective `supportsPlaylist`/`supportsEnigma2`
+ *   and effective `outputFormats`;
+ * - a plan-less subscription offers the M3U family whenever it carries a playlist id and the
+ *   Enigma2 family only when it also carries an `enigma2Mac`; its stream types come from the
+ *   stored effective `outputFormats`;
  * - `supportsMag` alone enables neither family;
  * - stream types are ordered `ts` then `hls` and only the effective formats are offered.
  *
- * The modal offers only what this function says is available, and the action is disabled with
- * the matching hint when nothing can be downloaded. The row never causes a request that would
+ * The modal offers only what this function says is available, and the button is disabled with
+ * the matching hint when nothing can be downloaded. The target never causes a request that would
  * end in the server's neutral `404 playlist_not_found`.
  */
 
@@ -102,6 +107,42 @@ export const playlistDownloadAvailability = (
     disabledHintKey,
   }
 }
+
+/** The list-row facts the download target reads for an admin/reseller subscription row. */
+export interface PlaylistDownloadRowFacts {
+  /** The playlist service's identifier, or null. */
+  playlistId: string | null
+  /** The Enigma2 device's MAC, or null. */
+  enigma2Mac: string | null
+  /** The attached tariff plan identifier, or null. */
+  tariffPlanId: string | null
+  /** Effective playlist support. */
+  supportsPlaylist: boolean
+  /** Effective Enigma2 support. */
+  supportsEnigma2: boolean
+  /** Effective MAG support (never enables a family by itself). */
+  supportsMag: boolean
+  /** Effective output formats. */
+  outputFormats: readonly SubscriptionOutputFormat[]
+}
+
+/**
+ * Builds the download target from one admin/reseller subscription list row.
+ *
+ * The row's effective capability flags are already projected by the list endpoint; plan
+ * presence decides the plan-attached path and comes from the row's plan identifier.
+ */
+export const playlistDownloadTargetFromRow = (
+  row: PlaylistDownloadRowFacts,
+): PlaylistDownloadTarget => ({
+  playlistId: row.playlistId,
+  enigma2Mac: row.enigma2Mac,
+  hasPlan: row.tariffPlanId !== null,
+  supportsPlaylist: row.supportsPlaylist,
+  supportsEnigma2: row.supportsEnigma2,
+  supportsMag: row.supportsMag,
+  outputFormats: row.outputFormats,
+})
 
 /** Builds the public playlist download URL through `apiUrl`, encoding the playlist id. */
 export const playlistDownloadUrl = (

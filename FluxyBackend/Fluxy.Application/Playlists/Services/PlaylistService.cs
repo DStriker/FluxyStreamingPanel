@@ -48,7 +48,7 @@ namespace Fluxy.Application.Playlists.Services
         /// <param name="subscriptions">Subscription repository for access facts and effective bouquets.</param>
         /// <param name="playlist">Content repository the document rows are read from.</param>
         /// <param name="cache">Fail-open Redis cache the rendered body is kept in.</param>
-        /// <param name="settings">Settings snapshot for the Enigma2 bouquet name.</param>
+        /// <param name="settings">Settings snapshot for the service name and Enigma2 bouquet name.</param>
         /// <param name="channelIds">Shared cached XMLTV channel-id resolver.</param>
         public PlaylistService(
             ISubscriptionRepository subscriptions,
@@ -157,13 +157,20 @@ namespace Fluxy.Application.Playlists.Services
                 cancellationToken);
 
             var streamName = PlaylistStreamTypes.WireName(requestedStreamType);
+            var (fileName, asciiFileName) = PlaylistFileName.Build(
+                _settings.ApplicationSnapshot.ServiceName,
+                document.PlaylistId,
+                format.Slug,
+                streamName,
+                format.Extension);
 
             return new PlaylistOutcome
             {
                 Found = true,
                 Body = body,
                 ContentType = format.MediaType,
-                FileName = $"fluxy-{document.PlaylistId}-{format.Slug}-{streamName}{format.Extension}"
+                FileName = fileName,
+                AsciiFileName = asciiFileName
             };
         }
 

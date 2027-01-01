@@ -4,15 +4,14 @@ import { App, Card, Select, Space, Tag, Tooltip, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { useTranslation } from 'react-i18next'
 import {
-  DownloadOutlined,
   HistoryOutlined,
   SettingOutlined,
   StopOutlined,
 } from '@ant-design/icons'
 import { SUBSCRIPTIONS_PAGE_SIZE } from '../../features/subscriptions/api'
 import ClientServiceStrips from '../../features/subscriptions/components/ClientServiceStrips'
+import PlaylistDownloadCell from '../../features/subscriptions/components/PlaylistDownloadCell'
 import PlaylistDownloadModal from '../../features/subscriptions/components/PlaylistDownloadModal'
-import { playlistDownloadAvailability } from '../../features/subscriptions/playlistDownload'
 import { useClientSubscriptions } from '../../features/subscriptions/hooks/queries'
 import { useResetClientSubscriptionConnections } from '../../features/subscriptions/hooks/mutations'
 import { SUBSCRIPTION_STATUSES } from '../../features/subscriptions/subscriptionOptions'
@@ -38,6 +37,7 @@ import { messageForError } from '../../utils/http'
 
 type ClientSubscriptionColumnKey =
   | 'plan'
+  | 'playlist'
   | 'expiry'
   | 'activeConnections'
   | 'connections'
@@ -45,18 +45,21 @@ type ClientSubscriptionColumnKey =
 
 const COLUMN_KEYS: readonly ClientSubscriptionColumnKey[] = [
   'plan',
+  'playlist',
   'expiry',
   'activeConnections',
   'connections',
   'actions',
 ]
 
-const CONNECTIONS_WIDTH = 150
-const EXPIRY_WIDTH = 180
-const ACTIONS_WIDTH = actionsColumnWidth(4)
+const CONNECTIONS_WIDTH = 115
+const EXPIRY_WIDTH = 150
+const PLAYLIST_WIDTH = 270
+const ACTIONS_WIDTH = actionsColumnWidth(3)
 const TABLE_WIDTH = 1190
 
 const FIXED_COLUMN_WIDTHS = {
+  playlist: PLAYLIST_WIDTH,
   expiry: EXPIRY_WIDTH,
   activeConnections: CONNECTIONS_WIDTH,
   connections: CONNECTIONS_WIDTH,
@@ -71,7 +74,7 @@ const DEFAULT_COLUMN_WIDTHS: Record<ClientSubscriptionColumnKey, number> = {
   actions: ACTIONS_WIDTH,
 }
 
-const COLUMN_WIDTHS_KEY = 'fluxy.client.subscriptions.columnWidths'
+const COLUMN_WIDTHS_KEY = 'fluxy.client.subscriptions.columnWidths.v2'
 
 /**
  * The client's own subscriptions: read-only, no owner or issuer column, no selection, no bulk,
@@ -83,7 +86,9 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
   const navigate = useNavigate()
   const session = useSession()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [playlistDownloadTarget, setPlaylistDownloadTarget] = useState<ClientSubscription | null>(null)
+  const [playlistDownloadTarget, setPlaylistDownloadTarget] = useState<ClientSubscription | null>(
+    null,
+  )
   const resetConnections = useResetClientSubscriptionConnections()
 
   const table = useServerTable<ClientSubscription, 'expireAt'>({
@@ -169,6 +174,21 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
       ),
     },
     {
+      // The row's only download affordance: the playlist id and compact download button in one
+      // cell, outside the actions menu; the row's own capability fields gate it with its hint.
+      title: t('clientSubscriptions.columns.playlist'),
+      dataIndex: 'playlistId',
+      key: 'playlist',
+      width: widths.playlist,
+      onHeaderCell: () => resizer('playlist'),
+      render: (_, subscription) => (
+        <PlaylistDownloadCell
+          target={subscription}
+          onDownload={() => setPlaylistDownloadTarget(subscription)}
+        />
+      ),
+    },
+    {
       title: t('clientSubscriptions.columns.expiry'),
       dataIndex: 'expireAt',
       key: 'expireAt',
@@ -227,13 +247,8 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
       width: widths.actions,
       onHeaderCell: () => resizer('actions'),
       render: (_, subscription) => {
-        const downloadAvailability = playlistDownloadAvailability(subscription)
-        const downloadLabel = downloadAvailability.canDownload
-          ? t('subscriptions.playlistDownload.action')
-          : downloadAvailability.disabledHintKey === 'noPlaylist'
-            ? t('subscriptions.playlistDownload.noPlaylist')
-            : t('subscriptions.playlistDownload.noCapability')
-
+        // Settings, logs and reset active connections. The playlist download button lives in the
+        // dedicated Playlist column, next to the playlist id.
         const actions: RowAction[] = [
           {
             key: 'settings',
@@ -246,18 +261,6 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
             label: t('clientSubscriptions.actions.logs'),
             icon: <HistoryOutlined />,
             onClick: () => navigate(clientConnectionLogsPath(area, subscription.id)),
-          },
-          // Downloading is a public read of the playlist; rows are already the caller's own. The
-          // row's effective capability is the only gate and the matching hint explains a
-          // disabled button instead of opening one the server would refuse.
-          {
-            key: 'download-playlist',
-            label: downloadLabel,
-            icon: <DownloadOutlined />,
-            disabled: !downloadAvailability.canDownload,
-            onClick: () => {
-              if (downloadAvailability.canDownload) setPlaylistDownloadTarget(subscription)
-            },
           },
           {
             key: 'reset-connections',
@@ -344,7 +347,8 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
         expandable={expandable}
       />
 
-      {/* The shared playlist download dialog: one instance per page, about the row clicked. */}
+      {/* The shared playlist download dialog: one instance per page, about the Playlist cell
+          button's row. */}
       <PlaylistDownloadModal
         open={playlistDownloadTarget !== null}
         target={playlistDownloadTarget}

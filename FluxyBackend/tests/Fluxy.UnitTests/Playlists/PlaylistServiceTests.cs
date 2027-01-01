@@ -42,7 +42,8 @@ namespace Fluxy.UnitTests.Playlists
             Assert.True(outcome.Found);
             Assert.Null(outcome.FailureReason);
             Assert.Equal("audio/x-mpegurl; charset=utf-8", outcome.ContentType);
-            Assert.Equal($"fluxy-{PlaylistId}-m3u-ts.m3u", outcome.FileName);
+            Assert.Equal($"Fluxy-Streaming-panel-{PlaylistId}-m3u-ts.m3u", outcome.FileName);
+            Assert.Equal(outcome.FileName, outcome.AsciiFileName);
             Assert.Equal(
                 "#EXTM3U\r\n" +
                 "#EXTINF:-1 tvg-id=\"\" tvg-name=\"Channel One\" tvg-logo=\"\" group-title=\"Video\"," +
@@ -69,7 +70,7 @@ namespace Fluxy.UnitTests.Playlists
                 TestContext.Current.CancellationToken);
 
             Assert.True(outcome.Found);
-            Assert.Equal($"fluxy-{PlaylistId}-m3u-hls.m3u", outcome.FileName);
+            Assert.Equal($"Fluxy-Streaming-panel-{PlaylistId}-m3u-hls.m3u", outcome.FileName);
             Assert.Contains($"/live/{PlaylistId}/{VideoId:D}/hls", outcome.Body, StringComparison.Ordinal);
         }
 
@@ -165,6 +166,42 @@ namespace Fluxy.UnitTests.Playlists
             Assert.Contains("Renamed", third.Body, StringComparison.Ordinal);
             Assert.NotEqual(cache.Requests[0].Key, cache.Requests[2].Key);
             Assert.Equal(2, cache.Builds);
+        }
+
+        [Fact]
+        public async Task ServiceNameDrivesTheFilenameWithoutChangingBodyCacheKeyOrFingerprint()
+        {
+            var detail = Planless(SubscriptionOutputFormat.MpegTs, [BouquetId]);
+            var subscriptions = new FakeSubscriptionRepository { Row = AccessRow(), Detail = detail };
+            var playlist = new FakePlaylistRepository();
+            var cache = new FakePlaylistCache();
+            var settings = new FakeSettingsSnapshotProvider();
+            playlist.Videos = [VideoRow(BouquetId, VideoId, "Channel One")];
+            var service = new PlaylistService(
+                subscriptions,
+                playlist,
+                cache,
+                settings,
+                new FakeEpgChannelIdResolver());
+
+            var baseline = await service.GetPlaylistAsync(Request(), TestContext.Current.CancellationToken);
+            settings.ApplicationSnapshot = settings.ApplicationSnapshot with
+            {
+                ServiceName = "Custom \"Panel\" / unsafe"
+            };
+            var renamed = await service.GetPlaylistAsync(Request(), TestContext.Current.CancellationToken);
+            settings.ApplicationSnapshot = settings.ApplicationSnapshot with { ServiceName = "Мой Сервис" };
+            var cyrillic = await service.GetPlaylistAsync(Request(), TestContext.Current.CancellationToken);
+
+            Assert.Equal($"Fluxy-Streaming-panel-{PlaylistId}-m3u-ts.m3u", baseline.FileName);
+            Assert.Equal($"Custom-Panel-unsafe-{PlaylistId}-m3u-ts.m3u", renamed.FileName);
+            Assert.Equal(renamed.FileName, renamed.AsciiFileName);
+            Assert.Equal($"Мой-Сервис-{PlaylistId}-m3u-ts.m3u", cyrillic.FileName);
+            Assert.Equal($"fluxy-{PlaylistId}-m3u-ts.m3u", cyrillic.AsciiFileName);
+            Assert.Equal(baseline.Body, renamed.Body);
+            Assert.Equal(baseline.Body, cyrillic.Body);
+            Assert.Equal(1, cache.Builds);
+            Assert.All(cache.Requests, cached => Assert.Equal(cache.Requests[0].Key, cached.Key));
         }
 
         [Fact]

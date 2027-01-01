@@ -55,7 +55,7 @@ So a CORS error that appears *together with a redirect* means **the request reac
 
 ### The fix is a forwarded-proto header, not "use the other profile"
 
-The chain above is now handled rather than merely documented around. The Vite dev proxy sets **`X-Forwarded-Proto: http`**, and `Program.cs` wraps `UseHttpsRedirection` in a `UseWhen` branch that skips it when that header is present **in Development only**:
+The chain above is now handled rather than merely documented around. The Vite dev/preview proxy sets **`X-Forwarded-Proto`** on proxied requests (the backend target scheme on public prefixes and the browser-facing `https` marker on `/auth`, `/admin`, `/reseller`, `/client` — see below), and `Program.cs` wraps `UseHttpsRedirection` in a `UseWhen` branch that skips it when that header is present **in Development only**:
 
 ```csharp
 app.UseWhen(
@@ -85,10 +85,19 @@ the route `access` segment is either a 32-hex playlist id or a MAG MAC requiring
 `Cache-Control: no-store`. Existing `PlaylistId`/`Mac`/`PlayToken` resolution is unchanged. The
 frontend dev and preview proxies forward those four prefixes, `/timeshift` (P3c) and `/playlist`
 as plain pass-throughs (no `Accept: text/html` SPA split), matching the production rule; the
-public-prefix allowlist already lists them. See [stream-relay.md](stream-relay.md) and
-[stream-archive-timeshift.md](stream-archive-timeshift.md).
+public-prefix allowlist already lists them. Every public prefix (`PUBLIC_PREFIX_ALLOWLIST` plus
+the `/c` static-frontend entry) also uses backend-authority proxy settings: `changeOrigin: true`
+makes the backend see its own target Host, and `X-Forwarded-Proto` carries the proxy target's
+scheme (`http` for the default `http://localhost:5159`, never the browser-facing `https`), so
+`PublicApiRequestAuthority` builds generated playlist and portal `create_link` URLs against the
+backend authority instead of the Vite origin — even if loopback is configured as a trusted proxy.
+`/auth`, `/admin`, `/reseller` and `/client` deliberately keep the frontend Host and the
+`X-Forwarded-Proto: https` browser-scheme marker for cookies/CSRF/same-origin. See
+[playlist-generation.md](playlist-generation.md) and
+[`../../FluxyFrontend/docs/api-same-origin.md`](../../FluxyFrontend/docs/api-same-origin.md). See
+[stream-relay.md](stream-relay.md) and [stream-archive-timeshift.md](stream-archive-timeshift.md).
 
-**Trusted forwarded addresses are configured, not blanket.** The guard reads `HttpContext.Connection.RemoteIpAddress` and trusts `X-Forwarded-For` only when the immediate peer is in `PublicApi:TrustedProxies` (IP or CIDR list). It then walks the forwarded chain right to left, skipping entries that are themselves trusted proxies, and takes the first untrusted valid IP literal (falling back to the immediate peer when every entry is trusted or invalid). Walking from the right stops a client from spoofing the left-most value through a proxy that appends the real peer. `X-Forwarded-Proto` is untouched and still only the Development TLS marker described above.
+**Trusted forwarded addresses are configured, not blanket.** The guard reads `HttpContext.Connection.RemoteIpAddress` and trusts `X-Forwarded-For` only when the immediate peer is in `PublicApi:TrustedProxies` (IP or CIDR list). It then walks the forwarded chain right to left, skipping entries that are themselves trusted proxies, and takes the first untrusted valid IP literal (falling back to the immediate peer when every entry is trusted or invalid). Walking from the right stops a client from spoofing the left-most value through a proxy that appends the real peer. `X-Forwarded-Proto` is not touched by the address walk: the `/auth`, `/admin`, `/reseller` and `/client` proxy entries still forward the browser-facing `https` Development TLS marker for cookies/CSRF/same-origin, while the public-prefix entries (`PUBLIC_PREFIX_ALLOWLIST` plus the dedicated `/c` entry) forward the backend target scheme (`http` by default) so `PublicApiRequestAuthority` builds playlist links and portal `create_link` URLs against the backend authority (see above, [playlist-generation.md](playlist-generation.md) and [stalker-portal.md](stalker-portal.md)).
 
 **Accepted P0 Redis-outage interpretation.** A redis window-store outage is fail-closed only for a request that would open a suspicious window (invalid/incomplete access or missing required user agent): it answers the neutral `404` and records `rate_limited`. A request with `openWindow=false` (valid, or a valid-identity flag denial) performs no throttle write; when redis is unreachable the throttle degrades fail-open for that request with a metric/log, which preserves the existing redisless `/epg` valid-guide behavior. This asymmetry is deliberate P0 behavior, not an accident.
 
@@ -119,7 +128,7 @@ The dev configuration in `FluxyFrontend/vite.config.js` builds its `/admin`, `/r
 
 **`/player_api` is a fifth pass-through prefix.** `GET /player_api/{playlist-id}/...` serves plain JSON to external players with no SPA area under `/player_api`; a production proxy forwards it to this API as a plain pass-through too, and the Vite dev proxy adds `'/player_api'` to `backendPaths` (owner-approved `PUBLIC_PREFIX_ALLOWLIST` covers it in `probe:paths`). See [player-api.md](player-api.md).
 
-**`/playlist` is a sixth pass-through prefix.** `GET /playlist/{playlist-id}/{playlist-type?}/{stream-type?}` serves playlist downloads to external players with no SPA area under `/playlist`; a production proxy forwards it to this API as a plain pass-through too, and the Vite dev proxy adds `'/playlist'` to `backendPaths` (the `PUBLIC_PREFIX_ALLOWLIST` already covers it in `probe:paths`). The P0 guard answers refusals with the neutral `playlist_not_found` code and the endpoint uses `PublicApiRequestAuthority` to build links from the request Host/scheme, trusting forwarded host/proto only from `PublicApi:TrustedProxies`. See [playlist-generation.md](playlist-generation.md).
+**`/playlist` is a sixth pass-through prefix.** `GET /playlist/{playlist-id}/{playlist-type?}/{stream-type?}` serves playlist downloads to external players with no SPA area under `/playlist`; a production proxy forwards it to this API as a plain pass-through too, and the Vite dev proxy adds `'/playlist'` to `backendPaths` (the `PUBLIC_PREFIX_ALLOWLIST` already covers it in `probe:paths`). The P0 guard answers refusals with the neutral `playlist_not_found` code and the endpoint uses `PublicApiRequestAuthority` to build links from the request Host/scheme, trusting forwarded host/proto only from `PublicApi:TrustedProxies` (the Vite public-prefix proxy presents the backend target as Host and forwards the target scheme so dev/preview links point at `http://localhost:5159`). See [playlist-generation.md](playlist-generation.md).
 
 ### The custom `InvalidModelStateResponseFactory`
 
@@ -190,4 +199,6 @@ Production reverse proxy: route `/portal` (plain pass-through, no `Accept` split
 directly to the API; `/c/` must never fall through the SPA fallback. Dev/preview Vite proxies
 `/portal` via `backendPaths` + `PLAIN_PASS_THROUGH_PATHS` and `/c` through a dedicated proxy
 entry outside `backendPaths` with no Accept bypass; `/c` is not in `backendPaths` or
-`PUBLIC_PREFIX_ALLOWLIST`.
+`PUBLIC_PREFIX_ALLOWLIST`. Both `/portal` and `/c` use the backend-authority proxy settings
+(`changeOrigin: true` + target scheme in `X-Forwarded-Proto`) so portal `create_link` URLs point
+at the backend target. See [stalker-portal.md](stalker-portal.md).

@@ -3,6 +3,7 @@ import logicSource from '../../../src/features/subscriptions/playlistDownload.ts
 import modalSource from '../../../src/features/subscriptions/components/PlaylistDownloadModal.tsx?raw'
 import {
   playlistDownloadAvailability,
+  playlistDownloadTargetFromRow,
   playlistDownloadUrl,
 } from '../../../src/features/subscriptions/playlistDownload'
 import type {
@@ -241,6 +242,63 @@ describe('playlist download availability', () => {
 
     expect(availability.streamTypes).toEqual<PlaylistStreamType[]>(['ts', 'hls'])
     expect(availability.defaultStreamType).toBe('ts')
+  })
+})
+
+describe('playlist download target from a subscription list row', () => {
+  it('maps an admin/reseller row with an attached plan to hasPlan true and keeps row capability fields', () => {
+    const mapped = playlistDownloadTargetFromRow({
+      playlistId,
+      enigma2Mac: null,
+      tariffPlanId: 'plan-1',
+      supportsPlaylist: false,
+      supportsEnigma2: true,
+      supportsMag: false,
+      outputFormats: ['mpegTs'],
+    })
+
+    expect(mapped).toEqual({
+      playlistId,
+      enigma2Mac: null,
+      hasPlan: true,
+      supportsPlaylist: false,
+      supportsEnigma2: true,
+      supportsMag: false,
+      outputFormats: ['mpegTs'],
+    })
+    expect(playlistDownloadAvailability(mapped).types.map((d) => d.slug)).toEqual(
+      enigma2FamilySlugs,
+    )
+  })
+
+  it('maps a plan-less row to hasPlan false and applies the server plan-less rules', () => {
+    const mapped = playlistDownloadTargetFromRow({
+      playlistId,
+      enigma2Mac: 'AA:BB:CC:DD:EE:FF',
+      tariffPlanId: null,
+      supportsPlaylist: true,
+      supportsEnigma2: true,
+      supportsMag: true,
+      outputFormats: ['mpegTs', 'hls'],
+    })
+
+    expect(mapped.hasPlan).toBe(false)
+    expect(playlistDownloadAvailability(mapped).types).toHaveLength(14)
+    expect(playlistDownloadAvailability(mapped).streamTypes).toEqual(['ts', 'hls'])
+  })
+
+  it('keeps a missing playlist id on the row target so the cell disables with noPlaylist', () => {
+    const mapped = playlistDownloadTargetFromRow({
+      playlistId: null,
+      enigma2Mac: 'AA:BB:CC:DD:EE:FF',
+      tariffPlanId: null,
+      supportsPlaylist: true,
+      supportsEnigma2: true,
+      supportsMag: true,
+      outputFormats: ['mpegTs'],
+    })
+
+    expect(playlistDownloadAvailability(mapped).disabledHintKey).toBe('noPlaylist')
   })
 })
 

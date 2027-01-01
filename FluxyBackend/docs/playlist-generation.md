@@ -173,11 +173,27 @@ format - never emit it.
   `MainServer.FallbackIp:MainServer.FallbackPort`. Forwarded host values must look like a host
   with an optional port (letters, digits, dots, dashes, brackets, colons), so a header cannot
   inject a path, whitespace or CR/LF into a link. This helper builds playlist links only and
-  does not change the pipeline's TLS/redirect behaviour.
+  does not change the pipeline's TLS/redirect behaviour. In dev/preview the Vite proxy presents
+  the backend target as the authority for public prefixes (`changeOrigin: true`) and forwards
+  the target's scheme in `X-Forwarded-Proto`, so links point at `http://localhost:5159` (the
+  backend) rather than the Vite origin; `/auth`, `/admin`, `/reseller` and `/client` keep the
+  frontend Host and `X-Forwarded-Proto: https` so cookies/CSRF/same-origin behaviour is unchanged.
+  Production keeps the plain request Host or trusted `X-Forwarded-Host`/`X-Forwarded-Proto`
+  recipe behind its reverse proxy.
 - **Success response**: HTTP `200`, the catalog media type with `charset=utf-8`,
-  `Content-Disposition: attachment; filename="fluxy-{playlistId}-{canonicalSlug}-{streamType}.{ext}"`
-  (canonical lower-case slug/stream type and catalog extension even when the request matched
-  case-insensitively), and `Cache-Control: no-store`.
+  `Content-Disposition: attachment; filename="{asciiName}"; filename*=UTF-8''{encodedDisplayName}`
+  and `Cache-Control: no-store`. The filename pattern is
+  `{serviceSegment}-{playlistId}-{canonicalSlug}-{streamType}{ext}` (canonical lower-case slug and
+  stream type and catalog extension even when the request matched case-insensitively). The
+  service segment comes from `ApplicationSettingsSnapshot.ServiceName` normalized by
+  `PlaylistFileName`: Unicode letters/digits (combining marks preserved) are kept, every other
+  character run collapses to one hyphen, the segment is trimmed and capped at 60 scalars / 120
+  UTF-8 bytes, and a blank/punctuation-only/unrepresentable name falls back to `fluxy`. The
+  quoted `filename` is the ASCII fallback (ASCII letters/digits in the service segment, `fluxy`
+  when the name has no ASCII letters/digits); `filename*` carries the display name with non-ASCII
+  text percent-encoded per RFC 5987. No quotes, backslashes, path separators, CR/LF or control
+  characters survive sanitization. The service name affects only the filename, never the body or
+  its fingerprint/cache key.
 - **Refusals**: the neutral `404` `{ code, message }` envelope with `Cache-Control: no-store`.
 
 ### Fingerprint and cache
@@ -188,7 +204,8 @@ format - never emit it.
   each ordered entry its kind, content id, name, category, logo, EPG channel id, Enigma2Sid,
   effective stream type, relative link path, season and episode. Null is distinct from empty.
   Source-only or restream changes do not alter the output and are not part of the document, so
-  they do not move the key.
+  they do not move the key. `ServiceName` is not in the fingerprint or cache key: it only drives
+  the per-request attachment filename, so renaming the service leaves the cached body/key intact.
 - Cache key: `fluxy:playlist:v1:` + lower-case SHA-256 hex over version, base URL (scheme and
   authority including port), playlist id, canonical slug, effective requested stream type and
   fingerprint. Different hosts or schemes never share an entry.
@@ -205,7 +222,9 @@ format - never emit it.
 
 - `FluxyFrontend/vite.config.js` `backendPaths` includes `'/playlist'`; the P0
   `PUBLIC_PREFIX_ALLOWLIST` in `FluxyFrontend/scripts/api-paths-audit-core.mjs` already contains
-  `/playlist`, and `npm run probe:paths` reports it proxied and allowlisted.
+  `/playlist`, and `npm run probe:paths` reports it proxied and allowlisted. `scripts/vite-proxy-core.mjs`
+  marks every public prefix (and `/c`) as backend-authority (`changeOrigin: true` + target scheme
+  in `X-Forwarded-Proto`) and leaves `/auth`, `/admin`, `/reseller`, `/client` on the frontend Host.
 - Core: `Fluxy.Core/Playlists/{Enums,Models,Outcomes,Interfaces,Repositories,Rows,Utils}` —
   catalog descriptors, document/entry/request/outcome models, the repository/cache/service
   contracts, row projections, `PlaylistFormatCatalog`, `PlaylistStreamTypes` and

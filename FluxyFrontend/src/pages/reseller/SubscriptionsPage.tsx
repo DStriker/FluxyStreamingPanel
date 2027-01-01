@@ -9,7 +9,6 @@ import {
   ClearOutlined,
   CloudServerOutlined,
   DesktopOutlined,
-  DownloadOutlined,
   EditOutlined,
   HistoryOutlined,
   MoreOutlined,
@@ -25,9 +24,9 @@ import type { ResellerBulkAction } from '../../features/subscriptions/api'
 import { isMac, replacesPlaylistId } from '../../features/subscriptions/subscriptionRules'
 import { projectedExpiry } from '../../features/subscriptions/prolongPreview'
 import SubscriptionSubrows from '../../features/subscriptions/components/SubscriptionSubrows'
+import PlaylistDownloadCell from '../../features/subscriptions/components/PlaylistDownloadCell'
 import PlaylistDownloadModal from '../../features/subscriptions/components/PlaylistDownloadModal'
-import { playlistDownloadAvailability } from '../../features/subscriptions/playlistDownload'
-import type { PlaylistDownloadTarget } from '../../features/subscriptions/playlistDownload'
+import { playlistDownloadTargetFromRow } from '../../features/subscriptions/playlistDownload'
 import type {
   SubscriptionMacKind,
   SubscriptionsListActions,
@@ -74,6 +73,7 @@ const AUTO_REFRESH_MS = 30_000
  */
 type ResellerSubscriptionColumnKey =
   | 'name'
+  | 'playlist'
   | 'expiry'
   | 'activeConnections'
   | 'connections'
@@ -81,6 +81,7 @@ type ResellerSubscriptionColumnKey =
 
 const COLUMN_KEYS: readonly ResellerSubscriptionColumnKey[] = [
   'name',
+  'playlist',
   'expiry',
   'activeConnections',
   'connections',
@@ -90,16 +91,20 @@ const COLUMN_KEYS: readonly ResellerSubscriptionColumnKey[] = [
 /**
  * The width each column starts at, summing to **1190**; the selection column takes them to the
  * same **1230** the admin tables reach. The name column takes the remainder because it is the
- * two-line cell the table is read by; the two connection columns share one width (they are read
- * as one thought, "3 of 5"); the actions column is exactly as wide as the five buttons a row
- * draws (edit, extend, show activity, download playlist, reset active connections).
+ * two-line cell the table is read by; the dedicated Playlist column follows it with the playlist
+ * id and the compact download button; the two connection columns share one width (they are read
+ * as one thought, "3 of 5"); the actions column is exactly as wide as the four buttons a row
+ * draws (edit, extend, show activity, reset active connections). The playlist download button is
+ * not a row action.
  */
-const CONNECTIONS_COLUMN_WIDTH = 134
-const ACTIONS_WIDTH = actionsColumnWidth(5)
+const CONNECTIONS_COLUMN_WIDTH = 115
+const PLAYLIST_COLUMN_WIDTH = 270
+const ACTIONS_WIDTH = actionsColumnWidth(4)
 const TABLE_WIDTH = 1190
 
 const FIXED_COLUMN_WIDTHS = {
-  expiry: 170,
+  playlist: PLAYLIST_COLUMN_WIDTH,
+  expiry: 150,
   connections: CONNECTIONS_COLUMN_WIDTH,
   activeConnections: CONNECTIONS_COLUMN_WIDTH,
 }
@@ -113,8 +118,9 @@ const DEFAULT_COLUMN_WIDTHS: Record<ResellerSubscriptionColumnKey, number> = {
   actions: ACTIONS_WIDTH,
 }
 
-/** Where this table remembers the widths the visitor gave its columns. */
-const COLUMN_WIDTHS_KEY = 'fluxy.reseller.subscriptions.columnWidths'
+/** Where this table remembers the widths the visitor gave its columns. The `.v2` suffixes the
+ * Playlist-column schema; the unsuffixed pre-Playlist key is deliberately ignored. */
+const COLUMN_WIDTHS_KEY = 'fluxy.reseller.subscriptions.columnWidths.v2'
 
 /** The status tag's colour, which describes a state rather than ranking them. */
 const STATUS_COLOR: Record<SubscriptionStatus, string> = {
@@ -132,17 +138,6 @@ interface MacDialogState {
 
 /** The bulk dialog that asks for a server. */
 type BulkDialog = 'server'
-
-/** The structural playlist download target of one reseller row (plan presence from its plan id). */
-const playlistTarget = (subscription: ResellerSubscription): PlaylistDownloadTarget => ({
-  playlistId: subscription.playlistId,
-  enigma2Mac: subscription.enigma2Mac,
-  hasPlan: subscription.tariffPlanId !== null,
-  supportsPlaylist: subscription.supportsPlaylist,
-  supportsEnigma2: subscription.supportsEnigma2,
-  supportsMag: subscription.supportsMag,
-  outputFormats: subscription.outputFormats,
-})
 
 /**
  * The reseller's own subscriptions table - the page behind `nav.items.subscriptionsManage`.
@@ -236,12 +231,14 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
   const [bulkServerId, setBulkServerId] = useState<string | null>(null)
 
   /**
-   * The shared «Download playlist» dialog and the row it is about. The target is memoized from
-   * the row so the modal's reset effect sees one stable object while the dialog stays open.
+   * The shared playlist download dialog and the row whose Playlist cell button was clicked.
+   * The target is memoized from the row so the dialog resets only for a different row.
    */
-  const [playlistDownloadTarget, setPlaylistDownloadTarget] = useState<ResellerSubscription | null>(null)
+  const [playlistDownloadTarget, setPlaylistDownloadTarget] = useState<ResellerSubscription | null>(
+    null,
+  )
   const playlistDownload = useMemo(
-    () => (playlistDownloadTarget ? playlistTarget(playlistDownloadTarget) : null),
+    () => (playlistDownloadTarget ? playlistDownloadTargetFromRow(playlistDownloadTarget) : null),
     [playlistDownloadTarget],
   )
 
@@ -607,6 +604,21 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
       render: (_, subscription) => nameCell(subscription),
     },
     {
+      // The row's only download affordance: the playlist id and compact download button in one
+      // cell, outside the actions menu; the row's effective capability gates it with its hint.
+      title: t('resellerSubscriptions.columns.playlist'),
+      dataIndex: 'playlistId',
+      key: 'playlist',
+      width: widths.playlist,
+      onHeaderCell: () => resizer('playlist'),
+      render: (_, subscription) => (
+        <PlaylistDownloadCell
+          target={playlistDownloadTargetFromRow(subscription)}
+          onDownload={() => setPlaylistDownloadTarget(subscription)}
+        />
+      ),
+    },
+    {
       title: t('resellerSubscriptions.columns.expiry'),
       dataIndex: 'expireAt',
       key: 'expireAt',
@@ -659,21 +671,15 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
         ),
     },
     {
-      // Exactly the five row actions this surface has: edit, extend, show activity, download
-      // playlist and reset active connections. No block-owner and no delete - they are absences,
-      // not disabled buttons.
+      // Exactly the four row actions this surface has: edit, extend, show activity and reset
+      // active connections. The playlist download button lives in the dedicated Playlist
+      // column. No block-owner and no delete - they are absences, not disabled buttons.
       title: t('resellerSubscriptions.columns.actions'),
       key: 'actions',
       width: widths.actions,
       onHeaderCell: () => resizer('actions'),
       render: (_, subscription) => {
         const busy = busyId === subscription.id
-        const downloadAvailability = playlistDownloadAvailability(playlistTarget(subscription))
-        const downloadLabel = downloadAvailability.canDownload
-          ? t('subscriptions.playlistDownload.action')
-          : downloadAvailability.disabledHintKey === 'noPlaylist'
-            ? t('subscriptions.playlistDownload.noPlaylist')
-            : t('subscriptions.playlistDownload.noCapability')
 
         const actions: RowAction[] = [
           {
@@ -699,18 +705,6 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
             label: t('resellerSubscriptions.actions.showActivity'),
             icon: <HistoryOutlined />,
             onClick: () => navigate(`${area}/connection-logs?subscriptionId=${subscription.id}`),
-          },
-          // Downloading is a read, so the only gate is the row's effective capability; a row
-          // without a playlist id, an available family or an allowed stream format shows the
-          // matching disabled hint instead of a live button the server would refuse.
-          {
-            key: 'download-playlist',
-            label: downloadLabel,
-            icon: <DownloadOutlined />,
-            disabled: !downloadAvailability.canDownload,
-            onClick: () => {
-              if (downloadAvailability.canDownload) setPlaylistDownloadTarget(subscription)
-            },
           },
           // Resetting ends every active connection of the caller's own row; the role gate is the
           // class policy and ownership is enforced by the server.
@@ -857,7 +851,8 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
           rowClassName={rowClassName}
         />
 
-        {/* The shared playlist download dialog: one instance per page, about the row clicked. */}
+        {/* The shared playlist download dialog: one instance per page, about the Playlist cell
+            button's row. */}
         <PlaylistDownloadModal
           open={playlistDownload !== null}
           target={playlistDownload}

@@ -10,9 +10,9 @@ import type { PlaylistTypeSlug } from '../playlistTypes'
  * stream type, then open the public `/playlist/{id}/{type}/{stream}` URL in a new tab.
  *
  * Options come only from `playlistDownloadAvailability`, so the picker offers exactly the
- * families and stream types the row's effective capability allows. The dialog defaults to
- * `m3u` and `ts` when those are available, otherwise to the first available entry, and resets
- * to those defaults every time it opens for a row.
+ * families and stream types the subscription's effective capability allows. The dialog defaults
+ * to `m3u` and `ts` when those are available, otherwise to the first available entry, and resets
+ * to those defaults every time it opens for a subscription.
  *
  * Opening the URL is a plain `window.open(..., '_blank', 'noopener,noreferrer')`: the backend
  * answers with an attachment (`Content-Disposition`), the browser handles the download, and
@@ -33,7 +33,7 @@ export default function PlaylistDownloadModal({
 }: {
   /** Whether the dialog is open; the page owns this state. */
   open: boolean
-  /** The row the dialog is about, or null while closed. */
+  /** The subscription the dialog is about, or null while closed. */
   target: PlaylistDownloadTarget | null
   /** Closes the dialog; the page owns the state behind `open`. */
   onClose: () => void
@@ -69,7 +69,7 @@ export default function PlaylistDownloadModal({
     hls: t('subscriptions.playlistDownload.streamTypes.hls'),
   }
 
-  /** Resets the two selects to the row's availability defaults whenever the dialog opens. */
+  /** Resets the two selects to the target's availability defaults whenever the dialog opens. */
   useEffect(() => {
     if (!open || !target) return
 

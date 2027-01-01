@@ -1,7 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import basicSsl from '@vitejs/plugin-basic-ssl'
-import { proxyBypass } from './scripts/vite-proxy-core.mjs'
+import { backendAuthorityHeaders, backendProxyEntry } from './scripts/vite-proxy-core.mjs'
 
 export default defineConfig(({ mode }) => {
   // Read without the VITE_ prefix restriction only for clarity: the variable is dev-only
@@ -79,16 +79,16 @@ export default defineConfig(({ mode }) => {
   // `text/html` means document" would hand HTML to the API and JSON to the router, silently
   // and in the worst possible direction. A deployment serving both from one origin has to
   // make the same split in its reverse proxy: `Accept: text/html` → the SPA, else → the app.
+  // Public download/stream/protocol prefixes additionally present the backend target as the
+  // request authority (`changeOrigin: true` + the target's scheme in `X-Forwarded-Proto`):
+  // generated playlist `/live|/audio|/vod|/series` links and portal `create_link` URLs must
+  // point at the backend (`http://localhost:5159`), not back at the Vite frontend origin.
+  // `/auth`, `/admin`, `/reseller` and `/client` deliberately keep the frontend Host and the
+  // browser-facing `https` forwarded-proto marker, because cookies/CSRF/same-origin rely on it.
+  // `/c` shares the backend-authority rule for the portal static frontend.
   const proxy = {
     ...Object.fromEntries(
-      backendPaths.map((path) => [
-        path,
-        {
-          target,
-          headers: { 'X-Forwarded-Proto': 'https' },
-          bypass: (req) => proxyBypass(path, req),
-        },
-      ]),
+      backendPaths.map((path) => [path, backendProxyEntry(path, target)]),
     ),
     // `/c` serves the copied Xtream_main portal static frontend from the API. It is deliberately
     // a dedicated entry OUTSIDE `backendPaths` and has no Accept bypass: `/c/` HTML, JS and theme
@@ -96,7 +96,8 @@ export default defineConfig(({ mode }) => {
     // the paths audit or listed in the public-prefix allowlist.
     '/c': {
       target,
-      headers: { 'X-Forwarded-Proto': 'https' },
+      changeOrigin: true,
+      headers: backendAuthorityHeaders(target),
     },
   }
 
@@ -158,9 +159,20 @@ export default defineConfig(({ mode }) => {
               return 'vendor-ui'
             }
             // React, ReactDOM, the router and the scheduler they share a release train
-            // with. After antd and not before: `react-router-dom` matches `react` as well,
-            // and the only thing that matters is that one test wins.
-            if (id.includes('react') || id.includes('scheduler')) return 'vendor-react'
+            // with, plus `use-sync-external-store` (React's external-store shim) and
+            // `@dnd-kit/*` (its drag primitives are React components/hooks), both of which
+            // import React. After antd and not before: `react-router-dom` matches `react` as
+            // well, and the only thing that matters is that one test wins. Leaving those in
+            // `vendor` recreates the cycle `vendor -> vendor-react -> vendor` and can make
+            // the production bundle initialise React before its exports exist.
+            if (
+              id.includes('react') ||
+              id.includes('scheduler') ||
+              id.includes('use-sync-external-store') ||
+              id.includes('@dnd-kit')
+            ) {
+              return 'vendor-react'
+            }
             // The pinned HLS player library is loaded only by the player's dynamic import;
             // naming its own lazy chunk keeps all of it out of the entry vendor bucket and
             // ensures it is fetched only when playback starts.

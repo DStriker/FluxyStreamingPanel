@@ -22,7 +22,6 @@ import {
   CloudServerOutlined,
   DeleteOutlined,
   DesktopOutlined,
-  DownloadOutlined,
   EditOutlined,
   HistoryOutlined,
   MoreOutlined,
@@ -40,9 +39,9 @@ import { isMac, replacesPlaylistId } from '../../features/subscriptions/subscrip
 import { projectedExpiry } from '../../features/subscriptions/prolongPreview'
 import type { BulkSubscriptionAction, SubscriptionSortField } from '../../features/subscriptions/api'
 import SubscriptionSubrows from '../../features/subscriptions/components/SubscriptionSubrows'
+import PlaylistDownloadCell from '../../features/subscriptions/components/PlaylistDownloadCell'
 import PlaylistDownloadModal from '../../features/subscriptions/components/PlaylistDownloadModal'
-import { playlistDownloadAvailability } from '../../features/subscriptions/playlistDownload'
-import type { PlaylistDownloadTarget } from '../../features/subscriptions/playlistDownload'
+import { playlistDownloadTargetFromRow } from '../../features/subscriptions/playlistDownload'
 import type {
   SubscriptionMacKind,
   SubscriptionsListActions,
@@ -90,9 +89,10 @@ const AUTO_REFRESH_MS = 30_000
  * one rule, one place to fix. The reason it cannot be antd's pair is written on the constant.
  */
 
-/** The six columns, in the order they are drawn. */
+/** The seven columns, in the order they are drawn. */
 type SubscriptionColumnKey =
   | 'name'
+  | 'playlist'
   | 'expiry'
   | 'activeConnections'
   | 'connections'
@@ -101,6 +101,7 @@ type SubscriptionColumnKey =
 
 const COLUMN_KEYS: readonly SubscriptionColumnKey[] = [
   'name',
+  'playlist',
   'expiry',
   'activeConnections',
   'connections',
@@ -114,7 +115,9 @@ const COLUMN_KEYS: readonly SubscriptionColumnKey[] = [
  *
  * The name column takes everything the others leave, because it is the two-line cell the whole
  * table is read by - owner, plan, creation date and the status tag - and it is the only one that
- * truncates no second time. The actions column is exactly as wide as the buttons a row draws
+ * truncates no second time. The dedicated Playlist column sits immediately after it, carrying the
+ * playlist id and its download button; its fixed width and the tightened expiry/connection/creator
+ * widths keep the total at 1190. The actions column is exactly as wide as the buttons a row draws
  * (`actionsColumnWidth`); see below for why its count is six.
  *
  * **`activeConnections` and `connections` are the same width**, on the owner's correction: the
@@ -125,28 +128,28 @@ const COLUMN_KEYS: readonly SubscriptionColumnKey[] = [
  * `activeConnections` was carved out of the name column rather than added beside the table: the
  * owner asked for it before the ceiling, and the total may not grow.
  */
-const CONNECTIONS_COLUMN_WIDTH = 134
+const CONNECTIONS_COLUMN_WIDTH = 115
+const PLAYLIST_COLUMN_WIDTH = 270
 
 const FIXED_COLUMN_WIDTHS = {
-  expiry: 170,
-  // Was 150 before the "Продлить" action arrived. The actions column grew by the fifth button and
-  // this column gave the room back, so the table keeps its 1190 total.
+  playlist: PLAYLIST_COLUMN_WIDTH,
+  expiry: 150,
   connections: CONNECTIONS_COLUMN_WIDTH,
   // The count beside it, at exactly the same width - see above.
   activeConnections: CONNECTIONS_COLUMN_WIDTH,
-  creator: 180,
+  creator: 140,
 }
 
 /**
  * The actions column is exactly as wide as the buttons a row draws.
  *
- * **Seven**: the button count is the formula's whole input, and the earlier six counted edit,
- * prolong, show-activity, kill, block-owner and delete; the «Download playlist» read joined
- * after show-activity. The extra button's width comes out of the name column by construction
- * (it is the table's remainder, and it is the column that truncates into a tooltip), so the
- * table keeps its 1190 total.
+ * **Six**: the button count is the formula's whole input - edit, prolong, show-activity,
+ * reset-connections, block-owner and delete. The playlist download button lives in the dedicated
+ * Playlist column, not in the row action menu. The width comes out of the name column by
+ * construction (it is the table's remainder, and it is the column that truncates into a tooltip),
+ * so the table keeps its 1190 total.
  */
-const ACTIONS_WIDTH = actionsColumnWidth(7)
+const ACTIONS_WIDTH = actionsColumnWidth(6)
 const TABLE_WIDTH = 1190
 
 const DEFAULT_COLUMN_WIDTHS: Record<SubscriptionColumnKey, number> = {
@@ -158,8 +161,9 @@ const DEFAULT_COLUMN_WIDTHS: Record<SubscriptionColumnKey, number> = {
   actions: ACTIONS_WIDTH,
 }
 
-/** Where this table remembers the widths the visitor gave its columns. */
-const COLUMN_WIDTHS_KEY = 'fluxy.subscriptions.columnWidths'
+/** Where this table remembers the widths the visitor gave its columns. The `.v2` suffixes the
+ * Playlist-column schema; the unsuffixed pre-Playlist key is deliberately ignored. */
+const COLUMN_WIDTHS_KEY = 'fluxy.subscriptions.columnWidths.v2'
 
 /** The status tag's colour, which describes a state rather than ranking them. */
 const STATUS_COLOR: Record<SubscriptionStatus, string> = {
@@ -194,17 +198,6 @@ interface SubscriptionsPageProps {
   /** The menu key this route carries, accepted and deliberately unread. */
   sectionKey: string
 }
-
-/** The structural playlist download target of one admin row (plan presence from its plan id). */
-const playlistTarget = (subscription: Subscription): PlaylistDownloadTarget => ({
-  playlistId: subscription.playlistId,
-  enigma2Mac: subscription.enigma2Mac,
-  hasPlan: subscription.tariffPlanId !== null,
-  supportsPlaylist: subscription.supportsPlaylist,
-  supportsEnigma2: subscription.supportsEnigma2,
-  supportsMag: subscription.supportsMag,
-  outputFormats: subscription.outputFormats,
-})
 
 /**
  * The admin's subscriptions table - the page behind `nav.items.subscriptionsManage`.
@@ -356,13 +349,13 @@ export default function SubscriptionsPage(_props: SubscriptionsPageProps) {
   const [sendEventTarget, setSendEventTarget] = useState<SendEventTarget | null>(null)
 
   /**
-   * The «Download playlist» dialog and the row it is about. The target is memoized from the row
-   * so the modal's reset effect sees one stable object while the dialog stays open and only
-   * re-seeds the defaults when it opens for a different row.
+   * The shared playlist download dialog and the row its Playlist column button clicked. The
+   * button lives inside the dedicated Playlist cell, never in the row actions; the target is
+   * memoized from the row so the modal resets only when it opens for a different row.
    */
   const [playlistDownloadTarget, setPlaylistDownloadTarget] = useState<Subscription | null>(null)
   const playlistDownload = useMemo(
-    () => (playlistDownloadTarget ? playlistTarget(playlistDownloadTarget) : null),
+    () => (playlistDownloadTarget ? playlistDownloadTargetFromRow(playlistDownloadTarget) : null),
     [playlistDownloadTarget],
   )
 
@@ -942,6 +935,22 @@ export default function SubscriptionsPage(_props: SubscriptionsPageProps) {
       render: (_, subscription) => nameCell(subscription),
     },
     {
+      // The row's only download affordance: the playlist id and the compact download button in
+      // one cell, outside the actions menu. It is a read, so it is not gated on
+      // `editSubscriptions`; the row's effective capability disables it with its hint instead.
+      title: t('subscriptions.columns.playlist'),
+      dataIndex: 'playlistId',
+      key: 'playlist',
+      width: widths.playlist,
+      onHeaderCell: () => resizer('playlist'),
+      render: (_, subscription) => (
+        <PlaylistDownloadCell
+          target={playlistDownloadTargetFromRow(subscription)}
+          onDownload={() => setPlaylistDownloadTarget(subscription)}
+        />
+      ),
+    },
+    {
       // The key **is** the server's sort field, exactly as the name column's `createdAt` is. antd
       // hands a sorter's `columnKey` over as `sortBy`, and `useServerTable` judges it against
       // `['createdAt', 'expireAt']` - so `key: 'expiry'` was rejected and the request silently
@@ -1023,19 +1032,15 @@ export default function SubscriptionsPage(_props: SubscriptionsPageProps) {
       render: (value: string | null) => dashedCell(value),
     },
     {
-      // Edit, prolong, show-activity, download-playlist, reset-connections, block-owner and delete.
+      // Edit, prolong, show-activity, reset-connections, block-owner and delete. The playlist
+      // download button lives only in the dedicated Playlist column of the subscription list
+      // tables, never in row actions and never on the edit form/details.
       title: t('subscriptions.columns.actions'),
       key: 'actions',
       width: widths.actions,
       onHeaderCell: () => resizer('actions'),
       render: (_, subscription) => {
         const busy = busyId === subscription.id
-        const downloadAvailability = playlistDownloadAvailability(playlistTarget(subscription))
-        const downloadLabel = downloadAvailability.canDownload
-          ? t('subscriptions.playlistDownload.action')
-          : downloadAvailability.disabledHintKey === 'noPlaylist'
-            ? t('subscriptions.playlistDownload.noPlaylist')
-            : t('subscriptions.playlistDownload.noCapability')
 
         const actions: RowAction[] = [
           {
@@ -1068,20 +1073,6 @@ export default function SubscriptionsPage(_props: SubscriptionsPageProps) {
             label: t('subscriptions.actions.showActivity'),
             icon: <HistoryOutlined />,
             onClick: () => navigate(`${area}/connection-logs?subscriptionId=${subscription.id}`),
-          },
-          // Downloading is a public read of the playlist, so it is not gated on
-          // `editSubscriptions`: an operator who may only view the list may download. The row's
-          // effective capability is the whole gate: without a playlist id, an available family or
-          // an allowed stream format the action is disabled with the matching hint instead of
-          // opening a live button that the server would refuse.
-          {
-            key: 'download-playlist',
-            label: downloadLabel,
-            icon: <DownloadOutlined />,
-            disabled: !downloadAvailability.canDownload,
-            onClick: () => {
-              if (downloadAvailability.canDownload) setPlaylistDownloadTarget(subscription)
-            },
           },
           // Resetting ends every active connection of the subscription and cancels in-flight
           // relays. It changes what the subscription surface holds, so an operator without
@@ -1348,7 +1339,8 @@ export default function SubscriptionsPage(_props: SubscriptionsPageProps) {
           </Form>
         </Modal>
 
-        {/* The shared playlist download dialog: one instance per page, about the row clicked. */}
+        {/* The shared playlist download dialog: one instance per page, about the Playlist cell
+            button's row. */}
         <PlaylistDownloadModal
           open={playlistDownload !== null}
           target={playlistDownload}

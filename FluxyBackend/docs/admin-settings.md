@@ -180,7 +180,10 @@ Errors are collected in the service keyed by the C# property name and normalised
    for both the writer and the cache fingerprint; default `Fluxy Streaming panel`, XML-invalid
    characters sanitized, null/blank/only-invalid falls back to `Fluxy`; a settings write reloads
    the snapshot immediately in-process and other processes see it within the 30-second snapshot
-   TTL).
+   TTL) and forms the sanitized service segment of playlist download attachment filenames
+   (`PlaylistFileName`, default `Fluxy-Streaming-panel-...`, blank/unsafe fallback `fluxy`,
+   non-ASCII carried in RFC 5987 `filename*` with an ASCII `filename` fallback; the playlist body
+   and cache key are unchanged).
 
 **Enforced now** (in addition to the three public-API settings below):
 
