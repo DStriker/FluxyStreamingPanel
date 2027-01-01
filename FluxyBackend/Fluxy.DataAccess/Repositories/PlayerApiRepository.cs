@@ -3,6 +3,7 @@ using Fluxy.Core.PlayerApi.Repositories;
 using Fluxy.Core.PlayerApi.Rows;
 using Fluxy.Core.Series.Enums;
 using Fluxy.Core.Streams.Enums;
+using Fluxy.Core.Subscriptions.Enums;
 using Fluxy.Core.Vod.Enums;
 using Fluxy.DataAccess.Context;
 using Fluxy.DataAccess.Entities;
@@ -67,6 +68,53 @@ namespace Fluxy.DataAccess.Repositories
         }
 
         /// <inheritdoc />
+        public async Task<SubscriptionOutputFormat> GetEffectiveOutputFormatsAsync(
+            string playlistId,
+            CancellationToken cancellationToken = default)
+        {
+            var subscription = await _context.Subscriptions
+                .AsNoTracking()
+                .Where(entry => entry.PlaylistId == playlistId)
+                .Select(entry => new { entry.Id, entry.TariffPlanId, entry.OutputFormats })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (subscription is null)
+            {
+                return SubscriptionOutputFormat.None;
+            }
+
+            if (subscription.TariffPlanId is not { } planId)
+            {
+                return subscription.OutputFormats;
+            }
+
+            var plan = await _context.TariffPlans
+                .AsNoTracking()
+                .Where(entry => entry.Id == planId)
+                .Select(entry => new { entry.OutputMpegTs, entry.OutputHls })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (plan is null)
+            {
+                return SubscriptionOutputFormat.None;
+            }
+
+            var formats = SubscriptionOutputFormat.None;
+
+            if (plan.OutputMpegTs)
+            {
+                formats |= SubscriptionOutputFormat.MpegTs;
+            }
+
+            if (plan.OutputHls)
+            {
+                formats |= SubscriptionOutputFormat.Hls;
+            }
+
+            return formats;
+        }
+
+        /// <inheritdoc />
         public async Task<PlayerApiPageRow<PlayerApiVideoStreamRow>> GetVideoStreamsAsync(
             IReadOnlyCollection<Guid> bouquetIds,
             Guid? categoryId,
@@ -109,7 +157,8 @@ namespace Fluxy.DataAccess.Repositories
                     EpgSourceId = stream.EpgSourceId,
                     EpgChannelKey = stream.EpgChannelKey,
                     ArchiveDays = stream.ArchiveDays,
-                    CreatedAt = stream.CreatedAt
+                    CreatedAt = stream.CreatedAt,
+                    Type = stream.Type
                 })
                 .ToListAsync(cancellationToken);
 

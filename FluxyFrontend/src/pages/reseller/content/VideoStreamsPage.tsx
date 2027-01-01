@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { Card, Image, Select, Space, Tag } from 'antd'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Button, Card, Image, Select, Space, Tag } from 'antd'
 import type { TableColumnsType } from 'antd'
+import { PlayCircleOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { CONTENT_TYPE_PARAMS } from '../../../features/content-categories/api'
 import { useResellerContentCategories } from '../../../features/content-categories/hooks/queries'
@@ -20,6 +21,7 @@ import { useColumnWidths, useServerTable } from '../../../hooks/table'
 import { tableResults } from '../../../utils/tableResults'
 import { idCell, textCell } from '../../../utils/tableCells'
 import { enumParam, withFilter } from '../../../utils/tableParams'
+import { menuItemPath } from '../../../utils/navigation'
 
 /** The six read-only columns, in the order they are drawn. */
 type VideoStreamsColumnKey = 'id' | 'icon' | 'name' | 'category' | 'status' | 'epg'
@@ -80,6 +82,7 @@ interface VideoStreamsPageProps {
  */
 export default function VideoStreamsPage(_props: VideoStreamsPageProps) {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const table = useServerTable<ResellerVideoStream, VideoStreamSortField>({
@@ -269,6 +272,12 @@ export default function VideoStreamsPage(_props: VideoStreamsPageProps) {
             disabled={atDefaults}
             onClick={() => reset()}
           />
+          <Button
+            icon={<PlayCircleOutlined />}
+            onClick={() => navigate(menuItemPath('Reseller', 'player') ?? '/reseller/player')}
+          >
+            {t('player.open')}
+          </Button>
         </Space>
       }
     >

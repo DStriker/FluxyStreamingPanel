@@ -102,7 +102,9 @@ namespace Fluxy.UnitTests.PlayerApi
                 CategoryId = id,
                 HasArchive = true,
                 ArchiveDays = 7,
-                CreatedAt = createdAt
+                CreatedAt = createdAt,
+                StreamType = "permanent",
+                HlsCapable = true
             };
 
             using var document = JsonDocument.Parse(PlayerApiJson.Serialize(body));
@@ -118,7 +120,9 @@ namespace Fluxy.UnitTests.PlayerApi
                     "category_id",
                     "has_archive",
                     "archive_days",
-                    "created_at"
+                    "created_at",
+                    "stream_type",
+                    "hls_capable"
                 ]);
             Assert.Equal("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", root.GetProperty("id").GetString());
             Assert.Equal(JsonValueKind.Null, root.GetProperty("logo").ValueKind);
@@ -126,6 +130,8 @@ namespace Fluxy.UnitTests.PlayerApi
             Assert.True(root.GetProperty("has_archive").GetBoolean());
             Assert.Equal(7, root.GetProperty("archive_days").GetInt32());
             Assert.Equal("2026-12-30T12:00:00+00:00", root.GetProperty("created_at").GetString());
+            Assert.Equal("permanent", root.GetProperty("stream_type").GetString());
+            Assert.True(root.GetProperty("hls_capable").GetBoolean());
         }
 
         [Fact]
@@ -459,7 +465,9 @@ namespace Fluxy.UnitTests.PlayerApi
             CategoryId = id,
             HasArchive = false,
             ArchiveDays = 0,
-            CreatedAt = now
+            CreatedAt = now,
+            StreamType = "permanent",
+            HlsCapable = false
         };
 
         private static PlayerApiProgrammeItem SampleProgramme(Guid id, DateTimeOffset now) => new()

@@ -77,7 +77,8 @@ namespace Fluxy.IntegrationTests.PlayerApi
             string? logoUrl = null,
             Guid? epgSourceId = null,
             string? epgChannelKey = null,
-            int archiveDays = 0)
+            int archiveDays = 0,
+            VideoStreamType type = VideoStreamType.Permanent)
         {
             var ct = TestContext.Current.CancellationToken;
             await using var scope = Fixture.Factory.Services.CreateAsyncScope();
@@ -88,7 +89,7 @@ namespace Fluxy.IntegrationTests.PlayerApi
                 new VideoStreamWrite
                 {
                     Name = name,
-                    Type = VideoStreamType.Permanent,
+                    Type = type,
                     Status = status,
                     CategoryId = categoryId,
                     LogoUrl = logoUrl,

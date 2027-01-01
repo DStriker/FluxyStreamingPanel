@@ -64,7 +64,7 @@ const TOKEN_URL = /TOKEN_URL\s*=\s*[`'"](\/[^`'"$]*)/g
 
 /** The first segment of a path: `/admin/users/1` and `/admin?page=2` are both `/admin`. */
 const prefixOf = (path) => {
-  const match = path.match(/^\/([A-Za-z][A-Za-z0-9-]*)/)
+  const match = path.match(/^\/([A-Za-z][A-Za-z0-9_-]*)/)
   return match ? `/${match[1]}` : null
 }
 

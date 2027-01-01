@@ -28,5 +28,14 @@ namespace Fluxy.Core.PlayerApi.ReadModels
 
         /// <summary>Creation timestamp from the existing audit column.</summary>
         public required DateTimeOffset CreatedAt { get; init; }
+
+        /// <summary>Frozen lower-case wire name of the stream kind.</summary>
+        public required string StreamType { get; init; }
+
+        /// <summary>
+        /// Whether the stream kind is a generated family member and the subscription's
+        /// effective output formats allow HLS.
+        /// </summary>
+        public required bool HlsCapable { get; init; }
     }
 }

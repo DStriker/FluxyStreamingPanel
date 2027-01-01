@@ -284,6 +284,8 @@ const en = {
     },
     items: {
       dashboard: 'Dashboard',
+      // The online player, visible in all three role rails immediately after Dashboard.
+      player: 'Online player',
       // The installation's own two screens, beside the dashboard: they are not a catalog or an
       // account, they are what the panel itself is configured as. The cards below are headed
       // `settingsForm.title`/`magSettingsForm.title`, so the rail names the place and the card
@@ -2203,6 +2205,8 @@ const en = {
       restart: 'Restart',
       edit: 'Edit',
       delete: 'Delete',
+      openPlayer: 'Open player',
+      openPlayerStopped: 'Start the stream first to open the player.',
       // Why play is greyed out. It is an operation on the relaying process, and that
       // process does not exist yet - so the reason is stated before the click, which is
       // the whole point of drawing the button disabled rather than live and letting a 404
@@ -3908,6 +3912,95 @@ const en = {
     pauseRefresh: 'Pause auto-refresh',
     resumeRefresh: 'Resume auto-refresh',
     autoRefreshHint: 're-reads the table every {{seconds}} seconds',
+  },
+  player: {
+    title: 'Online player',
+    open: 'Open player',
+    videoLabel: 'Video player',
+    loading: 'Loading…',
+    selectChannel: 'Select a channel to start playback.',
+    selectChannelHint: 'Select a channel to see its programme guide.',
+    channelsTitle: 'Channels',
+    categoryLabel: 'Category',
+    categories: {
+      all: 'All channels',
+    },
+    channelsEmpty: 'No channels are available for this subscription.',
+    noSubscriptions: 'No subscriptions with a playlist id are available yet.',
+    noPlaylist: 'This subscription has no playlist id.',
+    subscriptionUnavailable: 'This subscription is not active, so its channels cannot be loaded.',
+    notPlayable: 'Not playable',
+    pager: {
+      previous: 'Previous',
+      next: 'Next',
+      info: '{{page}} of {{pages}} · {{total}} channels',
+    },
+    statuses: {
+      active: 'Active',
+      trial: 'Trial',
+      blocked: 'Blocked',
+      expired: 'Expired',
+    },
+    picker: {
+      select: 'Choose a subscription',
+      title: 'Choose a subscription',
+      searchLabel: 'Search subscriptions',
+      searchPlaceholder: 'Owner, plan or playlist ID',
+      previous: 'Previous',
+      next: 'Next',
+      page: 'Page {{page}} of {{pages}} · {{total}} total',
+      noPlaylist: 'This subscription has no playlist id.',
+      playlist: 'Playlist',
+      playlistReady: 'Playlist ready',
+      empty: 'No subscriptions match this search.',
+      loadFailed: 'The subscriptions could not be loaded.',
+    },
+    unavailable: {
+      ondemand: 'On-demand stream — TS only, not playable here.',
+      redirect: 'Redirect stream — not playable here.',
+      noHls: 'HLS is not allowed for this subscription.',
+      generic: 'This stream is not playable here.',
+    },
+    unsupported: 'This browser cannot play HLS.',
+    currentProgramme: 'Current programme',
+    noCurrentProgramme: 'No current programme.',
+    epgTitle: 'Programme guide',
+    epgNow: 'Now',
+    epgEmpty: 'No programme guide for this channel.',
+    errors: {
+      playbackUnavailable: 'Playback is unavailable for this channel.',
+      playbackFailed: 'Playback failed. Please try again.',
+      streamNotFound: 'This stream is not available for this subscription.',
+      streamLookupFailed: 'The stream could not be looked up for this subscription.',
+      subscriptionUnavailable: 'The subscription could not be loaded.',
+      categoriesLoadFailed: 'The categories could not be loaded.',
+      channelsLoadFailed: 'The channels could not be loaded.',
+      epgLoadFailed: 'The programme guide could not be loaded.',
+    },
+    archive: {
+      title: 'Archive',
+      play: 'Play archive',
+      noArchive: 'This channel has no archive.',
+      noTs: 'MPEG-TS output is not allowed for this subscription.',
+      browser: 'Archive playback is not supported by this browser.',
+      checking: 'Checking browser playback support…',
+      selectChannel: 'Select a channel to use its archive.',
+      startLabel: 'Archive start',
+      startPlaceholder: 'YYYY-MM-DD HH:mm',
+      durationLabel: 'Window length',
+      durationOption: '{{minutes}} min',
+      validation: {
+        invalidStart: 'Enter a valid archive start time.',
+        duration: 'Choose a window between 1 and 60 minutes.',
+        startFuture: 'The archive start must be in the past.',
+        endFuture: 'The archive window must end in the past.',
+      },
+      bannerTitle: 'Playing archive',
+      bannerWithProgramme: 'Playing archive: {{programme}}',
+      bannerDetail: 'From {{start}} · {{minutes}} min',
+      backToLive: 'Back to live',
+      unavailable: 'The archive is not available for this window.',
+    },
   },
   messages: {
     // Shown by the login forms, whose endpoints have no server code to translate yet.

@@ -36,6 +36,9 @@ import ClientContentVideoOnDemandPage from '../src/pages/client/content/VideoOnD
 import ClientContentSeriesPage from '../src/pages/client/content/SeriesPage'
 import ClientContentBouquetsPage from '../src/pages/client/content/BouquetsPage'
 import ClientSeriesEpisodesPage from '../src/pages/client/SeriesEpisodesPage'
+import AdminPlayerPage from '../src/pages/admin/PlayerPage'
+import ResellerPlayerPage from '../src/pages/reseller/PlayerPage'
+import ClientPlayerPage from '../src/pages/client/PlayerPage'
 import ResellerCreditLogsPage from '../src/pages/reseller/CreditLogsPage'
 import ResellerUserLogsPage from '../src/pages/reseller/UserLogsPage'
 import ResellerSubscriptionsPage from '../src/pages/reseller/SubscriptionsPage'
@@ -179,6 +182,11 @@ import AccountLayout from '../src/layouts/AccountLayout'
 import { routes as routeTable } from '../src/router/routes'
 import { SessionContext } from '../src/utils/sessionContext'
 import { NAVIGATION, flatItems, groupKeyForPath, menuItemPath, menuPath } from '../src/utils/navigation'
+import {
+  needsPlayerUrlNormalization,
+  parsePlayerUrlState,
+  writePlayerUrlState,
+} from '../src/features/player/urlState'
 import { areaForRole, homeForRole, loginRouteForPath, sessionOpensArea } from '../src/utils/session'
 import { appTheme, setThemeChoice, ThemeChoice } from '../src/utils/theme'
 import { countryName } from '../src/utils/countryName'
@@ -1757,17 +1765,20 @@ async function main() {
   const adminOverviewItems = (NAVIGATION.Admin.find((group) => group.key === 'overview')?.items ?? []).map(
     (item) => item.key,
   )
-  const [settingsModule, magSettingsModule, backupsModule] = await Promise.all([
+  const [playerModule, settingsModule, magSettingsModule, backupsModule] = await Promise.all([
+    flatItems('Admin').find((item) => item.key === 'player')?.page?.(),
     flatItems('Admin').find((item) => item.key === 'settings')?.page?.(),
     flatItems('Admin').find((item) => item.key === 'magSettings')?.page?.(),
     flatItems('Admin').find((item) => item.key === 'backups')?.page?.(),
   ])
   check(
-    'the overview group reads dashboard, settings, magSettings, backups, each opening its own page at its own address',
-    adminOverviewItems.join(',') === 'dashboard,settings,magSettings,backups' &&
+    'the overview group reads dashboard, player, settings, magSettings, backups, each opening its own page at its own address',
+    adminOverviewItems.join(',') === 'dashboard,player,settings,magSettings,backups' &&
+      menuPath('Admin', 'player') === '/admin/player' &&
       menuPath('Admin', 'settings') === '/admin/settings' &&
       menuPath('Admin', 'mag-settings') === '/admin/mag-settings' &&
       menuPath('Admin', 'backups') === '/admin/backups' &&
+      playerModule?.default === AdminPlayerPage &&
       settingsModule?.default === SettingsPage &&
       magSettingsModule?.default === MagSettingsPage &&
       backupsModule?.default === BackupsPage &&
@@ -2152,6 +2163,98 @@ async function main() {
     `${streamsHeaders.length} header cells, ${
       streamsHeaders.filter((th) => th.includes('aria-description="sortable"')).length
     } sortable`,
+  )
+
+  // The admin streams Play stub is now an active Open player action in the same slot:
+  // five row actions remain, the play slot opens `/admin/player?streamId=<id>` for a Running
+  // row and stays disabled with the start-first reason for a Stopped row. The seeded render
+  // supplies two rows so the enabled/disabled state of the play button is observable, while
+  // the width invariant above stays pinned on the loading render.
+  const streamsSeededHtml = renderToStaticMarkup(
+    withRouter('/admin/video-streams', withSeededQuery(
+      [
+        'videoStreams',
+        {
+          page: 1,
+          pageSize: 20,
+          search: '',
+          sortBy: 'name',
+          sortOrder: 'asc',
+          categoryId: null,
+          status: null,
+          type: null,
+        },
+      ],
+      {
+        items: [
+          {
+            id: '11111111-1111-1111-1111-111111111111',
+            name: 'Probe Running Stream',
+            status: 'Running',
+            type: 'Permanent',
+            categoryId: '22222222-2222-2222-2222-222222222222',
+            categoryName: 'News',
+            logoUrl: null,
+            activeSource: null,
+            hasEpg: true,
+          },
+          {
+            id: '33333333-3333-4333-8333-333333333333',
+            name: 'Probe Stopped Stream',
+            status: 'Stopped',
+            type: 'Permanent',
+            categoryId: '22222222-2222-2222-2222-222222222222',
+            categoryName: 'News',
+            logoUrl: null,
+            activeSource: null,
+            hasEpg: false,
+          },
+        ],
+        total: 2,
+        page: 1,
+        pageSize: 20,
+      },
+      <AntApp>
+        <VideoStreamsPage sectionKey="nav.items.videoStreamsManage" />
+      </AntApp>,
+    )),
+  )
+  const streamRowHtml = (html, name) => {
+    const nameAt = html.indexOf(name)
+    if (nameAt === -1) return ''
+    const rowStart = html.lastIndexOf('<tr', nameAt)
+    const rowEnd = html.indexOf('</tr>', nameAt)
+    if (rowStart === -1 || rowEnd === -1) return ''
+    return html.slice(rowStart, rowEnd)
+  }
+  const rowButtons = (row) =>
+    [...row.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)].map((match) => match[0])
+  const runningRow = streamRowHtml(streamsSeededHtml, 'Probe Running Stream')
+  const stoppedRow = streamRowHtml(streamsSeededHtml, 'Probe Stopped Stream')
+  const runningButtons = rowButtons(runningRow)
+  const stoppedButtons = rowButtons(stoppedRow)
+  const playButtonOf = (buttons) =>
+    buttons.find((button) => button.includes('anticon-play-circle')) ?? ''
+  const adminStreamsPageSource = readFileSync('src/pages/admin/VideoStreamsPage.tsx', 'utf8')
+  check(
+    'the admin streams Play slot is an Open player action: five actions per row, enabled for Running, disabled with the start-first reason for Stopped, widths unchanged',
+    runningButtons.length === 5 &&
+      stoppedButtons.length === 5 &&
+      playButtonOf(runningButtons) !== '' &&
+      playButtonOf(stoppedButtons) !== '' &&
+      !/\bdisabled(=|\s|>)/.test(playButtonOf(runningButtons)) &&
+      /\bdisabled(=|\s|>)/.test(playButtonOf(stoppedButtons)) &&
+      adminStreamsPageSource.includes('videoStreams.actions.openPlayer') &&
+      adminStreamsPageSource.includes('videoStreams.actions.openPlayerStopped') &&
+      !adminStreamsPageSource.includes('videoStreams.actions.notImplemented') &&
+      adminStreamsPageSource.includes('PlayCircleOutlined') &&
+      /key: 'play'[\s\S]{0,450}?disabled: stream\.status !== 'Running'/.test(
+        adminStreamsPageSource,
+      ) &&
+      adminStreamsPageSource.includes('/player?streamId=') &&
+      streamsWidths.join(',') === '40,100,70,262,170,180,150,90,168' &&
+      streamsTotal === 1230,
+    `running row buttons=${runningButtons.length}, stopped buttons=${stoppedButtons.length}, play disabled=${/\bdisabled(=|\s|>)/.test(playButtonOf(stoppedButtons))}`,
   )
 
   // The state cell, which no page render reaches: it is drawn by a column's `render`, which
@@ -4753,22 +4856,30 @@ async function main() {
   // than the placeholder, which is the failure `sectionRoutes` hides silently.
   const resellerOverviewGroup = NAVIGATION.Reseller.find((group) => group.key === 'overview')
   const resellerOverviewKeys = (resellerOverviewGroup?.items ?? []).map((item) => item.key)
+  const resellerPlayerItem = resellerOverviewGroup?.items.find((item) => item.key === 'player')
   const resellerCreditLogItem = resellerOverviewGroup?.items.find(
     (item) => item.key === 'creditLogs',
   )
   const resellerUserLogItem = resellerOverviewGroup?.items.find((item) => item.key === 'userLogs')
+  const resellerPlayerModule = resellerPlayerItem?.page
+    ? await resellerPlayerItem.page()
+    : null
   const resellerCreditLogModule = resellerCreditLogItem?.page
     ? await resellerCreditLogItem.page()
     : null
   const resellerUserLogModule = resellerUserLogItem?.page ? await resellerUserLogItem.page() : null
   check(
-    'the reseller overview is exactly dashboard, creditLogs and userLogs, each opening its real page',
-    resellerOverviewKeys.join(',') === 'dashboard,creditLogs,userLogs' &&
+    'the reseller overview is exactly dashboard, player, creditLogs and userLogs, each opening its real page',
+    resellerOverviewKeys.join(',') === 'dashboard,player,creditLogs,userLogs' &&
+      resellerPlayerModule?.default === ResellerPlayerPage &&
+      menuPath('Reseller', 'player') === '/reseller/player' &&
       resellerCreditLogModule?.default === ResellerCreditLogsPage &&
       resellerUserLogModule?.default === ResellerUserLogsPage &&
       menuPath('Reseller', 'credit-logs') === '/reseller/credit-logs' &&
       menuPath('Reseller', 'user-logs') === '/reseller/user-logs',
-    `items: ${resellerOverviewKeys.join(', ')}; creditLogs opens ${
+    `items: ${resellerOverviewKeys.join(', ')}; player opens ${
+      resellerPlayerModule?.default?.name ?? 'nothing'
+    }, creditLogs opens ${
       resellerCreditLogModule?.default?.name ?? 'nothing'
     }, userLogs opens ${resellerUserLogModule?.default?.name ?? 'nothing'}`,
   )
@@ -4830,6 +4941,7 @@ async function main() {
         'Any status',
         'Any type',
         'aria-label="Reset widths"',
+        '>Open player<',
       ],
     },
     {
@@ -5243,8 +5355,14 @@ async function main() {
       !resellerPageByKey['bouquets'].includes('Search by name') &&
       resellerPageByKey['series'].includes('>Actions<') &&
       resellerPageByKey['bouquets'].includes('>Actions<') &&
-      !resellerPageByKey['video-streams'].includes('>Actions<'),
-    'each page draws only its own columns and controls',
+      !resellerPageByKey['video-streams'].includes('>Actions<') &&
+      resellerPageByKey['video-streams'].includes('>Open player<') &&
+      resellerPageByKey['video-streams'].includes('anticon-play-circle') &&
+      !resellerPageByKey['audio-streams'].includes('Open player') &&
+      !resellerPageByKey['video-on-demand'].includes('Open player') &&
+      !resellerPageByKey['series'].includes('Open player') &&
+      !resellerPageByKey['bouquets'].includes('Open player'),
+    'each page draws only its own columns and controls, and only video streams carries Open player',
   )
 
   const storageKeyProblems = resellerContentPageResults.filter(
@@ -10030,13 +10148,19 @@ async function main() {
   const clientContentItems = clientContentGroup?.items ?? []
   const clientSubscriptionsItemKeys = clientSubscriptionsItems.map((item) => item.key)
   const clientContentItemKeys = clientContentItems.map((item) => item.key)
+  const clientPlayerItem = clientOverviewGroup?.items.find((item) => item.key === 'player')
+  const clientPlayerModule = clientPlayerItem?.page ? await clientPlayerItem.page() : null
   check(
-    'the client overview holds only Dashboard, and the Orders placeholder is gone everywhere',
-    (clientOverviewGroup?.items ?? []).map((item) => item.key).join(',') === 'dashboard' &&
+    'the client overview holds Dashboard and Player, and the Orders placeholder is gone everywhere',
+    (clientOverviewGroup?.items ?? []).map((item) => item.key).join(',') === 'dashboard,player' &&
+      clientPlayerModule?.default === ClientPlayerPage &&
+      menuItemPath('Client', 'player') === '/client/player' &&
       !flatItems('Client').some((item) => item.key === 'orders') &&
       menuPath('Client', '') === '/client/index' &&
       menuItemPath('Client', 'orders') === null,
-    `items: ${(clientOverviewGroup?.items ?? []).map((item) => item.key).join(', ')}; orders -> ${menuItemPath('Client', 'orders')}`,
+    `items: ${(clientOverviewGroup?.items ?? []).map((item) => item.key).join(', ')}; player opens ${
+      clientPlayerModule?.default?.name ?? 'nothing'
+    }; orders -> ${menuItemPath('Client', 'orders')}`,
   )
   check(
     'the client subscriptions group lists Subscriptions, Tariff plans, Active connections and Connection logs in order',
@@ -10707,6 +10831,17 @@ async function main() {
       !clientVideoStreamsHtml.includes('type="checkbox"') &&
       !clientVideoStreamsHtml.includes('ant-select'),
     `columns=${clientVideoStreamWidths.join('+')}=${clientColTotal(clientVideoStreamsHtml)}`,
+  )
+  check(
+    'the client video streams page adds the toolbar Open player button with its four columns and totals unchanged',
+    clientVideoStreamsHtml.includes('>Open player<') &&
+      clientVideoStreamsHtml.includes('anticon-play-circle') &&
+      clientVideoStreamWidths.join(',') === '110,90,600,390' &&
+      clientColTotal(clientVideoStreamsHtml) === 1190 &&
+      !clientVideoStreamsHtml.includes('ant-table-selection') &&
+      !clientVideoStreamsHtml.includes('>Actions<') &&
+      clientContentVideoStreamsPageSource.includes("menuItemPath('Client', 'player')"),
+    `columns=${clientVideoStreamWidths.join('+')}; open player=${clientVideoStreamsHtml.includes('>Open player<')}`,
   )
 
   const clientAudioStreamsHtml = renderClientPending(
@@ -11595,6 +11730,166 @@ async function main() {
     clientUiProblems.length === 0,
     clientUiProblems.join('; ') ||
       `${clientUiFiles.length} read-only client UI/feature files plus the settings PATCH + mint page clean`,
+  )
+
+  // ================================================================
+  // The online player (admin, reseller and client cabinets)
+  // ================================================================
+  const playerRouteExpectations = [
+    ['Admin', '/admin', AdminPlayerPage],
+    ['Reseller', '/reseller', ResellerPlayerPage],
+    ['Client', '/client', ClientPlayerPage],
+  ]
+  const playerMenuModules = await Promise.all(
+    playerRouteExpectations.map(
+      ([role]) => flatItems(role).find((candidate) => candidate.key === 'player')?.page?.(),
+    ),
+  )
+  const playerRouteProblems = []
+  playerRouteExpectations.forEach(([role, area, page], index) => {
+    const url = `${area}/player`
+    const match = matchRoutes(routeTable, url)
+    const root = match?.[0]?.route ?? null
+    const leaf = match?.[match.length - 1]?.route ?? null
+    const guarded = areaRouteFor(role)
+    if (leaf?.path !== 'player') playerRouteProblems.push(`${url}: leaf ${leaf?.path ?? 'none'}`)
+    if (!root || root !== guarded) playerRouteProblems.push(`${url}: not under the ${role} guard`)
+    if (menuItemPath(role, 'player') !== url) {
+      playerRouteProblems.push(`${role}: menu item ${menuItemPath(role, 'player')}`)
+    }
+    if (groupKeyForPath(role, url) !== 'overview') {
+      playerRouteProblems.push(`${role}: group ${groupKeyForPath(role, url)}`)
+    }
+    const item = flatItems(role).find((candidate) => candidate.key === 'player')
+    if (!item) playerRouteProblems.push(`${role}: no player menu item`)
+    if (item?.labelKey !== 'nav.items.player') {
+      playerRouteProblems.push(`${role}: label ${item?.labelKey ?? 'none'}`)
+    }
+    if (playerMenuModules[index]?.default !== page) {
+      playerRouteProblems.push(
+        `${role}: loader opens ${playerMenuModules[index]?.default?.name ?? 'nothing'}`,
+      )
+    }
+  })
+  const playerPageRenders = playerRouteExpectations.map(([role, area, Page]) => [
+    role,
+    renderToStaticMarkup(
+      withRouter(`${area}/player`, withQuery(
+        <AntApp>
+          <Page sectionKey="nav.items.player" />
+        </AntApp>,
+      )),
+    ),
+  ])
+  const playerPageProblems = playerPageRenders.flatMap(([role, html]) => {
+    const problems = []
+    if (!html.includes('page-card')) problems.push(`${role}: no page-card`)
+    if (!html.includes('>Online player<')) problems.push(`${role}: title not visible`)
+    if (!html.includes('player-grid')) problems.push(`${role}: no grid`)
+    if (!html.includes('player-channel-pane')) problems.push(`${role}: no channel pane`)
+    if (!html.includes('player-stage')) problems.push(`${role}: no stage`)
+    if (!html.includes('<video')) problems.push(`${role}: no video element`)
+    if (!html.includes('player-epg-pane')) problems.push(`${role}: no EPG pane`)
+    if (!html.includes('player-archive-panel')) problems.push(`${role}: no archive panel`)
+    if (!html.includes('>Choose a subscription<')) problems.push(`${role}: no subscription picker`)
+    if (html.includes('nav.items.')) problems.push(`${role}: raw nav key`)
+    if (html.includes('>Online player<') && html.includes('player.title')) {
+      problems.push(`${role}: raw player key`)
+    }
+    return problems
+  })
+  check(
+    'the three role player routes resolve inside their guarded areas and the rail places Player immediately after Dashboard in Overview',
+    playerRouteProblems.length === 0 &&
+      playerRouteExpectations.every(([role]) => {
+        const keys = (NAVIGATION[role].find((group) => group.key === 'overview')?.items ?? []).map(
+          (item) => item.key,
+        )
+        return keys[0] === 'dashboard' && keys[1] === 'player'
+      }),
+    playerRouteProblems.join('; ') || 'Admin, Reseller and Client player routes and rail order verified',
+  )
+  check(
+    'each player page renders its visible page-card, subscription picker, channel list, video stage, EPG pane and archive panel in the loading state',
+    playerPageProblems.length === 0,
+    playerPageProblems.join('; ') ||
+      playerPageRenders.map(([role, html]) => `${role}:${html.length}b`).join(' '),
+  )
+  check(
+    'the player locale keys resolve in both bundles and the admin/router labels are translated',
+    ['en', 'ru'].every(
+      (lng) =>
+        Boolean(i18n.getResource(lng, 'translation', 'nav.items.player')) &&
+        Boolean(i18n.getResource(lng, 'translation', 'player.title')) &&
+        Boolean(i18n.getResource(lng, 'translation', 'player.open')) &&
+        Boolean(i18n.getResource(lng, 'translation', 'player.picker.noPlaylist')) &&
+        Boolean(i18n.getResource(lng, 'translation', 'player.noPlaylist')) &&
+        Boolean(i18n.getResource(lng, 'translation', 'player.archive.bannerTitle')) &&
+        Boolean(i18n.getResource(lng, 'translation', 'videoStreams.actions.openPlayer')) &&
+        Boolean(i18n.getResource(lng, 'translation', 'videoStreams.actions.openPlayerStopped')),
+    ) &&
+      i18n.getResource('en', 'translation', 'nav.items.player') === 'Online player' &&
+      i18n.getResource('en', 'translation', 'player.title') === 'Online player' &&
+      i18n.getResource('en', 'translation', 'videoStreams.actions.openPlayer') === 'Open player',
+    'player locale keys are missing from one bundle or one en label drifted',
+  )
+  const upperSub = '11111111-1111-4111-8111-11111111111a'.toUpperCase()
+  const upperCat = '33333333-3333-4333-8333-33333333333b'.toUpperCase()
+  const upperStream = '44444444-4444-4444-8444-44444444444c'.toUpperCase()
+  const upperParams = new URLSearchParams(
+    `subscriptionId=${upperSub}&categoryId=${upperCat}&streamId=${upperStream}`,
+  )
+  const parsedUpper = parsePlayerUrlState(upperParams)
+  const canonicalUpper = writePlayerUrlState(upperParams, parsedUpper)
+  check(
+    'the player URL state accepts uppercase UUID parameters and canonicalises them to lowercase',
+    needsPlayerUrlNormalization(upperParams) &&
+      parsedUpper.subscriptionId === upperSub.toLowerCase() &&
+      parsedUpper.categoryId === upperCat.toLowerCase() &&
+      parsedUpper.streamId === upperStream.toLowerCase() &&
+      canonicalUpper.get('subscriptionId') === upperSub.toLowerCase() &&
+      canonicalUpper.get('categoryId') === upperCat.toLowerCase() &&
+      canonicalUpper.get('streamId') === upperStream.toLowerCase(),
+    `parsed=${parsedUpper.subscriptionId}/${parsedUpper.categoryId}/${parsedUpper.streamId}`,
+  )
+  const playerFeatureFiles = [
+    'src/features/player/hls.ts',
+    'src/features/player/archive.ts',
+    'src/features/player/playability.ts',
+    'src/features/player/epg.ts',
+    'src/features/player/urlState.ts',
+    'src/features/player/streamSelection.ts',
+    'src/features/player/errors.ts',
+    'src/features/player/subscriptionPicker.ts',
+    'src/features/player/roleScope.ts',
+    'src/features/player/api.ts',
+    'src/features/player/hooks/queries.ts',
+    'src/features/player/hooks/useNow.ts',
+    'src/features/player/components/PlayerScreen.tsx',
+    'src/features/player/components/SubscriptionPicker.tsx',
+    'src/features/player/components/ChannelList.tsx',
+    'src/features/player/components/VideoStage.tsx',
+    'src/features/player/components/EpgPane.tsx',
+    'src/features/player/components/ArchivePanel.tsx',
+  ]
+  const playerSourceTexts = Object.fromEntries(
+    playerFeatureFiles.map((file) => [file, readFileSync(file, 'utf8')]),
+  )
+  const topLevelHlsValueImport = Object.values(playerSourceTexts).some((source) =>
+    /^\s*import\s+(?!type\b)[^\n]*from\s+['"]hls\.js['"]/m.test(source),
+  )
+  const dynamicHlsFiles = Object.entries(playerSourceTexts)
+    .filter(([, source]) => source.includes("import('hls.js')"))
+    .map(([file]) => file)
+  check(
+    'hls.js is only type-imported at module scope and dynamically imported inside the playback effect',
+    !topLevelHlsValueImport &&
+      dynamicHlsFiles.length === 1 &&
+      dynamicHlsFiles[0] === 'src/features/player/components/VideoStage.tsx' &&
+      playerSourceTexts['src/features/player/components/VideoStage.tsx'].includes(
+        "import type Hls from 'hls.js'",
+      ),
+    `top-level value import=${topLevelHlsValueImport}; dynamic imports=[${dynamicHlsFiles.join(', ')}]`,
   )
 
   console.log(

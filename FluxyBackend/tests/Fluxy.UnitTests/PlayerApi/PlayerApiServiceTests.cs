@@ -5,6 +5,7 @@ using Fluxy.Core.Epg.Utils;
 using Fluxy.Core.PlayerApi.Rows;
 using Fluxy.Core.Servers.Enums;
 using Fluxy.Core.Servers.Models;
+using Fluxy.Core.Streams.Enums;
 using Fluxy.Core.Streams.Utils;
 using Fluxy.Core.Subscriptions.Enums;
 using Fluxy.Core.Subscriptions.ReadModels;
@@ -193,7 +194,8 @@ namespace Fluxy.UnitTests.PlayerApi
                             EpgSourceId = sourceId,
                             EpgChannelKey = "news-key",
                             ArchiveDays = 7,
-                            CreatedAt = createdAt
+                            CreatedAt = createdAt,
+                            Type = VideoStreamType.Permanent
                         }
                     ]
                 }
@@ -224,8 +226,100 @@ namespace Fluxy.UnitTests.PlayerApi
             Assert.True(item.GetProperty("has_archive").GetBoolean());
             Assert.Equal(7, item.GetProperty("archive_days").GetInt32());
             Assert.Equal("2026-12-29T12:00:00+00:00", item.GetProperty("created_at").GetString());
+            Assert.Equal("permanent", item.GetProperty("stream_type").GetString());
+            Assert.True(item.GetProperty("hls_capable").GetBoolean());
             Assert.Equal(1, resolver.Calls);
+            Assert.Equal(1, player.OutputFormatCalls);
             Assert.Equal(TimeSpan.FromSeconds(300), cache.Requests.Single().Ttl);
+        }
+
+        [Theory]
+        [InlineData(VideoStreamType.OnDemand, "ondemand", SubscriptionOutputFormat.MpegTs | SubscriptionOutputFormat.Hls, false)]
+        [InlineData(VideoStreamType.Redirect, "redirect", SubscriptionOutputFormat.MpegTs | SubscriptionOutputFormat.Hls, false)]
+        [InlineData(VideoStreamType.OnlineSeries, "onlineseries", SubscriptionOutputFormat.Hls, true)]
+        [InlineData(VideoStreamType.VodPlaylist, "vodplaylist", SubscriptionOutputFormat.Hls, true)]
+        [InlineData(VideoStreamType.FilePlaylist, "fileplaylist", SubscriptionOutputFormat.Hls, true)]
+        [InlineData(VideoStreamType.Permanent, "permanent", SubscriptionOutputFormat.MpegTs, false)]
+        [InlineData(VideoStreamType.Permanent, "permanent", SubscriptionOutputFormat.None, false)]
+        public async Task VideoStreamsMapStreamTypeAndHlsCapabilityFromKindAndEffectiveFormats(
+            VideoStreamType type,
+            string wireName,
+            SubscriptionOutputFormat formats,
+            bool expectedCapable)
+        {
+            var player = new FakePlayerApiRepository
+            {
+                OutputFormats = formats,
+                VideoStreams = new PlayerApiPageRow<PlayerApiVideoStreamRow>
+                {
+                    Total = 1,
+                    Items =
+                    [
+                        new PlayerApiVideoStreamRow
+                        {
+                            Id = Guid.NewGuid(),
+                            Name = "Channel",
+                            CategoryId = Guid.NewGuid(),
+                            ArchiveDays = 0,
+                            CreatedAt = Now,
+                            Type = type
+                        }
+                    ]
+                }
+            };
+            var (service, _, _) = Build(new FakeSubscriptionRepository(), new FakeServerRepository(), player);
+
+            using var document = JsonDocument.Parse(
+                await service.GetVideoStreamsJsonAsync(
+                    PlaylistId,
+                    null,
+                    null,
+                    TestContext.Current.CancellationToken));
+
+            var item = document.RootElement.GetProperty("items")[0];
+            Assert.Equal(wireName, item.GetProperty("stream_type").GetString());
+            Assert.Equal(expectedCapable, item.GetProperty("hls_capable").GetBoolean());
+            Assert.Equal(1, player.OutputFormatCalls);
+        }
+
+        [Fact]
+        public async Task VideoStreamsByCategoryMapsStreamTypeAndReadsFormatsOnce()
+        {
+            var categoryId = Guid.NewGuid();
+            var player = new FakePlayerApiRepository
+            {
+                OutputFormats = SubscriptionOutputFormat.MpegTs | SubscriptionOutputFormat.Hls,
+                VideoStreams = new PlayerApiPageRow<PlayerApiVideoStreamRow>
+                {
+                    Total = 1,
+                    Items =
+                    [
+                        new PlayerApiVideoStreamRow
+                        {
+                            Id = Guid.NewGuid(),
+                            Name = "Channel",
+                            CategoryId = categoryId,
+                            ArchiveDays = 0,
+                            CreatedAt = Now,
+                            Type = VideoStreamType.Permanent
+                        }
+                    ]
+                }
+            };
+            var (service, _, _) = Build(new FakeSubscriptionRepository(), new FakeServerRepository(), player);
+
+            using var document = JsonDocument.Parse(
+                await service.GetVideoStreamsByCategoryJsonAsync(
+                    PlaylistId,
+                    categoryId.ToString(),
+                    null,
+                    null,
+                    TestContext.Current.CancellationToken));
+
+            var item = document.RootElement.GetProperty("items")[0];
+            Assert.Equal("permanent", item.GetProperty("stream_type").GetString());
+            Assert.True(item.GetProperty("hls_capable").GetBoolean());
+            Assert.Equal(1, player.OutputFormatCalls);
         }
 
         [Fact]
@@ -246,7 +340,8 @@ namespace Fluxy.UnitTests.PlayerApi
                             EpgSourceId = null,
                             EpgChannelKey = null,
                             ArchiveDays = 0,
-                            CreatedAt = Now
+                            CreatedAt = Now,
+                            Type = VideoStreamType.Permanent
                         }
                     ]
                 }

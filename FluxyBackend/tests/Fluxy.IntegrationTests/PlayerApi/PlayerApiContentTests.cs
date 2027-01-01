@@ -71,6 +71,127 @@ namespace Fluxy.IntegrationTests.PlayerApi
         }
 
         [Fact]
+        public async Task VideoStreamsExposeStreamTypeAndEffectiveHlsCapability()
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var categoryId = await CreateCategoryAsync(ContentType.VideoStream, "Video category");
+            var bouquet = await CreateBouquetAsync("Package");
+
+            var permanent = await CreateVideoStreamAsync(categoryId, "Permanent", type: VideoStreamType.Permanent);
+            var onDemand = await CreateVideoStreamAsync(categoryId, "OnDemand", type: VideoStreamType.OnDemand);
+            var redirect = await CreateVideoStreamAsync(categoryId, "Redirect", type: VideoStreamType.Redirect);
+            var onlineSeries = await CreateVideoStreamAsync(
+                categoryId,
+                "OnlineSeries",
+                type: VideoStreamType.OnlineSeries);
+
+            await SetBouquetContentAsync(
+                bouquet,
+                ContentType.VideoStream,
+                permanent,
+                onDemand,
+                redirect,
+                onlineSeries);
+
+            var hlsPlaylist = NewPlaylistId();
+            await SeedSubscriptionWithBouquetsAsync(
+                hlsPlaylist,
+                [bouquet],
+                outputFormats: SubscriptionOutputFormat.MpegTs | SubscriptionOutputFormat.Hls);
+
+            var expected = new Dictionary<string, (string StreamType, bool HlsCapable)>
+            {
+                ["Permanent"] = ("permanent", true),
+                ["OnDemand"] = ("ondemand", false),
+                ["Redirect"] = ("redirect", false),
+                ["OnlineSeries"] = ("onlineseries", true)
+            };
+
+            async Task AssertItemsAsync(string path)
+            {
+                using var response = await SendPlayerAsync(path, cancellationToken: ct);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                using var document = await ReadPlayerJsonAsync(response, ct);
+                var items = document.RootElement.GetProperty("items").EnumerateArray().ToList();
+                Assert.Equal(4, items.Count);
+                foreach (var item in items)
+                {
+                    var name = item.GetProperty("name").GetString()!;
+                    var (streamType, hlsCapable) = expected[name];
+                    Assert.Equal(streamType, item.GetProperty("stream_type").GetString());
+                    Assert.Equal(hlsCapable, item.GetProperty("hls_capable").GetBoolean());
+                }
+            }
+
+            await AssertItemsAsync($"/player_api/{hlsPlaylist}/video_streams");
+            await AssertItemsAsync($"/player_api/{hlsPlaylist}/video_streams/{categoryId}");
+
+            var tsOnlyPlaylist = NewPlaylistId();
+            await SeedSubscriptionWithBouquetsAsync(
+                tsOnlyPlaylist,
+                [bouquet],
+                outputFormats: SubscriptionOutputFormat.MpegTs);
+
+            using (var tsOnlyResponse = await SendPlayerAsync(
+                $"/player_api/{tsOnlyPlaylist}/video_streams",
+                cancellationToken: ct))
+            {
+                using var tsOnlyDocument = await ReadPlayerJsonAsync(tsOnlyResponse, ct);
+                var permanentItem = tsOnlyDocument.RootElement.GetProperty("items")
+                    .EnumerateArray()
+                    .Single(item => item.GetProperty("name").GetString() == "Permanent");
+                Assert.Equal("permanent", permanentItem.GetProperty("stream_type").GetString());
+                Assert.False(permanentItem.GetProperty("hls_capable").GetBoolean());
+            }
+
+            // An attached plan supplies the effective formats: stored MpegTs-only and
+            // plan-with-HLS is playable, while stored HLS and a plan without HLS is not.
+            var planWithHls = await CreatePlanAsync(
+                "Plan with HLS " + NewPlaylistId()[..8],
+                [bouquet],
+                outputHls: true);
+            var planPlaylist = NewPlaylistId();
+            await SeedSubscriptionWithBouquetsAsync(
+                planPlaylist,
+                [bouquet],
+                outputFormats: SubscriptionOutputFormat.MpegTs,
+                tariffPlanId: planWithHls);
+
+            var planWithoutHls = await CreatePlanAsync(
+                "Plan without HLS " + NewPlaylistId()[..8],
+                [bouquet],
+                outputHls: false);
+            var storedHlsPlaylist = NewPlaylistId();
+            await SeedSubscriptionWithBouquetsAsync(
+                storedHlsPlaylist,
+                [bouquet],
+                outputFormats: SubscriptionOutputFormat.MpegTs | SubscriptionOutputFormat.Hls,
+                tariffPlanId: planWithoutHls);
+
+            using (var planResponse = await SendPlayerAsync(
+                $"/player_api/{planPlaylist}/video_streams",
+                cancellationToken: ct))
+            {
+                using var planDocument = await ReadPlayerJsonAsync(planResponse, ct);
+                var permanentItem = planDocument.RootElement.GetProperty("items")
+                    .EnumerateArray()
+                    .Single(item => item.GetProperty("name").GetString() == "Permanent");
+                Assert.True(permanentItem.GetProperty("hls_capable").GetBoolean());
+            }
+
+            using (var storedResponse = await SendPlayerAsync(
+                $"/player_api/{storedHlsPlaylist}/video_streams",
+                cancellationToken: ct))
+            {
+                using var storedDocument = await ReadPlayerJsonAsync(storedResponse, ct);
+                var permanentItem = storedDocument.RootElement.GetProperty("items")
+                    .EnumerateArray()
+                    .Single(item => item.GetProperty("name").GetString() == "Permanent");
+                Assert.False(permanentItem.GetProperty("hls_capable").GetBoolean());
+            }
+        }
+
+        [Fact]
         public async Task RunningActiveFiltersDeduplicateAndDeriveCategoriesFromVisibleContent()
         {
             var ct = TestContext.Current.CancellationToken;
@@ -172,6 +293,8 @@ namespace Fluxy.IntegrationTests.PlayerApi
             Assert.Equal(videoCat1.ToString(), bravoItem.GetProperty("category_id").GetString());
             Assert.True(bravoItem.GetProperty("has_archive").GetBoolean());
             Assert.Equal(7, bravoItem.GetProperty("archive_days").GetInt32());
+            Assert.Equal("permanent", bravoItem.GetProperty("stream_type").GetString());
+            Assert.False(bravoItem.GetProperty("hls_capable").GetBoolean());
             Assert.EndsWith(
                 "+00:00",
                 bravoItem.GetProperty("created_at").GetString()!,

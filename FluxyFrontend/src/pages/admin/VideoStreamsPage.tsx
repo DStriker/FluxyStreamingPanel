@@ -11,9 +11,9 @@ import {
   DatabaseOutlined,
   DeleteOutlined,
   EditOutlined,
-  EyeOutlined,
   MoreOutlined,
   PauseCircleOutlined,
+  PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
   StopOutlined,
@@ -704,10 +704,9 @@ export default function VideoStreamsPage(_props: VideoStreamsPageProps) {
       //
       // Start, stop and restart are the transitions the row can make: starting a stream that
       // is already running is a success rather than a complaint, so a double click is not a
-      // failure. Play is drawn **disabled with the reason still attached** - the relaying
-      // process behind it does not exist yet, and a greyed button with a sentence says that
-      // before the click, where a live button answering 404 would only say something failed
-      // after it.
+      // failure. The player action replaces the old disabled Play stub in the same slot: a
+      // Running stream opens `/admin/player?streamId=...`; a Stopped row keeps the slot
+      // disabled with the "start the stream first" reason attached.
       title: t('videoStreams.columns.actions'),
       key: 'actions',
       width: widths.actions,
@@ -733,9 +732,8 @@ export default function VideoStreamsPage(_props: VideoStreamsPageProps) {
                 disabled: busy,
                 onClick: () => runAction(() => startStream.mutateAsync({ id: stream.id }), stream),
               },
-          // The relaying process behind play does not exist yet: a greyed button with a
-          // sentence says that before the click, where a live button answering 404 would only
-          // say something failed after it.
+          // Restart is a real transition over the same relaying process, drawn beside the
+          // start/stop slot for a row that is already broadcasting.
           {
             key: 'restart',
             label: t('videoStreams.actions.restart'),
@@ -745,11 +743,22 @@ export default function VideoStreamsPage(_props: VideoStreamsPageProps) {
             onClick: () =>
               runAction(() => restartStream.mutateAsync({ id: stream.id }), stream),
           },
+          // A Running stream opens the admin player at `/admin/player?streamId=...`; a
+          // Stopped row keeps the same slot disabled with the "start the stream first"
+          // reason carried by the hinted wrapper.
           {
             key: 'play',
-            label: t('videoStreams.actions.notImplemented'),
-            icon: <EyeOutlined />,
-            disabled: true,
+            label:
+              stream.status === 'Running'
+                ? t('videoStreams.actions.openPlayer')
+                : t('videoStreams.actions.openPlayerStopped'),
+            icon: <PlayCircleOutlined />,
+            disabled: stream.status !== 'Running',
+            onClick:
+              stream.status === 'Running'
+                ? () =>
+                    navigate(`${area}/player?streamId=${encodeURIComponent(stream.id)}`)
+                : undefined,
           },
           {
             key: 'edit',

@@ -18,6 +18,7 @@ import {
   LaptopOutlined,
   MessageOutlined,
   MobileOutlined,
+  PlayCircleOutlined,
   PlaySquareOutlined,
   PlusOutlined,
   SettingOutlined,
@@ -319,6 +320,15 @@ export const NAVIGATION: Record<Role, NavGroup[]> = {
           icon: DashboardOutlined,
           page: () => import('../pages/client/DashboardPage'),
         },
+        {
+          // The online player, immediately after Dashboard in the Overview group. The
+          // route is `/client/player`, guarded by the client area guard.
+          key: 'player',
+          path: 'player',
+          labelKey: 'nav.items.player',
+          icon: PlayCircleOutlined,
+          page: () => import('../pages/client/PlayerPage'),
+        },
       ],
     },
     {
@@ -471,6 +481,15 @@ export const NAVIGATION: Record<Role, NavGroup[]> = {
           labelKey: 'nav.items.dashboard',
           icon: DashboardOutlined,
           page: () => import('../pages/reseller/DashboardPage'),
+        },
+        {
+          // The online player, immediately after Dashboard in the Overview group. The
+          // route is `/reseller/player`, guarded by the reseller area guard.
+          key: 'player',
+          path: 'player',
+          labelKey: 'nav.items.player',
+          icon: PlayCircleOutlined,
+          page: () => import('../pages/reseller/PlayerPage'),
         },
         {
           // The reseller's own credit history, in place of the old placeholder `clients`
@@ -664,6 +683,15 @@ export const NAVIGATION: Record<Role, NavGroup[]> = {
           // and is drawn from `pages/admin/DashboardPage`. The client and reseller reach
           // their own pages under `pages/client` and `pages/reseller` respectively.
           page: () => import('../pages/admin/DashboardPage'),
+        },
+        {
+          // The online player, immediately after Dashboard in the Overview group. The
+          // route is `/admin/player`, guarded by the admin area guard.
+          key: 'player',
+          path: 'player',
+          labelKey: 'nav.items.player',
+          icon: PlayCircleOutlined,
+          page: () => import('../pages/admin/PlayerPage'),
         },
         {
           // The installation's own two screens, immediately after the dashboard: they are not

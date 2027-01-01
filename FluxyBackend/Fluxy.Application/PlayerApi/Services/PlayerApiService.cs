@@ -139,6 +139,7 @@ namespace Fluxy.Application.PlayerApi.Services
                 async token =>
                 {
                     var bouquets = await _player.GetEffectiveBouquetIdsAsync(playlistId, token);
+                    var formats = await _player.GetEffectiveOutputFormatsAsync(playlistId, token);
                     var rows = await _player.GetVideoStreamsAsync(
                         bouquets,
                         categoryId: null,
@@ -146,7 +147,11 @@ namespace Fluxy.Application.PlayerApi.Services
                         normalizedLimit,
                         token);
 
-                    return ToPage(rows, normalizedPage, normalizedLimit, MapVideoStream);
+                    return ToPage(
+                        rows,
+                        normalizedPage,
+                        normalizedLimit,
+                        row => MapVideoStream(row, formats));
                 },
                 cancellationToken);
         }
@@ -177,6 +182,7 @@ namespace Fluxy.Application.PlayerApi.Services
                     }
 
                     var bouquets = await _player.GetEffectiveBouquetIdsAsync(playlistId, token);
+                    var formats = await _player.GetEffectiveOutputFormatsAsync(playlistId, token);
                     var rows = await _player.GetVideoStreamsAsync(
                         bouquets,
                         parsed,
@@ -184,7 +190,11 @@ namespace Fluxy.Application.PlayerApi.Services
                         normalizedLimit,
                         token);
 
-                    return ToPage(rows, normalizedPage, normalizedLimit, MapVideoStream);
+                    return ToPage(
+                        rows,
+                        normalizedPage,
+                        normalizedLimit,
+                        row => MapVideoStream(row, formats));
                 },
                 cancellationToken);
         }
@@ -703,7 +713,9 @@ namespace Fluxy.Application.PlayerApi.Services
                 cancellationToken);
         }
 
-        private PlayerApiVideoStreamItem MapVideoStream(PlayerApiVideoStreamRow row)
+        private PlayerApiVideoStreamItem MapVideoStream(
+            PlayerApiVideoStreamRow row,
+            SubscriptionOutputFormat formats)
             => new()
             {
                 Id = row.Id,
@@ -715,7 +727,10 @@ namespace Fluxy.Application.PlayerApi.Services
                 CategoryId = row.CategoryId,
                 HasArchive = row.ArchiveDays > 0,
                 ArchiveDays = row.ArchiveDays,
-                CreatedAt = row.CreatedAt
+                CreatedAt = row.CreatedAt,
+                StreamType = PlayerApiStreamTypes.WireName(row.Type),
+                HlsCapable = PlayerApiStreamTypes.IsHlsCapableType(row.Type)
+                    && formats.HasFlag(SubscriptionOutputFormat.Hls)
             };
 
         private static PlayerApiAudioStreamItem MapAudioStream(PlayerApiAudioStreamRow row)

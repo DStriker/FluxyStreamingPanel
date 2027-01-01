@@ -1,3 +1,5 @@
+using Fluxy.Core.Streams.Enums;
+
 namespace Fluxy.Core.PlayerApi.Rows
 {
     /// <summary>
@@ -29,5 +31,8 @@ namespace Fluxy.Core.PlayerApi.Rows
 
         /// <summary>Creation timestamp from the audit column.</summary>
         public required DateTimeOffset CreatedAt { get; init; }
+
+        /// <summary>Kind of stream, which decides the public wire name and HLS eligibility.</summary>
+        public required VideoStreamType Type { get; init; }
     }
 }

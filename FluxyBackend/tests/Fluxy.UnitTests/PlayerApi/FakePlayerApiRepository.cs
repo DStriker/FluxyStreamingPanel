@@ -1,6 +1,7 @@
 using Fluxy.Core.Content.Enums;
 using Fluxy.Core.PlayerApi.Repositories;
 using Fluxy.Core.PlayerApi.Rows;
+using Fluxy.Core.Subscriptions.Enums;
 
 namespace Fluxy.UnitTests.PlayerApi
 {
@@ -11,6 +12,10 @@ namespace Fluxy.UnitTests.PlayerApi
     internal sealed class FakePlayerApiRepository : IPlayerApiRepository
     {
         public List<Guid> BouquetIds { get; set; } = [];
+
+        public SubscriptionOutputFormat OutputFormats { get; set; } = SubscriptionOutputFormat.Hls;
+
+        public int OutputFormatCalls { get; private set; }
 
         public int VideoCalls { get; private set; }
 
@@ -61,6 +66,15 @@ namespace Fluxy.UnitTests.PlayerApi
             string playlistId,
             CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<Guid>>(BouquetIds);
+
+        public Task<SubscriptionOutputFormat> GetEffectiveOutputFormatsAsync(
+            string playlistId,
+            CancellationToken cancellationToken = default)
+        {
+            OutputFormatCalls++;
+
+            return Task.FromResult(OutputFormats);
+        }
 
         public Task<PlayerApiPageRow<PlayerApiVideoStreamRow>> GetVideoStreamsAsync(
             IReadOnlyCollection<Guid> bouquetIds,

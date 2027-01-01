@@ -1,5 +1,6 @@
 using Fluxy.Core.Content.Enums;
 using Fluxy.Core.PlayerApi.Rows;
+using Fluxy.Core.Subscriptions.Enums;
 
 namespace Fluxy.Core.PlayerApi.Repositories
 {
@@ -21,6 +22,16 @@ namespace Fluxy.Core.PlayerApi.Repositories
         /// <param name="playlistId">Exact stored playlist id.</param>
         /// <param name="cancellationToken">Token to cancel the operation.</param>
         Task<IReadOnlyList<Guid>> GetEffectiveBouquetIdsAsync(string playlistId, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Resolves the subscription's effective output formats: the attached plan's formats
+        /// when it has one, otherwise its own stored set.
+        /// </summary>
+        /// <param name="playlistId">Exact stored playlist id.</param>
+        /// <param name="cancellationToken">Token to cancel the operation.</param>
+        Task<SubscriptionOutputFormat> GetEffectiveOutputFormatsAsync(
+            string playlistId,
+            CancellationToken cancellationToken = default);
 
         /// <summary>Reads one page of visible running video streams, optionally within a category.</summary>
         Task<PlayerApiPageRow<PlayerApiVideoStreamRow>> GetVideoStreamsAsync(

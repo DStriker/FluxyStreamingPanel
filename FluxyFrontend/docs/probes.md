@@ -282,3 +282,26 @@ All five guest pages have a footer, and what each one carries is a fact about th
 `PUBLIC_PREFIX_ALLOWLIST`, and the API prefix audit still passes. `tests/scripts/viteProxyCore.test.ts`
 pins `/portal` pass-through and the `/c` exclusion/dedicated-entry helpers without reading the
 filesystem.
+
+## P5 browser player checks
+
+`npm run probe:render` now also covers the online player: imports and renders
+`src/pages/{admin,reseller,client}/PlayerPage.tsx` in their loading state under a memory router
+and asserts the visible `page-card` title (`Online player`), the subscription picker, channel
+pane, video stage (`<video>`), EPG pane and archive panel without a raw key or an effect running
+(so Node never loads hls.js). It pins the rail order `dashboard, player, ...` in all three
+Overview groups, the three `/area/player` routes resolving inside their guarded area, the player
+locale keys in both bundles, and that hls.js is type-imported at module scope and dynamically
+imported only from the `VideoStage` playback effect. The admin streams checks now seed two rows
+(Running/Stopped) and assert five row actions, the enabled Open player icon on Running, the
+disabled one on Stopped, and unchanged column widths/totals; the reseller and client video-streams
+renders assert the toolbar Open player button with unchanged widths and no other content page
+carrying it. It also checks that uppercase UUID player URL parameters parse and write as
+lowercase canonical values.
+
+`npm run probe:paths` reports `/player_api` as a used proxied prefix: the audit's first-segment
+parser accepts underscores (a `/player_api/...` path is one prefix, not `/player`), so the new
+`src/features/player/api.ts` agrees with `backendPaths` without adding any proxy entry; `/live`
+and `/timeshift` stay proxied and allowlisted. Browser verification of the player uses the
+Playwright recipe above with throwaway accounts, screenshots under `.tmp-runtime/`, and reports
+real decoded live/archive media honestly when no real HLS/TS fixture or FFmpeg 9.1 is available.

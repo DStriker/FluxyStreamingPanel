@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next'
-import { Card, Image, Space } from 'antd'
+import { useNavigate } from 'react-router-dom'
+import { Button, Card, Image, Space } from 'antd'
 import type { TableColumnsType } from 'antd'
+import { PlayCircleOutlined } from '@ant-design/icons'
 import { VIDEO_STREAMS_PAGE_SIZE } from '../../../features/video-streams/api'
 import type { ClientVideoStreamSortField } from '../../../features/video-streams/api'
 import { useClientVideoStreams } from '../../../features/video-streams/hooks/queries'
@@ -10,6 +12,7 @@ import type { ResizableHeaderCellProps } from '../../../components/table'
 import { useColumnWidths, useServerTable } from '../../../hooks/table'
 import { idCell, textCell } from '../../../utils/tableCells'
 import { tableResults } from '../../../utils/tableResults'
+import { menuItemPath } from '../../../utils/navigation'
 
 type VideoStreamsColumnKey = 'id' | 'icon' | 'name' | 'category'
 
@@ -30,6 +33,7 @@ const COLUMN_WIDTHS_KEY = 'fluxy.client.content.videoStreams.columnWidths'
  */
 export default function VideoStreamsPage(_props: { sectionKey: string }) {
   const { t } = useTranslation()
+  const navigate = useNavigate()
 
   const table = useServerTable<ClientVideoStream, ClientVideoStreamSortField>({
     defaultSort: { by: 'name', order: 'asc' },
@@ -127,6 +131,12 @@ export default function VideoStreamsPage(_props: { sectionKey: string }) {
             disabled={atDefaults}
             onClick={() => reset()}
           />
+          <Button
+            icon={<PlayCircleOutlined />}
+            onClick={() => navigate(menuItemPath('Client', 'player') ?? '/client/player')}
+          >
+            {t('player.open')}
+          </Button>
         </Space>
       }
     >

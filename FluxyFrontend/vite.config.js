@@ -161,6 +161,10 @@ export default defineConfig(({ mode }) => {
             // with. After antd and not before: `react-router-dom` matches `react` as well,
             // and the only thing that matters is that one test wins.
             if (id.includes('react') || id.includes('scheduler')) return 'vendor-react'
+            // The pinned HLS player library is loaded only by the player's dynamic import;
+            // naming its own lazy chunk keeps all of it out of the entry vendor bucket and
+            // ensures it is fetched only when playback starts.
+            if (id.includes('hls.js')) return 'vendor-hls'
             // The remainder of third-party code (dayjs, csstype, ...) - small, and shared by
             // the groups above. This bucket must stay small: an untargeted one is how
             // `Circular chunk: vendor -> vendor-react -> vendor` appeared when antd was left
