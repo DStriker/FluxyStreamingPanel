@@ -10,8 +10,8 @@ import {
 } from '@ant-design/icons'
 import { SUBSCRIPTIONS_PAGE_SIZE } from '../../features/subscriptions/api'
 import ClientServiceStrips from '../../features/subscriptions/components/ClientServiceStrips'
-import PlaylistDownloadCell from '../../features/subscriptions/components/PlaylistDownloadCell'
 import PlaylistDownloadModal from '../../features/subscriptions/components/PlaylistDownloadModal'
+import { playlistDownloadAvailability } from '../../features/subscriptions/playlistDownload'
 import { useClientSubscriptions } from '../../features/subscriptions/hooks/queries'
 import { useResetClientSubscriptionConnections } from '../../features/subscriptions/hooks/mutations'
 import { SUBSCRIPTION_STATUSES } from '../../features/subscriptions/subscriptionOptions'
@@ -37,7 +37,6 @@ import { messageForError } from '../../utils/http'
 
 type ClientSubscriptionColumnKey =
   | 'plan'
-  | 'playlist'
   | 'expiry'
   | 'activeConnections'
   | 'connections'
@@ -45,21 +44,24 @@ type ClientSubscriptionColumnKey =
 
 const COLUMN_KEYS: readonly ClientSubscriptionColumnKey[] = [
   'plan',
-  'playlist',
   'expiry',
   'activeConnections',
   'connections',
   'actions',
 ]
 
-const CONNECTIONS_WIDTH = 115
-const EXPIRY_WIDTH = 150
-const PLAYLIST_WIDTH = 270
+/**
+ * The client table keeps the same 1190 total as its pre-column layout: plan takes the remainder
+ * (598px), expiry is the original single-line 180px, both connection columns stay 150px, and
+ * actions is exactly `actionsColumnWidth(3)`. The playlist download button lives on the
+ * read-only playlist service strip below the row, not in a column or the expiry cell.
+ */
+const CONNECTIONS_WIDTH = 150
+const EXPIRY_WIDTH = 180
 const ACTIONS_WIDTH = actionsColumnWidth(3)
 const TABLE_WIDTH = 1190
 
 const FIXED_COLUMN_WIDTHS = {
-  playlist: PLAYLIST_WIDTH,
   expiry: EXPIRY_WIDTH,
   activeConnections: CONNECTIONS_WIDTH,
   connections: CONNECTIONS_WIDTH,
@@ -74,7 +76,9 @@ const DEFAULT_COLUMN_WIDTHS: Record<ClientSubscriptionColumnKey, number> = {
   actions: ACTIONS_WIDTH,
 }
 
-const COLUMN_WIDTHS_KEY = 'fluxy.client.subscriptions.columnWidths.v2'
+/** `.v4` is the service-strip schema; the `.v3` expiry-subline, `.v2` dedicated-Playlist-column
+ * and unsuffixed pre-column keys are deliberately ignored. */
+const COLUMN_WIDTHS_KEY = 'fluxy.client.subscriptions.columnWidths.v4'
 
 /**
  * The client's own subscriptions: read-only, no owner or issuer column, no selection, no bulk,
@@ -174,21 +178,6 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
       ),
     },
     {
-      // The row's only download affordance: the playlist id and compact download button in one
-      // cell, outside the actions menu; the row's own capability fields gate it with its hint.
-      title: t('clientSubscriptions.columns.playlist'),
-      dataIndex: 'playlistId',
-      key: 'playlist',
-      width: widths.playlist,
-      onHeaderCell: () => resizer('playlist'),
-      render: (_, subscription) => (
-        <PlaylistDownloadCell
-          target={subscription}
-          onDownload={() => setPlaylistDownloadTarget(subscription)}
-        />
-      ),
-    },
-    {
       title: t('clientSubscriptions.columns.expiry'),
       dataIndex: 'expireAt',
       key: 'expireAt',
@@ -247,8 +236,8 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
       width: widths.actions,
       onHeaderCell: () => resizer('actions'),
       render: (_, subscription) => {
-        // Settings, logs and reset active connections. The playlist download button lives in the
-        // dedicated Playlist column, next to the playlist id.
+        // Settings, logs and reset active connections. The playlist download button lives on the
+        // read-only playlist service strip below the row.
         const actions: RowAction[] = [
           {
             key: 'settings',
@@ -294,7 +283,14 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
       expandRowByClick: false,
       expandedRowRender: (subscription: ClientSubscription) => (
         <div style={{ paddingBlock: 4 }}>
-          <ClientServiceStrips subscription={subscription} />
+          <ClientServiceStrips
+            subscription={subscription}
+            onDownload={() => {
+              if (playlistDownloadAvailability(subscription).canDownload) {
+                setPlaylistDownloadTarget(subscription)
+              }
+            }}
+          />
         </div>
       ),
     }),
@@ -347,8 +343,8 @@ export default function SubscriptionsPage(_props: { sectionKey: string }) {
         expandable={expandable}
       />
 
-      {/* The shared playlist download dialog: one instance per page, about the Playlist cell
-          button's row. */}
+      {/* The shared playlist download dialog: one instance per page, about the playlist
+          service-strip button's row. */}
       <PlaylistDownloadModal
         open={playlistDownloadTarget !== null}
         target={playlistDownloadTarget}

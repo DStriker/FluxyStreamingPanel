@@ -6,10 +6,11 @@ import type { PlaylistTypeDescriptor, PlaylistTypeFamily, PlaylistTypeSlug } fro
 /**
  * Pure availability, default and URL logic for the «Скачать плейлист» button and modal.
  *
- * The button lives in the dedicated «Плейлист» column of the admin, reseller and client
- * subscription list tables, next to the playlist id - never in the row actions or on the
- * edit form/details. The download target is built from the list row's effective capability
- * fields (and client rows already carry the same fields directly).
+ * The button lives on the playlist service strip's action line in the admin/reseller
+ * subscription lists (alongside copy/regenerate/delete) and on the client read-only playlist
+ * strip next to its id — never in a separate Playlist column, never in the expiry cell, never in
+ * the row actions and never on the edit form/details. The download target is built from the list
+ * row's effective capability fields (and client rows already carry the same fields directly).
  *
  * The rules mirror the backend playlist endpoint exactly:
  *
@@ -143,6 +144,19 @@ export const playlistDownloadTargetFromRow = (
   supportsMag: row.supportsMag,
   outputFormats: row.outputFormats,
 })
+
+/**
+ * Translation key for the download button's label/tooltip and accessible name: the action when
+ * enabled, otherwise the row-specific disabled hint (`noPlaylist` or `noCapability`).
+ */
+export const playlistDownloadTooltipKey = (
+  availability: PlaylistDownloadAvailability,
+): string =>
+  availability.canDownload
+    ? 'subscriptions.playlistDownload.action'
+    : availability.disabledHintKey === 'noPlaylist'
+      ? 'subscriptions.playlistDownload.noPlaylist'
+      : 'subscriptions.playlistDownload.noCapability'
 
 /** Builds the public playlist download URL through `apiUrl`, encoding the playlist id. */
 export const playlistDownloadUrl = (

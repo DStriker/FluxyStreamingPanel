@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import logicSource from '../../../src/features/subscriptions/playlistDownload.ts?raw'
 import modalSource from '../../../src/features/subscriptions/components/PlaylistDownloadModal.tsx?raw'
+import subrowsSource from '../../../src/features/subscriptions/components/SubscriptionSubrows.tsx?raw'
+import clientStripsSource from '../../../src/features/subscriptions/components/ClientServiceStrips.tsx?raw'
 import {
   playlistDownloadAvailability,
   playlistDownloadTargetFromRow,
+  playlistDownloadTooltipKey,
   playlistDownloadUrl,
 } from '../../../src/features/subscriptions/playlistDownload'
 import type {
@@ -287,7 +290,7 @@ describe('playlist download target from a subscription list row', () => {
     expect(playlistDownloadAvailability(mapped).streamTypes).toEqual(['ts', 'hls'])
   })
 
-  it('keeps a missing playlist id on the row target so the cell disables with noPlaylist', () => {
+  it('keeps a missing playlist id on the row target so the service strip disables with noPlaylist', () => {
     const mapped = playlistDownloadTargetFromRow({
       playlistId: null,
       enigma2Mac: 'AA:BB:CC:DD:EE:FF',
@@ -323,5 +326,45 @@ describe('playlist download URL and no-network contract', () => {
       /window\.open\(\s*playlistDownloadUrl\(playlistId,\s*playlistType,\s*streamType\),\s*'_blank',\s*'noopener,noreferrer'\s*\)/,
     )
     expect(modalCode).not.toMatch(/from '.*utils\/http'/)
+  })
+
+  it('maps availability to the action or disabled hint translation key', () => {
+    expect(playlistDownloadTooltipKey(playlistDownloadAvailability(target()))).toBe(
+      'subscriptions.playlistDownload.action',
+    )
+    expect(
+      playlistDownloadTooltipKey(
+        playlistDownloadAvailability(target({ playlistId: null, hasPlan: false })),
+      ),
+    ).toBe('subscriptions.playlistDownload.noPlaylist')
+    expect(
+      playlistDownloadTooltipKey(
+        playlistDownloadAvailability(
+          target({ hasPlan: true, supportsPlaylist: false, supportsEnigma2: false }),
+        ),
+      ),
+    ).toBe('subscriptions.playlistDownload.noCapability')
+  })
+
+  it('places the download button on playlist service strips with availability hints and no row-action cluster', () => {
+    const subrowsCode = stripComments(subrowsSource)
+    const clientCode = stripComments(clientStripsSource)
+
+    expect(subrowsCode).toMatch(/playlistDownloadAvailability\(/)
+    expect(subrowsCode).toMatch(/playlistDownloadTargetFromRow\(subscription\)/)
+    expect(subrowsCode).toMatch(/key: 'download'/)
+    expect(subrowsCode).toMatch(/icon: <DownloadOutlined \/>/)
+    expect(subrowsCode).toMatch(/gated: false/)
+    expect(subrowsCode).toMatch(/disabled: !playlistAvailability\.canDownload/)
+    expect(subrowsCode.indexOf("key: 'download'")).toBeLessThan(
+      subrowsCode.indexOf("key: 'regenerate'"),
+    )
+    expect(subrowsCode).not.toMatch(/RowActions/)
+    expect(clientCode).toMatch(/playlistDownloadAvailability\(subscription\)/)
+    expect(clientCode).toMatch(/playlistDownloadTooltipKey\(availability\)/)
+    expect(clientCode).toMatch(/<DownloadOutlined \/>/)
+    expect(clientCode).toMatch(/aria-label=\{downloadLabel\}/)
+    expect(clientCode).toMatch(/hinted\(/)
+    expect(clientCode).not.toMatch(/CopyOutlined|ReloadOutlined|DeleteOutlined|RowActions/)
   })
 })

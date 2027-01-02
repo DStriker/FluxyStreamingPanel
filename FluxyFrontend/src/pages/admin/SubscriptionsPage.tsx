@@ -39,9 +39,11 @@ import { isMac, replacesPlaylistId } from '../../features/subscriptions/subscrip
 import { projectedExpiry } from '../../features/subscriptions/prolongPreview'
 import type { BulkSubscriptionAction, SubscriptionSortField } from '../../features/subscriptions/api'
 import SubscriptionSubrows from '../../features/subscriptions/components/SubscriptionSubrows'
-import PlaylistDownloadCell from '../../features/subscriptions/components/PlaylistDownloadCell'
 import PlaylistDownloadModal from '../../features/subscriptions/components/PlaylistDownloadModal'
-import { playlistDownloadTargetFromRow } from '../../features/subscriptions/playlistDownload'
+import {
+  playlistDownloadAvailability,
+  playlistDownloadTargetFromRow,
+} from '../../features/subscriptions/playlistDownload'
 import type {
   SubscriptionMacKind,
   SubscriptionsListActions,
@@ -89,10 +91,9 @@ const AUTO_REFRESH_MS = 30_000
  * one rule, one place to fix. The reason it cannot be antd's pair is written on the constant.
  */
 
-/** The seven columns, in the order they are drawn. */
+/** The six columns, in the order they are drawn. */
 type SubscriptionColumnKey =
   | 'name'
-  | 'playlist'
   | 'expiry'
   | 'activeConnections'
   | 'connections'
@@ -101,7 +102,6 @@ type SubscriptionColumnKey =
 
 const COLUMN_KEYS: readonly SubscriptionColumnKey[] = [
   'name',
-  'playlist',
   'expiry',
   'activeConnections',
   'connections',
@@ -115,10 +115,10 @@ const COLUMN_KEYS: readonly SubscriptionColumnKey[] = [
  *
  * The name column takes everything the others leave, because it is the two-line cell the whole
  * table is read by - owner, plan, creation date and the status tag - and it is the only one that
- * truncates no second time. The dedicated Playlist column sits immediately after it, carrying the
- * playlist id and its download button; its fixed width and the tightened expiry/connection/creator
- * widths keep the total at 1190. The actions column is exactly as wide as the buttons a row draws
- * (`actionsColumnWidth`); see below for why its count is six.
+ * truncates no second time. This is the pre-column single-line layout: expiry is 170px again and
+ * the remaining width goes back to the name (376px); the playlist download button lives on the
+ * playlist service strip below the row, not in any table cell. The actions column is exactly as
+ * wide as the buttons a row draws (`actionsColumnWidth`); see below for why its count is six.
  *
  * **`activeConnections` and `connections` are the same width**, on the owner's correction: the
  * two are read as one thought ("3 of 5"), they hold the same kind of value - one small integer -
@@ -128,24 +128,23 @@ const COLUMN_KEYS: readonly SubscriptionColumnKey[] = [
  * `activeConnections` was carved out of the name column rather than added beside the table: the
  * owner asked for it before the ceiling, and the total may not grow.
  */
-const CONNECTIONS_COLUMN_WIDTH = 115
-const PLAYLIST_COLUMN_WIDTH = 270
+const CONNECTIONS_COLUMN_WIDTH = 134
+const EXPIRY_COLUMN_WIDTH = 170
 
 const FIXED_COLUMN_WIDTHS = {
-  playlist: PLAYLIST_COLUMN_WIDTH,
-  expiry: 150,
+  expiry: EXPIRY_COLUMN_WIDTH,
   connections: CONNECTIONS_COLUMN_WIDTH,
   // The count beside it, at exactly the same width - see above.
   activeConnections: CONNECTIONS_COLUMN_WIDTH,
-  creator: 140,
+  creator: 180,
 }
 
 /**
  * The actions column is exactly as wide as the buttons a row draws.
  *
  * **Six**: the button count is the formula's whole input - edit, prolong, show-activity,
- * reset-connections, block-owner and delete. The playlist download button lives in the dedicated
- * Playlist column, not in the row action menu. The width comes out of the name column by
+ * reset-connections, block-owner and delete. The playlist download button lives on the playlist
+ * service strip, not in the row action menu. The width comes out of the name column by
  * construction (it is the table's remainder, and it is the column that truncates into a tooltip),
  * so the table keeps its 1190 total.
  */
@@ -161,9 +160,10 @@ const DEFAULT_COLUMN_WIDTHS: Record<SubscriptionColumnKey, number> = {
   actions: ACTIONS_WIDTH,
 }
 
-/** Where this table remembers the widths the visitor gave its columns. The `.v2` suffixes the
- * Playlist-column schema; the unsuffixed pre-Playlist key is deliberately ignored. */
-const COLUMN_WIDTHS_KEY = 'fluxy.subscriptions.columnWidths.v2'
+/** Where this table remembers the widths the visitor gave its columns. The `.v4` suffix marks
+ * the service-strip schema; the `.v3` expiry-subline, `.v2` dedicated-Playlist-column and
+ * unsuffixed pre-column keys are deliberately ignored. */
+const COLUMN_WIDTHS_KEY = 'fluxy.subscriptions.columnWidths.v4'
 
 /** The status tag's colour, which describes a state rather than ranking them. */
 const STATUS_COLOR: Record<SubscriptionStatus, string> = {
@@ -349,9 +349,10 @@ export default function SubscriptionsPage(_props: SubscriptionsPageProps) {
   const [sendEventTarget, setSendEventTarget] = useState<SendEventTarget | null>(null)
 
   /**
-   * The shared playlist download dialog and the row its Playlist column button clicked. The
-   * button lives inside the dedicated Playlist cell, never in the row actions; the target is
-   * memoized from the row so the modal resets only when it opens for a different row.
+   * The shared playlist download dialog and the row whose playlist service-strip button was
+   * clicked. The button lives on the strip alongside copy/regenerate/delete, never in the expiry
+   * cell or row actions; the target is memoized from the row so the modal resets only when it
+   * opens for a different row.
    */
   const [playlistDownloadTarget, setPlaylistDownloadTarget] = useState<Subscription | null>(null)
   const playlistDownload = useMemo(
@@ -582,6 +583,13 @@ export default function SubscriptionsPage(_props: SubscriptionsPageProps) {
       }
 
       setSendEventTarget({ id: subscription.id, title: subscription.username })
+    },
+    // Opens the shared dialog from the playlist service strip's download button. A read, so the
+    // strip never gates it on `editSubscriptions`; an unavailable capability cannot set a target.
+    downloadPlaylist: (subscription) => {
+      const target = playlistDownloadTargetFromRow(subscription)
+      if (!playlistDownloadAvailability(target).canDownload) return
+      setPlaylistDownloadTarget(subscription)
     },
     // An empty string is "clear" on this API, which is what makes one request express both the
     // removal and the change of a field. A refusal is reported here rather than by
@@ -935,26 +943,11 @@ export default function SubscriptionsPage(_props: SubscriptionsPageProps) {
       render: (_, subscription) => nameCell(subscription),
     },
     {
-      // The row's only download affordance: the playlist id and the compact download button in
-      // one cell, outside the actions menu. It is a read, so it is not gated on
-      // `editSubscriptions`; the row's effective capability disables it with its hint instead.
-      title: t('subscriptions.columns.playlist'),
-      dataIndex: 'playlistId',
-      key: 'playlist',
-      width: widths.playlist,
-      onHeaderCell: () => resizer('playlist'),
-      render: (_, subscription) => (
-        <PlaylistDownloadCell
-          target={playlistDownloadTargetFromRow(subscription)}
-          onDownload={() => setPlaylistDownloadTarget(subscription)}
-        />
-      ),
-    },
-    {
       // The key **is** the server's sort field, exactly as the name column's `createdAt` is. antd
       // hands a sorter's `columnKey` over as `sortBy`, and `useServerTable` judges it against
       // `['createdAt', 'expireAt']` - so `key: 'expiry'` was rejected and the request silently
       // fell back to `createdAt` while the arrow never lit. `dataIndex` stays the data path.
+      // The playlist download button lives on the playlist service strip below the row, not here.
       title: t('subscriptions.columns.expiry'),
       dataIndex: 'expireAt',
       key: 'expireAt',
@@ -1033,8 +1026,8 @@ export default function SubscriptionsPage(_props: SubscriptionsPageProps) {
     },
     {
       // Edit, prolong, show-activity, reset-connections, block-owner and delete. The playlist
-      // download button lives only in the dedicated Playlist column of the subscription list
-      // tables, never in row actions and never on the edit form/details.
+      // download button lives on the playlist service strip alongside copy/regenerate/delete,
+      // never in row actions and never on the edit form/details.
       title: t('subscriptions.columns.actions'),
       key: 'actions',
       width: widths.actions,
@@ -1339,8 +1332,8 @@ export default function SubscriptionsPage(_props: SubscriptionsPageProps) {
           </Form>
         </Modal>
 
-        {/* The shared playlist download dialog: one instance per page, about the Playlist cell
-            button's row. */}
+        {/* The shared playlist download dialog: one instance per page, about the playlist
+            service-strip button's row. */}
         <PlaylistDownloadModal
           open={playlistDownload !== null}
           target={playlistDownload}

@@ -33,6 +33,12 @@ export interface SubscriptionsListActions {
   magEvents?: (subscription: Subscription) => void
   /** Opens the send-event dialog for this subscription's MAG device. Absent on the reseller list. */
   sendEvent?: (subscription: Subscription) => void
+  /**
+   * Opens the shared playlist download dialog for this row from the playlist service strip's
+   * download button. Supplied by the admin and reseller list pages; absent means no button is
+   * drawn (the default context's shape).
+   */
+  downloadPlaylist?: (subscription: Subscription) => void
   /** Clears the three service fields. */
   clearPlaylist: (subscription: Subscription) => void
   clearMag: (subscription: Subscription) => void

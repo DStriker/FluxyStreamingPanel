@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import {
   CopyOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
   ReloadOutlined,
   SendOutlined,
@@ -11,6 +12,11 @@ import {
 import { Fragment } from 'react'
 import type { ReactNode } from 'react'
 import type { Subscription } from '../types'
+import {
+  playlistDownloadAvailability,
+  playlistDownloadTargetFromRow,
+  playlistDownloadTooltipKey,
+} from '../playlistDownload'
 import { hinted } from '../../../utils/hinted'
 import { useSubscriptionsListActions } from './SubscriptionsListContext'
 
@@ -30,8 +36,10 @@ import { useSubscriptionsListActions } from './SubscriptionsListContext'
  * **Every write button is gated on `editSubscriptions`, and the reads are not.** The page is
  * readable with the view grant alone, and an operator who may only read must not be handed a
  * button whose request the server refuses - a raw 403 on a support call is worse than a greyed
- * button with the reason attached. Copying a value changes nothing, and the MAG strip's
- * journal drill-down is a read of the record of what was sent, so both stay live.
+ * button with the reason attached. Copying a value changes nothing, the MAG strip's journal
+ * drill-down is a read of the record of what was sent, and the playlist strip's download is a
+ * public read, so all stay live; the download can additionally be capability-disabled with its
+ * own `noPlaylist`/`noCapability` hint when the row's effective service/format does not allow it.
  */
 export default function SubscriptionSubrows({ subscription }: { subscription: Subscription }) {
   const { t } = useTranslation()
@@ -40,6 +48,11 @@ export default function SubscriptionSubrows({ subscription }: { subscription: Su
   const strips: ReactNode[] = []
 
   if (subscription.playlistId !== null) {
+    const playlistAvailability = playlistDownloadAvailability(
+      playlistDownloadTargetFromRow(subscription),
+    )
+    const playlistHint = t(playlistDownloadTooltipKey(playlistAvailability))
+
     strips.push(
       <ServiceStrip
         key="playlist"
@@ -48,6 +61,23 @@ export default function SubscriptionSubrows({ subscription }: { subscription: Su
         canEdit={actions.canEdit}
         onCopy={() => actions.copy(subscription.playlistId!)}
         extra={[
+          // The download is a public read, so it is never gated on `editSubscriptions`; when
+          // the row's effective capability cannot download, it is disabled with its hint
+          // (`noPlaylist`/`noCapability`) instead of the permission reason. It sits on the same
+          // action line as copy/regenerate/delete, immediately after copy.
+          ...(actions.downloadPlaylist
+            ? [
+                {
+                  key: 'download',
+                  label: t('subscriptions.playlistDownload.action'),
+                  icon: <DownloadOutlined />,
+                  gated: false,
+                  disabled: !playlistAvailability.canDownload,
+                  disabledHint: playlistHint,
+                  run: () => actions.downloadPlaylist!(subscription),
+                },
+              ]
+            : []),
           {
             key: 'regenerate',
             label: t('subscriptions.services.regenerate'),
@@ -235,6 +265,10 @@ function ServiceStrip({
     danger?: boolean
     /** Whether the action needs `editSubscriptions`. Defaults to true; a read leaves it out. */
     gated?: boolean
+    /** Capability-derived disabled state independent of permission (e.g. missing family). */
+    disabled?: boolean
+    /** Localized tooltip/accessible reason when `disabled` is true; falls back to `label`. */
+    disabledHint?: string
     run: () => void
   }[]
 }) {
@@ -250,18 +284,26 @@ function ServiceStrip({
       </Tooltip>
       {extra.map((action) => {
         // A gated action is a write: without the grant it is drawn disabled with the reason.
-        // An ungated one is a read and is always live, like the copy button above.
-        const disabled = action.gated === false ? false : !canEdit
+        // An ungated one is a read and is always live unless its own capability is unavailable.
+        const permissionDisabled = action.gated === false ? false : !canEdit
+        const capabilityDisabled = action.disabled === true
+        const disabled = permissionDisabled || capabilityDisabled
+        const reason = permissionDisabled
+          ? t('subscriptions.noPermission')
+          : capabilityDisabled
+            ? (action.disabledHint ?? action.label)
+            : action.label
 
         return (
           <Fragment key={action.key}>
             {hinted(
-              disabled ? t('subscriptions.noPermission') : action.label,
+              reason,
               <Button
                 size="small"
                 type="text"
                 danger={action.danger}
                 icon={action.icon}
+                aria-label={reason}
                 disabled={disabled}
                 onClick={action.run}
               />,

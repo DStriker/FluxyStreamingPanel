@@ -163,7 +163,7 @@ import { actionsColumnWidth } from '../src/utils/tableWidths'
 import { formatSizeBytes } from '../src/features/backups/size'
 import SubscriptionExpiryField from '../src/features/subscriptions/components/SubscriptionExpiryField'
 import SubscriptionSubrows from '../src/features/subscriptions/components/SubscriptionSubrows'
-import PlaylistDownloadCell from '../src/features/subscriptions/components/PlaylistDownloadCell'
+import ClientServiceStrips from '../src/features/subscriptions/components/ClientServiceStrips'
 import { SubscriptionsListContext } from '../src/features/subscriptions/components/SubscriptionsListContext'
 import BouquetsPage from '../src/pages/admin/BouquetsPage'
 import BouquetContentPage from '../src/pages/admin/BouquetContentPage'
@@ -3822,9 +3822,10 @@ async function main() {
   // --- The subscriptions management list and its form ------------------------
   //
   // The list is the screen the three placeholders collapsed into: one row per subscription with
-  // its service strips drawn as forced-open expanded rows, the seven columns of the final
-  // placement (including the dedicated Playlist column), and the same toolbar (auto-refresh, bulk
-  // menu, search, three filters) the streams table draws.
+  // its service strips drawn as forced-open expanded rows, the six columns of the pre-column
+  // layout (no separate Playlist column - the download button lives on the playlist service strip
+  // beside copy/regenerate/delete), and the same toolbar (auto-refresh, bulk menu, search, three
+  // filters) the streams table draws.
   const subscriptionsHtml = renderToStaticMarkup(
     withRouter('/admin/subscriptions', withQuery(
       <AntApp>
@@ -3847,12 +3848,12 @@ async function main() {
   )
 
   check(
-    'the subscriptions table offers its seven columns, the three filters and the search',
-    subscriptionsHtml.includes('>Playlist<') &&
-      subscriptionsHtml.includes('>Expires<') &&
+    'the subscriptions table offers its six columns (no Playlist column), the three filters and the search',
+    subscriptionsHtml.includes('>Expires<') &&
       subscriptionsHtml.includes('>Active connections<') &&
       subscriptionsHtml.includes('>Max connections<') &&
       subscriptionsHtml.includes('>Issued by<') &&
+      !subscriptionsHtml.includes('>Playlist<') &&
       subscriptionsHtml.includes('Search by playlist id, MAG MAC or Enigma2 MAC') &&
       subscriptionsHtml.includes('Any status') &&
       subscriptionsHtml.includes('Any owner') &&
@@ -3865,14 +3866,14 @@ async function main() {
     `rendered ${subscriptionsHtml.length} bytes`,
   )
 
-  // The dedicated Playlist column follows the name/owner column and precedes expiry, the same
-  // order all three subscription lists use.
+  // No Playlist column: expiry stays immediately after the name column as the original
+  // single-line cell, with no playlist id/button rendered in any table cell.
   check(
-    'the admin subscriptions table draws the Playlist column immediately after the name column',
-    subscriptionsHtml.indexOf('>Subscription<') >= 0 &&
-      subscriptionsHtml.indexOf('>Subscription<') < subscriptionsHtml.indexOf('>Playlist<') &&
-      subscriptionsHtml.indexOf('>Playlist<') < subscriptionsHtml.indexOf('>Expires<'),
-    `name@${subscriptionsHtml.indexOf('>Subscription<')}, playlist@${subscriptionsHtml.indexOf('>Playlist<')}, expiry@${subscriptionsHtml.indexOf('>Expires<')}`,
+    'the admin subscriptions table draws no Playlist column and keeps expiry after the name column',
+    !subscriptionsHtml.includes('>Playlist<') &&
+      subscriptionsHtml.indexOf('>Subscription<') >= 0 &&
+      subscriptionsHtml.indexOf('>Subscription<') < subscriptionsHtml.indexOf('>Expires<'),
+    `name@${subscriptionsHtml.indexOf('>Subscription<')}, expiry@${subscriptionsHtml.indexOf('>Expires<')}, playlist header=${subscriptionsHtml.includes('>Playlist<')}`,
   )
 
   // The active-connections column sits **before** the ceiling, on the owner's correction: the
@@ -3886,54 +3887,56 @@ async function main() {
     `active@${subscriptionsHtml.indexOf('>Active connections<')}, max@${subscriptionsHtml.indexOf('>Max connections<')}`,
   )
 
-  // The seven columns, in order, at the widths the page declares - and the sum still 1190, which
-  // is the contract every table in this administration shares. The selection column takes them
-  // to 1230 and is not one of the page's own.
+  // The six columns, in order, at the widths the page declares - and the sum still 1190, which is
+  // the contract every table in this administration shares. The selection column takes them to
+  // 1230 and is not one of the page's own.
   const subscriptionCols = [...subscriptionsHtml.matchAll(/<col\s[^>]*>/g)].map((m) => m[0])
   const subscriptionWidths = subscriptionCols.map((col) => /width:(\d+)px/.exec(col)?.[1])
   const subscriptionTotal = subscriptionWidths.reduce((sum, width) => sum + (Number(width) || 0), 0)
   check(
-    'the subscriptions table draws eight columns (seven plus the selection) totalling 1230',
-    subscriptionCols.length === 8 && subscriptionTotal === 1230,
+    'the subscriptions table draws seven columns (six plus the selection) totalling 1230',
+    subscriptionCols.length === 7 && subscriptionTotal === 1230,
     `${subscriptionCols.length} columns: [${subscriptionWidths.join(', ')}] = ${subscriptionTotal}px`,
   )
 
   // The actions column is measured rather than chosen: exactly as wide as the six buttons a
   // row draws (edit, prolong, show-activity, reset-connections, block-owner, delete). The
-  // playlist download button lives in the dedicated Playlist column, not in this cluster.
+  // playlist download button lives on the playlist service strip, not in this cluster.
   // The count is the formula's whole input, and it has been left behind before, so both halves
   // are pinned: the page's own source names six, and the rendered last column is that width.
   check(
     'the subscriptions actions column is exactly as wide as the six buttons a row draws',
     /actionsColumnWidth\(6\)/.test(subscriptionsPageSource) &&
-      subscriptionWidths[7] === String(actionsColumnWidth(6)),
-    `actions column ${subscriptionWidths[7]}, actionsColumnWidth(6) = ${actionsColumnWidth(6)}`,
+      subscriptionWidths[6] === String(actionsColumnWidth(6)),
+    `actions column ${subscriptionWidths[6]}, actionsColumnWidth(6) = ${actionsColumnWidth(6)}`,
   )
 
-  // The dedicated Playlist column (after the selection and name columns) has its fixed width;
-  // 270px leaves room for the id and the compact download button and keeps the total at 1230.
+  // The expiry column (third rendered column, after selection and name) is back to the original
+  // single-line 170px; the playlist download button is on the service strip, not in this cell.
   check(
-    'the admin subscriptions Playlist column sits third and is 270px wide',
-    subscriptionWidths[2] === '270',
-    `playlist column ${subscriptionWidths[2]}px; columns [${subscriptionWidths.join(', ')}]`,
+    'the admin subscriptions expiry column sits third and is 170px wide as the original single-line cell',
+    subscriptionWidths[2] === '170',
+    `expiry column ${subscriptionWidths[2]}px; columns [${subscriptionWidths.join(', ')}]`,
   )
 
   // The two connection columns are read as one sentence ("3 of 5"), so the owner asked for them
-  // to be the same width. Their positions are the 4th and 5th of the page's own seven (the
-  // selection column shifts them to 5 and 6 in the rendered `<colgroup>`), and a pair that
-  // drifts apart by a few pixels compiles and renders perfectly.
+  // to be the same width. Their positions are the rendered `<colgroup>` indices 3 and 4 after
+  // the selection/name/expiry columns, and a pair that drifts apart compiles and renders fine.
   check(
     'the active-connections and max-connections columns have the same width',
-    subscriptionWidths[4] === subscriptionWidths[5] && subscriptionWidths[4] !== undefined,
-    `active ${subscriptionWidths[4]}, max ${subscriptionWidths[5]}`,
+    subscriptionWidths[3] === subscriptionWidths[4] &&
+      subscriptionWidths[3] === '134' &&
+      subscriptionWidths[4] !== undefined,
+    `active ${subscriptionWidths[3]}, max ${subscriptionWidths[4]}`,
   )
 
-  // O1: the widths moved to a versioned key when the Playlist column was added, so a returning
-  // visitor's pre-Playlist saved arrangement cannot be overlaid on the new column set. Render one
-  // table with a legacy key present and prove the hook reads the `.v2` key and starts at defaults.
+  // Owner correction: the widths moved to `.v4` for the service-strip schema, so a returning
+  // visitor's saved `.v3` expiry-subline arrangement, `.v2` Playlist-column key or old unsuffixed
+  // pre-column key is ignored. Render with all legacy keys present and prove the hook reads only
+  // `.v4` and starts at the restored defaults.
   const legacyAdminWidths = {
-    name: 500,
-    expiry: 170,
+    name: 306,
+    expiry: 240,
     activeConnections: 134,
     connections: 134,
     creator: 180,
@@ -3947,7 +3950,9 @@ async function main() {
   globalThis.localStorage = {
     getItem: (key) => {
       legacyWidthReads.push(key)
-      return key === 'fluxy.subscriptions.columnWidths'
+      return key === 'fluxy.subscriptions.columnWidths.v3' ||
+        key === 'fluxy.subscriptions.columnWidths.v2' ||
+        key === 'fluxy.subscriptions.columnWidths'
         ? JSON.stringify(legacyAdminWidths)
         : null
     },
@@ -3975,18 +3980,23 @@ async function main() {
   )
   const legacyStoredWidths = legacyStoredCols.map((col) => /width:(\d+)px/.exec(col)?.[1])
   check(
-    'legacy pre-Playlist subscription width storage is ignored and the v2 schema starts at defaults',
-    legacyStoredWidths[1] === '204' &&
-      legacyStoredWidths[2] === '270' &&
-      legacyStoredWidths[3] === '150' &&
-      legacyStoredWidths[6] === '140' &&
-      legacyWidthReads.includes('fluxy.subscriptions.columnWidths.v2') &&
+    'legacy v3/v2/pre-column subscription width storage is ignored and the v4 schema starts at defaults',
+    legacyStoredWidths[1] === '376' &&
+      legacyStoredWidths[2] === '170' &&
+      legacyStoredWidths[3] === '134' &&
+      legacyStoredWidths[4] === '134' &&
+      legacyStoredWidths[5] === '180' &&
+      legacyWidthReads.includes('fluxy.subscriptions.columnWidths.v4') &&
+      !legacyWidthReads.includes('fluxy.subscriptions.columnWidths.v3') &&
+      !legacyWidthReads.includes('fluxy.subscriptions.columnWidths.v2') &&
       !legacyWidthReads.includes('fluxy.subscriptions.columnWidths') &&
       subscriptionsPageSource.includes(
-        "const COLUMN_WIDTHS_KEY = 'fluxy.subscriptions.columnWidths.v2'",
+        "const COLUMN_WIDTHS_KEY = 'fluxy.subscriptions.columnWidths.v4'",
       ) &&
       subscriptionsPageSource.includes('storageKey: COLUMN_WIDTHS_KEY') &&
-      !/['"]fluxy\.subscriptions\.columnWidths['"]/.test(subscriptionsPageSource),
+      !/['"]fluxy\.subscriptions\.columnWidths(?:\.v2|\.v3)?['"]/.test(
+        subscriptionsPageSource,
+      ),
     `reads=${legacyWidthReads.join(',') || 'none'}, widths=[${legacyStoredWidths.join(', ')}]`,
   )
 
@@ -4063,93 +4073,10 @@ async function main() {
   }
 
   const playlistDownloadActionLabel = i18n.t('subscriptions.playlistDownload.action')
-  const playlistNoPlaylistHint = i18n.t('subscriptions.playlistDownload.noPlaylist')
   const playlistNoCapabilityHint = i18n.t('subscriptions.playlistDownload.noCapability')
 
-  // Direct cell checks for the dedicated Playlist column: one cell draws the id and the compact
-  // download button; a missing id and a capability-less row keep the button disabled with the
-  // matching localized hint.
-  const playlistCellTarget = (overrides = {}) => ({
-    playlistId: '0123456789abcdef0123456789abcdef',
-    enigma2Mac: null,
-    hasPlan: true,
-    supportsPlaylist: true,
-    supportsEnigma2: true,
-    supportsMag: true,
-    outputFormats: ['mpegTs', 'hls'],
-    ...overrides,
-  })
-  const renderPlaylistCell = (target) =>
-    renderToStaticMarkup(
-      <AntApp>
-        <PlaylistDownloadCell target={target} onDownload={() => {}} />
-      </AntApp>,
-    )
-  const playlistCellEnabledHtml = renderPlaylistCell(playlistCellTarget())
-  const playlistCellEnabledButton = buttonHtmlFor(playlistCellEnabledHtml, playlistDownloadActionLabel)
-  check(
-    'the Playlist cell draws the playlist id beside the enabled compact download button',
-    playlistCellEnabledHtml.includes('0123456789abcdef0123456789abcdef') &&
-      playlistCellEnabledHtml.includes('anticon-download') &&
-      playlistCellEnabledButton.includes(playlistDownloadActionLabel) &&
-      !playlistCellEnabledButton.includes('disabled') &&
-      playlistCellEnabledHtml.indexOf('0123456789abcdef0123456789abcdef') <
-        playlistCellEnabledHtml.indexOf(playlistDownloadActionLabel),
-    `cell: ${playlistCellEnabledHtml.slice(0, 220)}`,
-  )
-  const playlistCellNoPlaylistHtml = renderPlaylistCell(
-    playlistCellTarget({ playlistId: null, hasPlan: false }),
-  )
-  const playlistCellNoPlaylistButton = buttonHtmlFor(
-    playlistCellNoPlaylistHtml,
-    playlistNoPlaylistHint,
-  )
-  check(
-    'the Playlist cell draws a quiet dash and a disabled button with the noPlaylist hint when the id is missing',
-    playlistCellNoPlaylistHtml.includes('—') &&
-      playlistCellNoPlaylistButton.includes('aria-label') &&
-      playlistCellNoPlaylistButton.includes('disabled') &&
-      playlistCellNoPlaylistHtml.includes(playlistNoPlaylistHint),
-    `no-playlist cell: ${playlistCellNoPlaylistHtml.slice(0, 260)}`,
-  )
-  const playlistCellNoCapabilityHtml = renderPlaylistCell(
-    playlistCellTarget({
-      supportsPlaylist: false,
-      supportsEnigma2: false,
-      supportsMag: true,
-      outputFormats: ['mpegTs'],
-    }),
-  )
-  const playlistCellNoCapabilityButton = buttonHtmlFor(
-    playlistCellNoCapabilityHtml,
-    playlistNoCapabilityHint,
-  )
-  check(
-    'the Playlist cell disables the download button with the noCapability hint for a MAG-only capability row',
-    playlistCellNoCapabilityHtml.includes('0123456789abcdef0123456789abcdef') &&
-      playlistCellNoCapabilityButton.includes('disabled') &&
-      playlistCellNoCapabilityHtml.includes(playlistNoCapabilityHint),
-    `no-capability cell: ${playlistCellNoCapabilityHtml.slice(0, 260)}`,
-  )
-  check(
-    'the shared PlaylistDownloadCell wires availability, hinted hints, an accessible label and no row-action cluster',
-    (() => {
-      const source = readFileSync(
-        'src/features/subscriptions/components/PlaylistDownloadCell.tsx',
-        'utf8',
-      )
-      return (
-        source.includes('playlistDownloadAvailability') &&
-        source.includes('hinted(') &&
-        source.includes('aria-label={label}') &&
-        source.includes("t('subscriptions.playlistDownload.action')") &&
-        source.includes("t('subscriptions.playlistDownload.noPlaylist')") &&
-        source.includes("t('subscriptions.playlistDownload.noCapability')") &&
-        !source.includes('RowActions')
-      )
-    })(),
-    'the Playlist cell lacks availability wiring, the accessible label, hints or stays out of RowActions',
-  )
+  // The playlist download button lives on the playlist service strip below the row; its direct
+  // render checks sit beside the existing SubscriptionSubrows checks below.
 
   const adminSubscriptionFormSource = readFileSync(
     'src/pages/admin/SubscriptionFormPage.tsx',
@@ -4184,7 +4111,7 @@ async function main() {
       // The add form opens with MAG and Enigma2 support available, so both MAC inputs are drawn.
       subscriptionFormHtml.includes('MAG MAC address') &&
       subscriptionFormHtml.includes('Enigma2 MAC address') &&
-      // The create form has no download control; the button lives only in the list Playlist column.
+      // The create form has no download control; the button lives only on the list service strip.
       !subscriptionFormHtml.includes(playlistDownloadActionLabel) &&
       !subscriptionFormHtml.includes('subscriptionsForm.'),
     `rendered ${subscriptionFormHtml.length} bytes`,
@@ -4259,6 +4186,7 @@ async function main() {
     changeMac: () => {},
     magEvents: () => {},
     sendEvent: () => {},
+    downloadPlaylist: () => {},
     clearPlaylist: () => {},
     clearMag: () => {},
     clearEnigma2: () => {},
@@ -4289,6 +4217,7 @@ async function main() {
     supportsPlaylist: true,
     supportsMag: true,
     supportsEnigma2: true,
+    outputFormats: ['mpegTs'],
   }
 
   const subrows = renderToStaticMarkup(
@@ -4307,6 +4236,8 @@ async function main() {
       subrows.includes('0123456789abcdef0123456789abcdef') &&
       subrows.includes('MAG') &&
       subrows.includes('AA:BB:CC:DD:EE:FF') &&
+      // The playlist strip carries the download glyph on the same line as copy/regenerate/delete.
+      subrows.includes('anticon-download') &&
       // The MAG strip carries the two device actions between Change and Delete, drawn from
       // their own glyphs: the journal's drill-down and the send-event trigger.
       subrows.includes('anticon-usb') &&
@@ -4319,37 +4250,179 @@ async function main() {
     `rendered ${subrows.length} bytes`,
   )
 
+  const playlistStripHtml = subrows.slice(
+    subrows.indexOf('0123456789abcdef0123456789abcdef'),
+    subrows.indexOf('>MAG<'),
+  )
+  const playlistStripDownloadButton = buttonHtmlFor(
+    playlistStripHtml,
+    playlistDownloadActionLabel,
+  )
+  check(
+    'the playlist strip puts download on the same line after copy and before regenerate/delete, ungated for view-only',
+    playlistStripHtml.includes('anticon-copy') &&
+      playlistStripHtml.includes('anticon-download') &&
+      playlistStripHtml.includes('anticon-reload') &&
+      playlistStripHtml.includes('anticon-delete') &&
+      playlistStripHtml.indexOf('anticon-copy') < playlistStripHtml.indexOf('anticon-download') &&
+      playlistStripHtml.indexOf('anticon-download') <
+        playlistStripHtml.indexOf('anticon-reload') &&
+      playlistStripHtml.indexOf('anticon-reload') <
+        playlistStripHtml.indexOf('anticon-delete') &&
+      playlistStripDownloadButton.includes(playlistDownloadActionLabel) &&
+      !playlistStripDownloadButton.includes('disabled') &&
+      (subrows.match(/anticon-download/g) ?? []).length === 1,
+    `playlist strip: ${playlistStripHtml.slice(0, 360)}`,
+  )
+
   check(
     'every write button on a strip is disabled for a view-only operator',
-    // Two services are attached, so exactly three buttons stay live: the two copy buttons,
-    // which change nothing, and the MAG strip's journal drill-down, which is a read like them.
-    // Every regenerate, change, send, delete and add button carries `disabled`.
-    [...subrows.matchAll(/<button[^>]*>/g)].filter((m) => !m[0].includes('disabled')).length === 3,
+    // Two services are attached and four buttons stay live for a view-only operator: the two
+    // copy buttons, the ungated playlist download button, and the MAG strip's journal drill-down,
+    // all of which are reads. Every regenerate, change, send, delete and add button is disabled.
+    [...subrows.matchAll(/<button[^>]*>/g)].filter((m) => !m[0].includes('disabled')).length === 4,
     `live buttons: ${[...subrows.matchAll(/<button[^>]*>/g)].filter((m) => !m[0].includes('disabled')).length}`,
   )
 
-  // The reseller shape: the same row rendered with the **default** context - the one a reseller
-  // page supplies by omitting the two handlers. Neither the journal drill-down nor the send button
-  // is drawn, which is the "MAG events is absent for the reseller" requirement made visible in
-  // markup rather than trusted to a source read.
+  // A plan-attached row with no M3U/Enigma2 capability disables the download button with the
+  // capability hint (not the permission reason), even when the strip is rendered for a viewer.
+  const subrowsNoCapabilityFixture = {
+    ...subrowsFixture,
+    tariffPlanId: 'plan-1',
+    supportsPlaylist: false,
+    supportsEnigma2: false,
+    outputFormats: ['mpegTs'],
+  }
+  const subrowsNoCapability = renderToStaticMarkup(
+    withQuery(
+      <AntApp>
+        <SubscriptionsListContext.Provider value={adminStripActions}>
+          <SubscriptionSubrows subscription={subrowsNoCapabilityFixture} />
+        </SubscriptionsListContext.Provider>
+      </AntApp>,
+    ),
+  )
+  const playlistStripNoCapabilityButton = buttonHtmlFor(
+    subrowsNoCapability,
+    playlistNoCapabilityHint,
+  )
+  check(
+    'the playlist strip disables download with the noCapability hint instead of noPermission when capability is unavailable',
+    playlistStripNoCapabilityButton.includes(playlistNoCapabilityHint) &&
+      playlistStripNoCapabilityButton.includes('disabled') &&
+      !playlistStripNoCapabilityButton.includes(i18n.t('subscriptions.noPermission')) &&
+      subrowsNoCapability.includes('0123456789abcdef0123456789abcdef'),
+    `disabled download button: ${playlistStripNoCapabilityButton || 'missing'}`,
+  )
+
+  // The reseller shape: download is present alongside copy/regenerate/delete, while the two MAG
+  // event handlers are absent (omitted from the reseller context), so usb/send do not render.
+  const resellerStripActions = {
+    canEdit: false,
+    copy: () => {},
+    regenerate: () => {},
+    addPlaylist: () => {},
+    changeMac: () => {},
+    downloadPlaylist: () => {},
+    clearPlaylist: () => {},
+    clearMag: () => {},
+    clearEnigma2: () => {},
+  }
   const resellerSubrows = renderToStaticMarkup(
     withQuery(
       <AntApp>
-        <SubscriptionSubrows subscription={subrowsFixture} />
+        <SubscriptionsListContext.Provider value={resellerStripActions}>
+          <SubscriptionSubrows subscription={subrowsFixture} />
+        </SubscriptionsListContext.Provider>
       </AntApp>,
     ),
   )
 
   check(
-    'the reseller strip drops the MAG-events drill-down and the send button',
+    'the reseller strip keeps the playlist download button and drops the MAG-events drill-down and send button',
     // The two device glyphs are the two actions' own: usb is the journal, send is the event. Both
-    // are absent, while the MAG strip still draws its copy, change and delete.
+    // are absent, while the playlist strip still draws copy, download, regenerate and delete and
+    // the MAG strip still draws copy, change and delete.
     !resellerSubrows.includes('anticon-usb') &&
       !resellerSubrows.includes('anticon-send') &&
       resellerSubrows.includes('AA:BB:CC:DD:EE:FF') &&
+      resellerSubrows.includes('anticon-download') &&
       resellerSubrows.includes('anticon-edit') &&
       resellerSubrows.includes('anticon-delete'),
     `rendered ${resellerSubrows.length} bytes with the reseller context`,
+  )
+
+  // Client read-only strips: playlist strip carries id + enabled download, MAG/Enigma2 stay
+  // read-only (no copy/regenerate/delete buttons at all).
+  const clientStripFixture = {
+    playlistId: '0123456789abcdef0123456789abcdef',
+    magMac: 'AA:BB:CC:DD:EE:FF',
+    enigma2Mac: null,
+    hasPlan: true,
+    supportsPlaylist: true,
+    supportsEnigma2: false,
+    supportsMag: false,
+    outputFormats: ['mpegTs'],
+  }
+  const renderClientStrip = (subscription) =>
+    renderToStaticMarkup(
+      <AntApp>
+        <ClientServiceStrips subscription={subscription} onDownload={() => {}} />
+      </AntApp>,
+    )
+  const clientStripHtml = renderClientStrip(clientStripFixture)
+  const clientStripDownloadButton = buttonHtmlFor(clientStripHtml, playlistDownloadActionLabel)
+  check(
+    'the client playlist strip draws its id with the compact download button while MAG stays read-only',
+    clientStripHtml.includes('0123456789abcdef0123456789abcdef') &&
+      clientStripHtml.includes('AA:BB:CC:DD:EE:FF') &&
+      clientStripHtml.includes('anticon-download') &&
+      clientStripDownloadButton.includes(playlistDownloadActionLabel) &&
+      !clientStripDownloadButton.includes('disabled') &&
+      !clientStripHtml.includes('anticon-copy') &&
+      !clientStripHtml.includes('anticon-reload') &&
+      !clientStripHtml.includes('anticon-delete'),
+    `client strip: ${clientStripHtml.slice(0, 320)}`,
+  )
+  const clientStripNoCapabilityHtml = renderClientStrip({
+    ...clientStripFixture,
+    supportsPlaylist: false,
+    supportsEnigma2: false,
+    outputFormats: ['mpegTs'],
+  })
+  const clientStripNoCapabilityButton = buttonHtmlFor(
+    clientStripNoCapabilityHtml,
+    playlistNoCapabilityHint,
+  )
+  check(
+    'the client playlist strip disables download with the noCapability hint when capability is unavailable',
+    clientStripNoCapabilityHtml.includes('0123456789abcdef0123456789abcdef') &&
+      clientStripNoCapabilityButton.includes(playlistNoCapabilityHint) &&
+      clientStripNoCapabilityButton.includes('disabled'),
+    `no-capability client button: ${clientStripNoCapabilityButton || 'missing'}`,
+  )
+
+  check(
+    'the client playlist strip wires availability, hints, an accessible label and no write/copy controls',
+    (() => {
+      const source = readFileSync(
+        'src/features/subscriptions/components/ClientServiceStrips.tsx',
+        'utf8',
+      )
+      return (
+        source.includes('playlistDownloadAvailability') &&
+        source.includes('playlistDownloadTooltipKey') &&
+        source.includes('hinted(') &&
+        source.includes('aria-label={downloadLabel}') &&
+        source.includes("t('subscriptions.services.playlist')") &&
+        source.includes('DownloadOutlined') &&
+        !source.includes('CopyOutlined') &&
+        !source.includes('ReloadOutlined') &&
+        !source.includes('DeleteOutlined') &&
+        !source.includes('RowActions')
+      )
+    })(),
+    'the client playlist strip lacks availability wiring, hints, accessible label or adds copy/write controls',
   )
 
   // The MAG strip's two device actions sit **between "Change" and "Delete"**, in that order:
@@ -4379,6 +4452,42 @@ async function main() {
         subscriptionsPageSource,
       ),
     `MAG strip: magEvents guarded ${/actions\.magEvents\s*\?/.test(magStripBlock)}, sendEvent guarded ${/actions\.sendEvent\s*\?/.test(magStripBlock)}`,
+  )
+
+  // The playlist strip's extra actions put download immediately after copy and before
+  // regenerate/delete, sourced from the page context; disabled/hint are capability-derived and
+  // independent of the permission gate used by writes.
+  const playlistStripBlock =
+    /key="playlist"([\s\S]*?)key="mag"/.exec(subscriptionSubrowsSource)?.[1] ?? ''
+  check(
+    'the playlist strip draws download after copy and before regenerate/delete from the page handler',
+    /actions\.downloadPlaylist\s*\?/.test(playlistStripBlock) &&
+      playlistStripBlock.includes("t('subscriptions.playlistDownload.action')") &&
+      playlistStripBlock.includes('<DownloadOutlined />') &&
+      /gated:\s*false/.test(playlistStripBlock) &&
+      /disabled:\s*!playlistAvailability\.canDownload/.test(playlistStripBlock) &&
+      /disabledHint:\s*playlistHint/.test(playlistStripBlock) &&
+      /actions\.downloadPlaylist!\(subscription\)/.test(playlistStripBlock) &&
+      playlistStripBlock.indexOf("key: 'download'") <
+        playlistStripBlock.indexOf("key: 'regenerate'") &&
+      playlistStripBlock.indexOf("key: 'regenerate'") <
+        playlistStripBlock.indexOf("key: 'delete'"),
+    `playlist strip source: ${playlistStripBlock.slice(0, 360)}`,
+  )
+  check(
+    'ServiceStrip supports capability-based disabled/hint while keeping gated write semantics unchanged',
+    /const permissionDisabled = action\.gated === false \? false : !canEdit/.test(
+      subscriptionSubrowsSource,
+    ) &&
+      /const capabilityDisabled = action\.disabled === true/.test(subscriptionSubrowsSource) &&
+      /const disabled = permissionDisabled \|\| capabilityDisabled/.test(
+        subscriptionSubrowsSource,
+      ) &&
+      /capabilityDisabled\s*\?\s*\(action\.disabledHint \?\? action\.label\)/.test(
+        subscriptionSubrowsSource,
+      ) &&
+      /aria-label=\{reason\}/.test(subscriptionSubrowsSource),
+    'ServiceStrip lacks the independent capability-disabled/hint path or the accessible label',
   )
 
   // The expiry field, rendered with a **populated** value. This is the regression check for the
@@ -6149,12 +6258,12 @@ async function main() {
     )),
   )
   check(
-    'the reseller subscriptions table draws its heading, its six columns (including Playlist) and no issuer column',
+    'the reseller subscriptions table draws its heading, its five columns (no Playlist column) and no issuer column',
     resellerSubscriptionsHtml.includes('>Subscriptions<') &&
-      resellerSubscriptionsHtml.includes('>Playlist<') &&
       resellerSubscriptionsHtml.includes('>Expires<') &&
       resellerSubscriptionsHtml.includes('>Active connections<') &&
       resellerSubscriptionsHtml.includes('>Max connections<') &&
+      !resellerSubscriptionsHtml.includes('>Playlist<') &&
       !resellerSubscriptionsHtml.includes('>Issued by<') &&
       resellerSubscriptionsHtml.includes('Any owner') &&
       !resellerSubscriptionsHtml.includes('Any issuer') &&
@@ -6163,13 +6272,12 @@ async function main() {
     `rendered ${resellerSubscriptionsHtml.length} bytes`,
   )
   check(
-    'the reseller subscriptions table draws the Playlist column immediately after the name column',
-    resellerSubscriptionsHtml.indexOf('>Subscription<') >= 0 &&
+    'the reseller subscriptions table draws no Playlist column and keeps expiry after the name column',
+    !resellerSubscriptionsHtml.includes('>Playlist<') &&
+      resellerSubscriptionsHtml.indexOf('>Subscription<') >= 0 &&
       resellerSubscriptionsHtml.indexOf('>Subscription<') <
-        resellerSubscriptionsHtml.indexOf('>Playlist<') &&
-      resellerSubscriptionsHtml.indexOf('>Playlist<') <
         resellerSubscriptionsHtml.indexOf('>Expires<'),
-    `name@${resellerSubscriptionsHtml.indexOf('>Subscription<')}, playlist@${resellerSubscriptionsHtml.indexOf('>Playlist<')}, expiry@${resellerSubscriptionsHtml.indexOf('>Expires<')}`,
+    `name@${resellerSubscriptionsHtml.indexOf('>Subscription<')}, expiry@${resellerSubscriptionsHtml.indexOf('>Expires<')}`,
   )
 
   // The reseller list source: exactly four row actions (edit, extend, show-activity,
@@ -6180,15 +6288,15 @@ async function main() {
     'utf8',
   )
   check(
-    'the reseller subscriptions use the v2 width storage key and ignore pre-Playlist stored widths',
+    'the reseller subscriptions use the v4 width storage key and ignore v3/v2/pre-column stored widths',
     resellerSubscriptionsPageSource.includes(
-      "const COLUMN_WIDTHS_KEY = 'fluxy.reseller.subscriptions.columnWidths.v2'",
+      "const COLUMN_WIDTHS_KEY = 'fluxy.reseller.subscriptions.columnWidths.v4'",
     ) &&
       resellerSubscriptionsPageSource.includes('storageKey: COLUMN_WIDTHS_KEY') &&
-      !/['"]fluxy\.reseller\.subscriptions\.columnWidths['"]/.test(
+      !/['"]fluxy\.reseller\.subscriptions\.columnWidths(?:\.v2|\.v3)?['"]/.test(
         resellerSubscriptionsPageSource,
       ),
-    'reseller subscription widths still read/write the pre-Playlist storage key',
+    'reseller subscription widths still read/write a legacy width storage key',
   )
 
   const resellerSubCols = [...resellerSubscriptionsHtml.matchAll(/<col\s[^>]*>/g)].map((m) => m[0])
@@ -6198,12 +6306,12 @@ async function main() {
     0,
   )
   check(
-    'the reseller subscriptions draw seven columns (six plus selection) at 1230 with the actions column and 270px Playlist column',
-    resellerSubCols.length === 7 &&
+    'the reseller subscriptions draw six columns (five plus selection) at 1230 with actions column and original 170px expiry column',
+    resellerSubCols.length === 6 &&
       resellerSubTotal === 1230 &&
       /actionsColumnWidth\(4\)/.test(resellerSubscriptionsPageSource) &&
-      resellerSubWidths[6] === String(actionsColumnWidth(4)) &&
-      resellerSubWidths[2] === '270',
+      resellerSubWidths[5] === String(actionsColumnWidth(4)) &&
+      resellerSubWidths[2] === '170',
     `${resellerSubCols.length} columns: [${resellerSubWidths.join(', ')}] = ${resellerSubTotal}px`,
   )
 
@@ -6235,18 +6343,24 @@ async function main() {
     `actions: ${resellerActionKeys.join(', ') || 'none found'}`,
   )
   check(
-    'the reseller subscriptions list puts the playlist download button in the dedicated Playlist column, never in the row actions',
-    resellerSubscriptionsPageSource.includes('PlaylistDownloadCell') &&
-      resellerSubscriptionsPageSource.includes('PlaylistDownloadModal') &&
+    'the reseller subscriptions list supplies downloadPlaylist to the playlist service strip, with no column, expiry subline or row action',
+    resellerSubscriptionsPageSource.includes('PlaylistDownloadModal') &&
       resellerSubscriptionsPageSource.includes('playlistDownloadTargetFromRow') &&
-      resellerSubscriptionsPageSource.includes("t('resellerSubscriptions.columns.playlist')") &&
-      /key: 'playlist'/.test(resellerSubscriptionsPageSource) &&
-      /render: \(_, subscription\) => \(\s*<PlaylistDownloadCell/.test(
+      resellerSubscriptionsPageSource.includes('downloadPlaylist: (subscription) =>') &&
+      /downloadPlaylist: \(subscription\) => \{[\s\S]{0,260}?playlistDownloadAvailability\(target\)\.canDownload[\s\S]{0,180}?setPlaylistDownloadTarget\(subscription\)/.test(
         resellerSubscriptionsPageSource,
       ) &&
+      /const expiryCell = \(expireAt: string \| null\)/.test(resellerSubscriptionsPageSource) &&
+      !/const expiryCell = \(expireAt: string \| null, subscription/.test(
+        resellerSubscriptionsPageSource,
+      ) &&
+      !resellerSubscriptionsPageSource.includes('PlaylistDownloadSubline') &&
+      !resellerSubscriptionsPageSource.includes('PlaylistDownloadCell') &&
+      !resellerSubscriptionsPageSource.includes("t('resellerSubscriptions.columns.playlist')") &&
+      !/key: 'playlist'/.test(resellerSubscriptionsPageSource) &&
       !/key: 'download-playlist'/.test(resellerSubscriptionsPageSource) &&
       !/subscriptions\.playlistDownload\.action/.test(resellerSubscriptionsPageSource),
-    'the reseller list does not place the download button in the Playlist column or still wires it as a row action',
+    'the reseller list does not supply the strip download selection or still wires a Playlist column/subline/row action',
   )
   check(
     'the reseller bulk menu is exactly the six actions, with none of the refused four',
@@ -6940,16 +7054,24 @@ async function main() {
   )
 
   check(
-    'the admin subscriptions list puts the playlist download button in the dedicated Playlist column, never in the row actions',
-    subscriptionsPageSource.includes('PlaylistDownloadCell') &&
-      subscriptionsPageSource.includes('PlaylistDownloadModal') &&
+    'the admin subscriptions list supplies downloadPlaylist to the playlist service strip, with no column, expiry subline or row action',
+    subscriptionsPageSource.includes('PlaylistDownloadModal') &&
       subscriptionsPageSource.includes('playlistDownloadTargetFromRow') &&
-      subscriptionsPageSource.includes("t('subscriptions.columns.playlist')") &&
-      /key: 'playlist'/.test(subscriptionsPageSource) &&
-      /render: \(_, subscription\) => \(\s*<PlaylistDownloadCell/.test(subscriptionsPageSource) &&
+      subscriptionsPageSource.includes('downloadPlaylist: (subscription) =>') &&
+      /downloadPlaylist: \(subscription\) => \{[\s\S]{0,260}?playlistDownloadAvailability\(target\)\.canDownload[\s\S]{0,180}?setPlaylistDownloadTarget\(subscription\)/.test(
+        subscriptionsPageSource,
+      ) &&
+      /const expiryCell = \(expireAt: string \| null\)/.test(subscriptionsPageSource) &&
+      !/const expiryCell = \(expireAt: string \| null, subscription/.test(
+        subscriptionsPageSource,
+      ) &&
+      !subscriptionsPageSource.includes('PlaylistDownloadSubline') &&
+      !subscriptionsPageSource.includes('PlaylistDownloadCell') &&
+      !subscriptionsPageSource.includes("t('subscriptions.columns.playlist')") &&
+      !/key: 'playlist'/.test(subscriptionsPageSource) &&
       !/key: 'download-playlist'/.test(subscriptionsPageSource) &&
       !/subscriptions\.playlistDownload\.action/.test(subscriptionsPageSource),
-    'the admin list does not place the download button in the Playlist column or still wires it as a row action',
+    'the admin list does not supply the strip download selection or still wires a Playlist column/subline/row action',
   )
 
   check(
@@ -10666,17 +10788,17 @@ async function main() {
     <ClientSubscriptionsPage sectionKey="clientNav.items.clientSubscriptions" />,
   )
   check(
-    'the client subscriptions list draws its visible title and six read-only columns at the 1190 total',
+    'the client subscriptions list draws its visible title and five read-only columns at the 1190 total with no Playlist column',
     clientSubscriptionsHtml.includes('page-card') &&
       clientSubscriptionsHtml.includes(clientLabel('clientSubscriptions.listTitle')) &&
       clientSubscriptionsHtml.includes(clientLabel('clientSubscriptions.columns.plan')) &&
-      clientSubscriptionsHtml.includes(clientLabel('clientSubscriptions.columns.playlist')) &&
       clientSubscriptionsHtml.includes(clientLabel('clientSubscriptions.columns.expiry')) &&
       clientSubscriptionsHtml.includes(clientLabel('clientSubscriptions.columns.activeConnections')) &&
       clientSubscriptionsHtml.includes(clientLabel('clientSubscriptions.columns.connections')) &&
       clientSubscriptionsHtml.includes(clientLabel('clientSubscriptions.columns.actions')) &&
+      !clientSubscriptionsHtml.includes('>Playlist<') &&
       clientSubscriptionsHtml.includes('aria-label="Any status"') &&
-      clientColWidths(clientSubscriptionsHtml).length === 6 &&
+      clientColWidths(clientSubscriptionsHtml).length === 5 &&
       clientColTotal(clientSubscriptionsHtml) === 1190 &&
       !clientSubscriptionsHtml.includes('ant-table-selection') &&
       !clientSubscriptionsHtml.includes('type="checkbox"') &&
@@ -10686,8 +10808,6 @@ async function main() {
       !clientSubscriptionsHtml.includes('Block the owner') &&
       !clientSubscriptionsHtml.includes('Credit') &&
       clientSubscriptionsHtml.indexOf(clientLabel('clientSubscriptions.columns.plan')) <
-        clientSubscriptionsHtml.indexOf(clientLabel('clientSubscriptions.columns.playlist')) &&
-      clientSubscriptionsHtml.indexOf(clientLabel('clientSubscriptions.columns.playlist')) <
         clientSubscriptionsHtml.indexOf(clientLabel('clientSubscriptions.columns.expiry')),
     `columns=${clientColWidths(clientSubscriptionsHtml).join('+')}=${clientColTotal(clientSubscriptionsHtml)}`,
   )
@@ -10695,9 +10815,9 @@ async function main() {
     'the client subscriptions page has read-only service subrows, no owner or plan filters and only its own reset write',
     clientSubscriptionsPageSource.includes('useClientSubscriptions') &&
       clientSubscriptionsPageSource.includes('getClientSubscriptions') === false &&
-      clientSubscriptionsPageSource.includes('fluxy.client.subscriptions.columnWidths.v2') &&
+      clientSubscriptionsPageSource.includes('fluxy.client.subscriptions.columnWidths.v4') &&
       clientSubscriptionsPageSource.includes('storageKey: COLUMN_WIDTHS_KEY') &&
-      !/['"]fluxy\.client\.subscriptions\.columnWidths['"]/.test(
+      !/['"]fluxy\.client\.subscriptions\.columnWidths(?:\.v2|\.v3)?['"]/.test(
         clientSubscriptionsPageSource,
       ) &&
       clientSubscriptionsPageSource.includes('ClientServiceStrips') &&
@@ -10718,10 +10838,10 @@ async function main() {
 
   const clientSubscriptionWidths = clientColWidths(clientSubscriptionsHtml)
   check(
-    'the client subscriptions draw six columns at 1190 with the actions column and 270px Playlist column',
+    'the client subscriptions draw five columns at 1190 with the actions column and original 180px expiry column',
     clientSubscriptionsPageSource.includes('actionsColumnWidth(3)') &&
-      clientSubscriptionWidths[5] === actionsColumnWidth(3) &&
-      clientSubscriptionWidths[1] === 270,
+      clientSubscriptionWidths[4] === actionsColumnWidth(3) &&
+      clientSubscriptionWidths[1] === 180,
     `columns=[${clientSubscriptionWidths.join(', ')}], actionsColumnWidth(3) = ${actionsColumnWidth(3)}`,
   )
 
@@ -10746,15 +10866,21 @@ async function main() {
     `actions: ${clientSubscriptionActionKeys.join(', ') || 'none found'}`,
   )
   check(
-    'the client subscriptions list puts the playlist download button in the dedicated Playlist column, never in the row actions',
-    clientSubscriptionsPageSource.includes('PlaylistDownloadCell') &&
+    'the client subscriptions list passes onDownload to ClientServiceStrips and keeps no column, expiry subline or row action',
+    clientSubscriptionsPageSource.includes('ClientServiceStrips') &&
       clientSubscriptionsPageSource.includes('PlaylistDownloadModal') &&
-      clientSubscriptionsPageSource.includes("t('clientSubscriptions.columns.playlist')") &&
-      /key: 'playlist'/.test(clientSubscriptionsPageSource) &&
-      /render: \(_, subscription\) => \(\s*<PlaylistDownloadCell/.test(clientSubscriptionsPageSource) &&
+      clientSubscriptionsPageSource.includes('playlistDownloadAvailability') &&
+      /<ClientServiceStrips[\s\S]{0,220}onDownload=\{\(\) => \{[\s\S]{0,200}?playlistDownloadAvailability\(subscription\)\.canDownload[\s\S]{0,180}?setPlaylistDownloadTarget\(subscription\)/.test(
+        clientSubscriptionsPageSource,
+      ) &&
+      /render: \(value: string \| null\) => \(\s*<Tooltip/.test(clientSubscriptionsPageSource) &&
+      !clientSubscriptionsPageSource.includes('PlaylistDownloadSubline') &&
+      !clientSubscriptionsPageSource.includes('PlaylistDownloadCell') &&
+      !clientSubscriptionsPageSource.includes("t('clientSubscriptions.columns.playlist')") &&
+      !/key: 'playlist'/.test(clientSubscriptionsPageSource) &&
       !/key: 'download-playlist'/.test(clientSubscriptionsPageSource) &&
       !/subscriptions\.playlistDownload\.action/.test(clientSubscriptionsPageSource),
-    'the client list does not place the download button in the Playlist column or still wires it as a row action',
+    'the client list does not pass the strip onDownload selection or still wires a Playlist column/subline/row action',
   )
 
   const clientSubscriptionPendingClient = createQueryClient()

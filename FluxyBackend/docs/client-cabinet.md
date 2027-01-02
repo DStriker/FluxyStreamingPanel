@@ -51,13 +51,14 @@ allowlists that exclude owner/issuer/group fields, raw identifiers beyond the ro
 cost, trial/duration/stored values, secrets, locks, preferred-server fields, bouquets on
 subscriptions, broadcast/stream/server ids, credits and audit timestamps. The subscriptions
 **list** item additionally carries the additive effective capability projection the client
-subscription list's dedicated Playlist column reads for the playlist download button: `hasPlan`,
+subscription list's read-only playlist service strip reads for the playlist download button:
+`hasPlan`,
 `supportsPlaylist`, `supportsMag`, `supportsEnigma2` and `outputFormats` (effective plan formats
 or, plan-less, the stored ones), matching the admin list's effective semantics. The **detail**
 contract adds only the preferred server id/name and the `isIspLock` flag beside the existing
 identifiers, allowlists and `identifierEditing`; `isCountryLock`, `isStbLock`, plan identity, cost,
 bouquets, output formats and audit timestamps remain excluded there; the details card has no
-download control (the button lives only in the list's Playlist column). The client server
+download control (the button lives only on the client list's read-only playlist service strip next to its id). The client server
 picker is its own minimal `{ id, name }` contract and
 never exposes timeshift-only, latency, address, port, status, credentials or internal server flags.
 
@@ -190,7 +191,8 @@ exactly like `/admin` and `/reseller` (see [http-pipeline.md](http-pipeline.md) 
 `FluxyFrontend/src/pages/client/` and `FluxyFrontend/docs/api-same-origin.md`.
 
 The frontend draws the dashboard (home heading "Главная"/"Home"), subscriptions list (with the
-dedicated Playlist column carrying the playlist id and «Скачать плейлист» button), settings
+read-only playlist service strip carrying the playlist id and «Скачать плейлист» button next to
+it, no separate Playlist column), settings
 page (read-only facts plus generated-playlist, bounded MAC replacement, allowlists, preferred
 server and provider-lock blocks with first-resolved enforcement hint), tariff plans, both connection-log modes, the five active
 content pages and the series episodes child. The settings page has no free-form playlist input:
