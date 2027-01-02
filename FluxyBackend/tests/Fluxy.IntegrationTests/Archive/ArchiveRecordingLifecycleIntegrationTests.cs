@@ -89,7 +89,16 @@ namespace Fluxy.IntegrationTests.Archive
             await WaitUntilAsync(async () =>
             {
                 var rows = await ReadArchiveRowsAsync(streamId);
-                return rows.Count == 1 && rows[0].EndedAt is null;
+                return rows.Count == 1
+                    && rows[0].EndedAt is null
+                    && store.TryLoadValidRecording(
+                        streamId,
+                        rows[0].Id,
+                        out _,
+                        out var manifest,
+                        out var total)
+                    && manifest!.Chunks.Length == 1
+                    && total == 4;
             });
 
             var active = Assert.Single(await ReadArchiveRowsAsync(streamId));
@@ -108,6 +117,15 @@ namespace Fluxy.IntegrationTests.Archive
                 var rows = await ReadArchiveRowsAsync(streamId);
                 return rows.Count == 1
                     && rows[0].EndedAt is not null
+                    && store.TryLoadValidRecording(
+                        streamId,
+                        rows[0].Id,
+                        out _,
+                        out var manifest,
+                        out var total)
+                    && manifest!.Chunks.Length == 2
+                    && total == 8
+                    && !Directory.Exists(ingest)
                     && (await ReadStreamAsync(streamId))!.ArchiveRecorderPid is null;
             });
 

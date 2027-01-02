@@ -265,6 +265,8 @@ namespace Fluxy.IntegrationTests.Portal
                 genres: ["Action", "Drama"],
                 releaseDate: new DateOnly(2020, 5, 1),
                 rating: 8.5m);
+            // Deterministic "added" order: Alpha is older, Zed is newer by one step of the frozen clock.
+            Fixture.Clock.Advance(TimeSpan.FromSeconds(1));
             var zed = await CreateVodAsync(
                 movies,
                 "Zed",
@@ -338,6 +340,13 @@ namespace Fluxy.IntegrationTests.Portal
                 Assert.Equal(1, first.GetProperty("sd").GetInt32());
             }
 
+            using (var byAdded = await SendPortalAsync(
+                "vod", "get_ordered_list", Mac, token, tokenAsBearer: true, cancellationToken: ct))
+            {
+                var js = await PortalJsAsync(byAdded, ct);
+                Assert.Equal(["Zed", "Alpha"], js.GetProperty("data").EnumerateArray().Select(x => x.GetProperty("name").GetString()).ToArray());
+            }
+
             using (var byRating = await SendPortalAsync(
                 "vod", "get_ordered_list", Mac, token, "sortby=rating", tokenAsBearer: true, cancellationToken: ct))
             {
@@ -358,7 +367,7 @@ namespace Fluxy.IntegrationTests.Portal
                 ("years=2020", "Alpha"),
                 ("abc=A", "Alpha"),
                 ("search=ze", "Zed"),
-                ("category=" + movies, "Alpha,Zed")
+                ("category=" + movies, "Zed,Alpha")
             })
             {
                 using var filtered = await SendPortalAsync(
